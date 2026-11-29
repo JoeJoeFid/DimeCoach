@@ -131,8 +131,17 @@ export function mountContacts(app) {
     return team;
   };
   const playersOf = (team) => all('SELECT id, name FROM players WHERE team_id=?', team.id);
+  /** The team's coaches, each of whom can be put on the list as the parent of a player of their own. */
+  const coachesOf = (team) => {
+    const staff = all("SELECT u.name, u.email FROM team_staff s JOIN users u ON u.id=s.user_id WHERE s.team_id=? AND u.status='active'", team.id);
+    // A team in a coach's own workspace is coached by whoever the workspace belongs to.
+    const owners = team.community_id ? [] : all("SELECT u.name, u.email FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.owner_id=? AND m.role='owner' AND u.status='active'", team.owner_id);
+    const seen = new Set();
+    return [...owners, ...staff].filter((u) => u.email && !seen.has(u.email.toLowerCase()) && seen.add(u.email.toLowerCase())).map((u) => ({ name: u.name, email: u.email.toLowerCase() }));
+  };
   const out = (team) => ({
     mail: mailerStatus().configured,
+    coaches: coachesOf(team),
     contacts: all('SELECT * FROM team_contacts WHERE team_id=? ORDER BY name COLLATE NOCASE, id', team.id).map((c) => {
       const known = new Set(playersOf(team).map((p) => p.id));
       // A phone number is there only where the person gave it themselves, from the team's page.

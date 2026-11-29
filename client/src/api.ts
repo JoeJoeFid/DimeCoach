@@ -1025,6 +1025,17 @@ export interface AvailabilityMark {
   status: 'in' | 'out';
   note: string;
 }
+/** Days a player is away, whatever is on the schedule then. `mine` where the reader can take it back. */
+export interface AwayTime {
+  id: number;
+  player_id: number;
+  player: string;
+  from: string;
+  to: string;
+  note: string;
+  by: string;
+  mine: boolean;
+}
 export interface FamilyDay {
   key: string;
   /** The calendar event a practice was written for, where there was one: what was said about the event still counts. */
@@ -1235,7 +1246,7 @@ export interface FamilyTeam {
   record: RecordGame[];
   me: { kind: FamilyKind | 'guest'; players: string[]; /** Their own line on the team's list, where they may change it. */ contact?: { name: string; email: string; phone: string } | null };
   /** Their own players, and what they have said about whether each can come. Null where that is not open to them. */
-  availability: { players: { id: number; name: string }[]; marks: AvailabilityMark[] } | null;
+  availability: { players: { id: number; name: string }[]; marks: AvailabilityMark[]; /** The days their own players are away. */ away: AwayTime[] } | null;
   /** How many videos from the Filmroom have been shared with this person. */
   film: number;
   video: { watch: boolean; broadcast: boolean; live: boolean };
@@ -1255,6 +1266,8 @@ export interface FamilyTeam {
 export interface TeamContacts {
   /** Whether this site can send email, and so invitations. */
   mail: boolean;
+  /** The team's coaches, who can be linked to a player of their own. */
+  coaches: { name: string; email: string }[];
   contacts: TeamContact[];
   warning?: string;
 }
@@ -1528,7 +1541,10 @@ export const api = {
   orgDeleteSignup: (id: number, signupId: number) => req<OrgSignups>('DELETE', `/communities/${id}/org/signups/${signupId}`),
   setAvailability: (teamId: number, b: { player_id: number; key: string; status: 'in' | 'out' | ''; note?: string }) => req<{ marks: AvailabilityMark[] }>('PUT', `/family/teams/${teamId}/availability`, b),
   setMyContact: (teamId: number, b: { name: string; phone: string }) => req<{ contact: { name: string; email: string; phone: string } }>('PUT', `/family/teams/${teamId}/contact`, b),
-  teamAvailability: (teamId: number) => req<{ players: number; marks: (AvailabilityMark & { player: string; by: string; at: string })[] }>('GET', `/teams/${teamId}/availability`),
+  teamAvailability: (teamId: number) => req<{ players: number; marks: (AvailabilityMark & { player: string; by: string; at: string })[]; /** Every player's days away. */ away: AwayTime[]; /** The coach's own children on the team. */ kids: { id: number; name: string }[] }>('GET', `/teams/${teamId}/availability`),
+  /** Days away, written down by a guardian (`family`) or by a coach for their own child. */
+  addAway: (teamId: number, family: boolean, b: { player_id: number; from: string; to: string; note: string }) => req<{ away: AwayTime[] }>('POST', `${family ? '/family' : ''}/teams/${teamId}/away`, b),
+  removeAway: (teamId: number, family: boolean, awayId: number) => req<{ away: AwayTime[] }>('DELETE', `${family ? '/family' : ''}/teams/${teamId}/away/${awayId}`),
   orgMessages: (id: number) => req<OrgMessageList>('GET', `/communities/${id}/org/messages`),
   orgMessageAudience: (id: number, b: { audience: MessageAudience; email: boolean; portal: boolean }) =>
     req<{ count: number; guardians: number; coaches: number; no_email: number; unreached: number; text: string; mail: boolean; sample: { name: string } | null }>('POST', `/communities/${id}/org/messages/audience`, b),

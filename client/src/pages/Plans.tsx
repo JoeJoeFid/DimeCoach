@@ -1,7 +1,8 @@
 import PageTitle from '../components/PageTitle';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { api, type RecordGame } from '../api';
+import { api, type AwayTime, type RecordGame } from '../api';
+import { AwaySide, awayOn, awaySpan } from '../components/Away';
 import { useApp } from '../App';
 import type { Plan, PlanKind, PlanSummary, ScheduleEvent } from '../types';
 import { fmtClock, fmtDateShort, fmtDuration, fmtSynced, parseClock, planMinutes, todayISO } from '../util';
@@ -52,6 +53,9 @@ export default function Plans({ kind }: { kind: PlanKind }) {
   /** What guardians have said about who can come, and the thing on the schedule whose answers are being read. */
   const [answers, setAnswers] = useState<Awaited<ReturnType<typeof api.teamAvailability>>['marks']>([]);
   const [reading, setReading] = useState<{ title: string; marks: typeof answers } | null>(null);
+  /** The days players are away, and the coach's own children on the team. */
+  const [away, setAway] = useState<AwayTime[]>([]);
+  const [kids, setKids] = useState<{ id: number; name: string }[]>([]);
   const [templates, setTemplates] = useState<PlanSummary[]>([]);
   const [error, setError] = useState('');
   const [syncing, setSyncing] = useState(false);
@@ -115,7 +119,14 @@ export default function Plans({ kind }: { kind: PlanKind }) {
       setPlans(p);
       setTemplates(t);
       setEvents(ev);
-      api.teamAvailability(teamId).then((r) => setAnswers(r.marks), () => setAnswers([]));
+      api.teamAvailability(teamId).then(
+        (r) => {
+          setAnswers(r.marks);
+          setAway(r.away);
+          setKids(r.kids);
+        },
+        () => setAnswers([]),
+      );
       setError('');
     } catch (e) {
       setError((e as Error).message);
@@ -359,6 +370,10 @@ export default function Plans({ kind }: { kind: PlanKind }) {
           {/* What guardians have said about who can come. */}
           {(() => {
             const marks = answers.filter((m) => (p && m.key === `p${p.id}`) || (e.event && m.key === `e${e.event.id}`));
+            // A player away that day, with nothing said about this one thing, is out.
+            for (const a of away)
+              if (awayOn([a], a.player_id, e.date) && !marks.some((m) => m.player_id === a.player_id))
+                marks.push({ key: '', player_id: a.player_id, player: a.player, status: 'out', note: [`Away ${awaySpan(a)}`, a.note].filter(Boolean).join(': '), by: a.by, at: '' });
             if (!marks.length) return null;
             const ins = marks.filter((m) => m.status === 'in').length;
             return (
@@ -559,8 +574,11 @@ export default function Plans({ kind }: { kind: PlanKind }) {
           before={calendarOffer}
           after={templateList}
           side={
-            // When the team's calendar was last brought in, and the button that brings it in again.
-            hasCalendar && (
+            <>
+            {/* Who is away and when, as their guardians said. A coach with a child on the team says so here too. */}
+            {(away.length > 0 || kids.length > 0) && <AwaySide teamId={teamId} players={kids} away={away} onChange={setAway} everyone />}
+            {/* When the team's calendar was last brought in, and the button that brings it in again. */}
+            {hasCalendar && (
               <section className="ps-side-sync" role="status" title="Games and practices from GameChanger or your team app. They are not updated on their own: press Re-sync to bring in changes.">
                 <h2>Team calendar</h2>
                 <span className="ps-sync">
@@ -573,7 +591,8 @@ export default function Plans({ kind }: { kind: PlanKind }) {
                   {syncing ? 'Updating…' : 'Re-sync'}
                 </button>
               </section>
-            )
+            )}
+            </>
           }
         />
       ) : (

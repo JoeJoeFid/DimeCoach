@@ -7,12 +7,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEve
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { SharedPlay } from '../api';
 import Chat, { useChatUnread } from '../components/Chat';
-import { api, listenLive, type AvailabilityMark, type FamilyDay, type FamilyKind, type FamilyResource, type FamilyTeam, type FollowedTeam, type TeamPost, type User } from '../api';
+import { api, listenLive, type AvailabilityMark, type AwayTime, type FamilyDay, type FamilyKind, type FamilyResource, type FamilyTeam, type FollowedTeam, type TeamPost, type User } from '../api';
 import { fmtClock, fmtDateShort, parseClock, todayISO } from '../util';
 import { Field, Modal } from '../components/bits';
 import { SharedPreview } from '../components/community';
 import { BroadcastHead, BroadcastQuiet, PageHead, Row } from '../components/cx';
 import { TeamTitle } from '../components/PageTitle';
+import { AwaySide, awayOn } from '../components/Away';
 import { DrillBrowser, HomeworkCards, PlayBrowser, ResourceBrowser } from '../components/Browsers';
 import { TopTabs } from '../components/TopTabs';
 import SportIcon from '../components/SportIcon';
@@ -156,7 +157,7 @@ const sideGroups = (): { title: string; /** For its button in the bar across the
  * The frame around a follower's team: the same menu down the side that a coach has, with only
  * the parts of the team's page the coaches have opened to them.
  */
-function FamilyFrame({ frame, team, tabs, tab, go, children }: { frame: Frame; team?: FamilyTeam['team']; tabs: [Tab, string, number?][]; tab: Tab; go: (t: Tab) => void; children: ReactNode }) {
+function FamilyFrame({ frame, team, tabs, tab, go, onAccount, children }: { frame: Frame; team?: FamilyTeam['team']; tabs: [Tab, string, number?][]; tab: Tab; go: (t: Tab) => void; /** Opens the person's account, once the team is known. */ onAccount?: () => void; children: ReactNode }) {
   const navigate = useNavigate();
   // Unread messages light up Messages in the menu, as they do for a coach.
   const chatUnread = useChatUnread();
@@ -243,7 +244,7 @@ function FamilyFrame({ frame, team, tabs, tab, go, children }: { frame: Frame; t
           <button type="button" className="btn small" onClick={frame.onNewTeam}>
             + New team
           </button>
-          <UserMenu user={frame.user} onPassword={frame.onPassword} onSignOut={frame.onSignOut} />
+          <UserMenu user={frame.user} onPassword={frame.onPassword} onAccount={onAccount} onSignOut={frame.onSignOut} />
         </div>
       </aside>
       {/* The same menu for a tablet or phone, drawn by what draws a coach's. */}
@@ -285,7 +286,7 @@ function FamilyFrame({ frame, team, tabs, tab, go, children }: { frame: Frame; t
               }}
             />
             <div className="user-pop">
-              <UserActions user={frame.user} onPassword={frame.onPassword} onSignOut={frame.onSignOut} onDone={close} onInstall={install} />
+              <UserActions user={frame.user} onPassword={frame.onPassword} onAccount={onAccount} onSignOut={frame.onSignOut} onDone={close} onInstall={install} />
             </div>
           </>
         )}
@@ -409,7 +410,7 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
   }, [load]);
   const framed = (inner: ReactNode, team?: FamilyTeam['team'], tabs: [Tab, string, number?][] = [], tab: Tab = 'home', go: (t: Tab) => void = () => {}) =>
     frame ? (
-      <FamilyFrame frame={frame} team={team} tabs={tabs} tab={tab} go={go}>
+      <FamilyFrame frame={frame} team={team} tabs={tabs} tab={tab} go={go} onAccount={team ? () => setDetails(true) : undefined}>
         {inner}
       </FamilyFrame>
     ) : (
@@ -508,7 +509,7 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
           </p>
         </div>
         <div className="fam-head-acts">
-          {data.me.contact && (
+          {data.me.contact && !frame && (
             <button type="button" className="btn" onClick={() => setDetails(true)}>
               Your details
             </button>
@@ -587,8 +588,8 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
         </>
       )}
 
-      {tab === 'schedule' && <Schedule days={data.schedule} today={today} teamId={team.id} availability={data.availability} onMarks={(marks) => setData((d) => (d && d.availability ? { ...d, availability: { ...d.availability, marks } } : d))} />}
-      {details && data.me.contact && <MyDetails teamId={team.id} contact={data.me.contact} onClose={() => setDetails(false)} onSaved={(contact) => setData((d) => (d ? { ...d, me: { ...d.me, contact } } : d))} />}
+      {tab === 'schedule' && <Schedule days={data.schedule} today={today} teamId={team.id} availability={data.availability} onMarks={(marks) => setData((d) => (d && d.availability ? { ...d, availability: { ...d.availability, marks } } : d))} onAway={(away) => setData((d) => (d && d.availability ? { ...d, availability: { ...d.availability, away } } : d))} />}
+      {details && (frame || data.me.contact) && <MyDetails teamId={team.id} email={frame?.user.email} password={!!frame} contact={data.me.contact} onClose={() => setDetails(false)} onSaved={(contact) => setData((d) => (d ? { ...d, me: { ...d.me, contact } } : d))} />}
       {tab === 'film' && <SharedFilms teamId={team.id} openId={Number(params.get('share')) || undefined} />}
       {tab === 'messages' && <Messages teamId={id} data={data} me={frame?.user.name} start={params.get('show') === 'board' || !can.news ? 'board' : 'news'} setBoard={(board) => setData({ ...data, board })} />}
       {tab === 'chat' && frame && <Chat me={frame.user} openId={Number(params.get('chat')) || 0} onOpen={openChat} />}
@@ -959,42 +960,61 @@ const SCHEDULE_VIEW_KEY = 'pp.familyScheduleView';
  * is on, with the same box of view and filters down the left and the same lines, month by month.
  * Nothing here can be changed: a line opens to be read.
  */
-/** A guardian's own name and phone number on the team's list. Their email address is how they sign in, and is changed with their account. */
-function MyDetails({ teamId, contact, onClose, onSaved }: { teamId: number; contact: { name: string; email: string; phone: string }; onClose: () => void; onSaved: (c: { name: string; email: string; phone: string }) => void }) {
-  const [name, setName] = useState(contact.name);
-  const [phone, setPhone] = useState(contact.phone);
+/**
+ * A follower's account, opened from the menu under their name: their own name and phone number on
+ * the team's list, where they are on it, and their password. Their email address is how they sign in.
+ */
+function MyDetails({ teamId, contact, email, password, onClose, onSaved }: { teamId: number; contact: { name: string; email: string; phone: string } | null | undefined; /** Shown where they are not on the team's list. */ email?: string; /** Whether the password is changed here too. */ password: boolean; onClose: () => void; onSaved: (c: { name: string; email: string; phone: string }) => void }) {
+  const [name, setName] = useState(contact?.name ?? '');
+  const [phone, setPhone] = useState(contact?.phone ?? '');
   const [problem, setProblem] = useState('');
+  const [saved, setSaved] = useState(false);
   return (
-    <Modal title="Your details" onClose={onClose}>
-      <form
-        className="fields stack"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          try {
-            onSaved((await api.setMyContact(teamId, { name, phone })).contact);
-            onClose();
-          } catch (err) {
-            setProblem((err as Error).message);
-          }
-        }}
-      >
-        {problem && <p className="error">{problem}</p>}
-        <Field label="Your name">
-          <input className="input" required maxLength={120} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        <Field label="Phone number (optional)">
-          <input className="input" type="tel" maxLength={40} autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-        </Field>
-        <p className="muted small">The coaches see these. Your email address, {contact.email}, is how you sign in.</p>
-        <div className="modal-actions">
-          <button className="btn primary">Save</button>
-        </div>
-      </form>
+    <Modal title={password ? 'Your account' : 'Your details'} onClose={onClose}>
+      {contact ? (
+        <form
+          className="fields stack"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setProblem('');
+            try {
+              onSaved((await api.setMyContact(teamId, { name, phone })).contact);
+              // With the password below, the dialog stays open and says so. Alone, it is done.
+              if (password) setSaved(true);
+              else onClose();
+            } catch (err) {
+              setProblem((err as Error).message);
+            }
+          }}
+        >
+          {password && <h3 className="sub-h">Your details</h3>}
+          {problem && <p className="error">{problem}</p>}
+          <Field label="Your name">
+            <input className="input" required maxLength={120} autoComplete="name" value={name} onChange={(e) => { setName(e.target.value); setSaved(false); }} />
+          </Field>
+          <Field label="Phone number (optional)">
+            <input className="input" type="tel" maxLength={40} autoComplete="tel" value={phone} onChange={(e) => { setPhone(e.target.value); setSaved(false); }} />
+          </Field>
+          <p className="muted small">The coaches see these. Your email address, {contact.email}, is how you sign in.</p>
+          {saved && <p className="notice">Details saved.</p>}
+          <div className="modal-actions">
+            <button className="btn primary">{password ? 'Save details' : 'Save'}</button>
+          </div>
+        </form>
+      ) : (
+        email && <p className="muted">You sign in as {email}.</p>
+      )}
+      {password && (
+        <>
+          <h3 className="sub-h">Change password</h3>
+          <PasswordForm onDone={() => {}} />
+        </>
+      )}
     </Modal>
   );
 }
 
-function Schedule({ days, today, teamId, availability, onMarks }: { days: FamilyDay[]; today: string; teamId: number; availability: FamilyTeam['availability']; onMarks: (m: AvailabilityMark[]) => void }) {
+function Schedule({ days, today, teamId, availability, onMarks, onAway }: { days: FamilyDay[]; today: string; teamId: number; availability: FamilyTeam['availability']; onMarks: (m: AvailabilityMark[]) => void; onAway: (a: AwayTime[]) => void }) {
   /** What was said about a player for a day, under the day's own name or that of the event it was written for. */
   const markOf = (d: FamilyDay, playerId: number) => availability?.marks.find((m) => m.player_id === playerId && (m.key === d.key || (!!d.alt && m.key === d.alt)));
   const say = async (d: FamilyDay, playerId: number, status: 'in' | 'out') => {
@@ -1070,7 +1090,8 @@ function Schedule({ days, today, teamId, availability, onMarks }: { days: Family
           {availability && availability.players.length > 0 && d.date >= today && (
             <span className="fam-avail" role="group" aria-label="Who can come">
               {availability.players.map((p) => {
-                const m = markOf(d, p.id);
+                // Nothing said about this one, on a day the player is away, is "out".
+                const m = markOf(d, p.id) ?? (awayOn(availability.away, p.id, d.date) ? { status: 'out' as const } : undefined);
                 return (
                   <span key={p.id} className="fam-avail-one">
                     {availability.players.length > 1 && <span className="muted small">{p.name.split(' ')[0]}</span>}
@@ -1117,6 +1138,7 @@ function Schedule({ days, today, teamId, availability, onMarks }: { days: Family
         onView={chooseView}
         row={row}
         calendar={(list) => <FamilyCalendar days={list} today={today} />}
+        side={availability && availability.players.length > 0 && <AwaySide teamId={teamId} family players={availability.players} away={availability.away} onChange={onAway} />}
         empty={
           <div className="empty">
             <h2>Nothing on the schedule yet</h2>

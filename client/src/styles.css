@@ -25593,3 +25593,34 @@ body {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* ---------- Days a player is away, in the box beside a schedule ---------- */
+.ps-away {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.ps-away li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: start;
+  font-size: 0.86rem;
+}
+.ps-away li > span {
+  display: grid;
+  gap: 1px;
+}
+.ps-away .link {
+  font-size: 0.8rem;
+}
+
+/* The choice of what a person is to the team, in the list of parents, family and friends. */
+.fam-role {
+  width: auto;
+  max-width: 190px;
+  padding: 4px 8px;
+  font-size: 0.86rem;
+}

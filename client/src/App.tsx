@@ -766,6 +766,7 @@ export function UserActions({
   onTour,
   onSignOut,
   onPassword,
+  onAccount,
   onDone,
   onInstall,
 }: {
@@ -775,6 +776,8 @@ export function UserActions({
   onSignOut: () => void;
   /** For an account that only follows teams: it has a password to change, and no account page or help of a coach's. */
   onPassword?: () => void;
+  /** For such an account on a team's page: opens its account there, with its details and its password, in place of the password alone. */
+  onAccount?: () => void;
   /** One of them was chosen: whatever holds the list shuts. */
   onDone: () => void;
   /** Opens the steps for getting the app. Whatever holds the list draws them, since the list itself is gone by then. */
@@ -799,7 +802,7 @@ export function UserActions({
   return (
     <>
       <span className="user-pop-email">{user.email}</span>
-      {onPassword ? item('Change password', MENU_ICONS.account, onPassword) : item('Account', MENU_ICONS.account, () => navigate('/account'))}
+      {onPassword ? item(onAccount ? 'Account' : 'Change password', MENU_ICONS.account, onAccount ?? onPassword) : item('Account', MENU_ICONS.account, () => navigate('/account'))}
       {!onPassword && user.is_system_admin && item('System admin', icons.system, () => navigate('/system'))}
       {!onPassword && item('Help', MENU_ICONS.help, () => navigate('/help'))}
       {onTour && item('Take the tour', MENU_ICONS.tour, onTour)}
@@ -822,11 +825,13 @@ export function UserMenu({
   onTour,
   onSignOut,
   onPassword,
+  onAccount,
 }: {
   user: User;
   onTour?: () => void;
   onSignOut: () => void;
   onPassword?: () => void;
+  onAccount?: () => void;
 }) {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
@@ -851,7 +856,7 @@ export function UserMenu({
       {installing && createPortal(<InstallDialog onClose={() => setInstalling(false)} />, document.body)}
       {open && (
         <div className="user-pop" role="menu" aria-label="Your account">
-          <UserActions user={user} onTour={onTour} onSignOut={onSignOut} onPassword={onPassword} onDone={() => setOpen(false)} onInstall={() => setInstalling(true)} />
+          <UserActions user={user} onTour={onTour} onSignOut={onSignOut} onPassword={onPassword} onAccount={onAccount} onDone={() => setOpen(false)} onInstall={() => setInstalling(true)} />
         </div>
       )}
       <button type="button" className="user-chip" aria-haspopup="menu" aria-expanded={open} title={user.name} onClick={() => setOpen(!open)}>

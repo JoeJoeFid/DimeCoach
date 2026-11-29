@@ -40,6 +40,17 @@ CREATE TABLE IF NOT EXISTS availability (
   PRIMARY KEY (team_id, player_id, key)
 );
 `);
+// Days a player is away, as a guardian said: a first day and a last, whatever is on the schedule then.
+db.exec(`
+CREATE TABLE IF NOT EXISTS team_away (
+  id INTEGER PRIMARY KEY,
+  team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+  player_id INTEGER NOT NULL,
+  from_date TEXT NOT NULL, to_date TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '', user_id INTEGER, at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_team_away ON team_away(team_id, to_date);
+`);
 db.exec(`
 CREATE TABLE IF NOT EXISTS team_posts (
   id INTEGER PRIMARY KEY,
@@ -217,6 +228,48 @@ function follow(userId, ref) {
   const kind = FAMILY_KINDS.includes(c.kind) ? c.kind : 'friend';
   return { team, kind, players, settings: settingsOf(team), can: settingsOf(team).access[kind] };
 }
+/**
+ * The days a team's players are away that have not all passed, soonest first. `own` is the players
+ * the reader speaks for: theirs can be taken back by them. With `only`, nothing of anyone else's is told.
+ */
+const awayOf = (teamId, own, only = false) => {
+  const mine = new Set(own.map((p) => p.id));
+  return all(
+    'SELECT a.*, p.name AS player, u.name AS by FROM team_away a JOIN players p ON p.id=a.player_id AND p.active=1 LEFT JOIN users u ON u.id=a.user_id WHERE a.team_id=? AND a.to_date>=? ORDER BY a.from_date, a.to_date, a.id',
+    teamId, isoDay(new Date()),
+  )
+    .filter((a) => !only || mine.has(a.player_id))
+    .map((a) => ({ id: a.id, player_id: a.player_id, player: a.player, from: a.from_date, to: a.to_date, note: a.note, by: a.by || '', mine: mine.has(a.player_id) }));
+};
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** Writes down days away for one of `own`. Answers with what is wrong, or nothing. */
+const addAway = (teamId, own, b, userId) => {
+  const player = own.find((p) => p.id === Number(b?.player_id));
+  if (!player) return 'Choose one of your own players.';
+  const from = String(b.from || '');
+  const to = String(b.to || '') || from;
+  if (!DAY.test(from) || !DAY.test(to) || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) return 'Choose the first day.';
+  if (to < from) return 'The last day is before the first.';
+  if (to < isoDay(new Date())) return 'Those days have passed.';
+  if (Date.parse(to) - Date.parse(from) > 366 * 86400000) return 'That is more than a year. Choose a shorter time.';
+  if (get('SELECT COUNT(*) AS n FROM team_away WHERE team_id=? AND player_id=?', teamId, player.id).n >= 100) return 'There are too many of these for this player. Take some away first.';
+  run('INSERT INTO team_away (team_id, player_id, from_date, to_date, note, user_id, at) VALUES (?,?,?,?,?,?,?)', teamId, player.id, from, to, str(b.note, 200).trim(), userId, nowIso());
+  return '';
+};
+/** Takes back days away, where they are for one of `own`. */
+const removeAway = (teamId, own, awayId) => {
+  const a = get('SELECT player_id FROM team_away WHERE id=? AND team_id=?', Number(awayId), teamId);
+  if (a && own.some((p) => p.id === a.player_id)) run('DELETE FROM team_away WHERE id=?', Number(awayId));
+};
+/** A coach's own children on a team: the players they are on its list as a parent of, by their account or their email address. */
+const kidsOf = (user, teamId) => {
+  const email = String(user.email || '').toLowerCase();
+  const ids = new Set();
+  for (const c of all("SELECT player_ids_json FROM team_contacts WHERE team_id=? AND kind='parent' AND (user_id=? OR (email<>'' AND lower(email)=?))", teamId, user.id, email)) for (const id of parse(c.player_ids_json, [])) ids.add(Number(id));
+  return all('SELECT id, name, parent_email FROM players WHERE team_id=? AND active=1 ORDER BY name COLLATE NOCASE', teamId)
+    .filter((p) => ids.has(p.id) || (!!email && String(p.parent_email || '').toLowerCase() === email))
+    .map((p) => ({ id: p.id, name: p.name }));
+};
 /** A guardian's own line on a team's list: what they can change about themselves. */
 const myContact = (userId, teamId) => {
   const c = get('SELECT name, email, phone FROM team_contacts WHERE user_id=? AND team_id=? ORDER BY id LIMIT 1', userId, teamId);
@@ -362,7 +415,7 @@ export function mountFamily(app) {
       team: { id: team.id, slug: slugOf(team), name: team.name, sport: sportOf(team), season: team.season || '', logo: team.logo || '', organization: team.community_id ? get('SELECT name FROM communities WHERE id=?', team.community_id)?.name || '' : '', coaches: coachesOf(team) },
       me: { kind: f.kind, players: f.players.map((p) => p.name), ...(can.contact ? { contact: myContact(req.user.id, team.id) } : {}) },
       // What they have said about whether each of their players can come, by the schedule's name for the thing.
-      availability: can.schedule && can.availability ? { players: f.players.map((p) => ({ id: p.id, name: p.name })), marks: all('SELECT player_id, key, status, note FROM availability WHERE team_id=? AND player_id IN (' + (f.players.map((p) => p.id).join(',') || 'NULL') + ')', team.id) } : null,
+      availability: can.schedule && can.availability ? { players: f.players.map((p) => ({ id: p.id, name: p.name })), marks: all('SELECT player_id, key, status, note FROM availability WHERE team_id=? AND player_id IN (' + (f.players.map((p) => p.id).join(',') || 'NULL') + ')', team.id), away: awayOf(team.id, f.players, true) } : null,
       // How many videos from the Filmroom have been shared with this person.
       film: filmFor(req.user.id, team.id).length,
       // Live video: whether this person may watch or broadcast, and whether something is going out now.
@@ -437,6 +490,27 @@ export function mountFamily(app) {
         f.team.id, player.id, key, status, str(req.body.note, 200).trim(), req.user.id, nowIso(),
       );
     res.json({ marks: all('SELECT player_id, key, status, note FROM availability WHERE team_id=? AND player_id IN (' + f.players.map((p) => p.id).join(',') + ')', f.team.id) });
+  });
+  // A guardian says their own player is away for some days, and takes it back.
+  const awayOpen = (req, res) => {
+    const f = enter(req, res);
+    if (!f) return null;
+    if (f.can.schedule && f.can.availability) return f;
+    res.status(403).json({ error: 'Saying who can come is not open to you on this team.' });
+    return null;
+  };
+  app.post('/api/family/teams/:id/away', (req, res) => {
+    const f = awayOpen(req, res);
+    if (!f) return;
+    const problem = addAway(f.team.id, f.players, req.body, req.user.id);
+    if (problem) return res.status(400).json({ error: problem });
+    res.json({ away: awayOf(f.team.id, f.players, true) });
+  });
+  app.delete('/api/family/teams/:id/away/:awayId', (req, res) => {
+    const f = awayOpen(req, res);
+    if (!f) return;
+    removeAway(f.team.id, f.players, req.params.awayId);
+    res.json({ away: awayOf(f.team.id, f.players, true) });
   });
   // A guardian changes their own name and phone number. Their name on the coach's roster and on the organization's list follows, where the same email address is there.
   app.put('/api/family/teams/:id/contact', (req, res) => {
@@ -535,12 +609,33 @@ export function mountFamilyCoach(app) {
     const team = enter(req, res);
     if (!team) return;
     const players = new Map(all('SELECT id, name FROM players WHERE team_id=? AND active=1', team.id).map((p) => [p.id, p.name]));
+    const kids = kidsOf(req.user, team.id);
     res.json({
+      // Everyone's days away, and the coach's own children, whose days the coach can write down here.
+      away: awayOf(team.id, kids),
+      kids,
       players: players.size,
       marks: all('SELECT a.player_id, a.key, a.status, a.note, a.at, u.name AS by FROM availability a LEFT JOIN users u ON u.id=a.user_id WHERE a.team_id=? ORDER BY a.at', team.id)
         .filter((m) => players.has(m.player_id))
         .map((m) => ({ key: m.key, player_id: m.player_id, player: players.get(m.player_id), status: m.status, note: m.note, by: m.by || '', at: m.at })),
     });
+  });
+  // A coach with a child on the team says the child is away, as any parent does.
+  app.post('/api/teams/:id/away', (req, res) => {
+    const team = enter(req, res);
+    if (!team) return;
+    const kids = kidsOf(req.user, team.id);
+    if (!kids.length) return res.status(403).json({ error: 'You are not on this team’s list as the parent of a player.' });
+    const problem = addAway(team.id, kids, req.body, req.user.id);
+    if (problem) return res.status(400).json({ error: problem });
+    res.json({ away: awayOf(team.id, kids) });
+  });
+  app.delete('/api/teams/:id/away/:awayId', (req, res) => {
+    const team = enter(req, res);
+    if (!team) return;
+    const kids = kidsOf(req.user, team.id);
+    removeAway(team.id, kids, req.params.awayId);
+    res.json({ away: awayOf(team.id, kids) });
   });
   app.put('/api/teams/:id/family', (req, res) => {
     const team = enter(req, res);

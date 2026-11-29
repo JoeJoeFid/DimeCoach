@@ -275,7 +275,29 @@ function FamilyCard({ team, players, canSee, canEdit }: { team: Team; players: P
                           </div>
                         )}
                       </td>
-                      <td>{KIND_WORDS[c.kind]}</td>
+                      <td>
+                        {/* What they are to the team is changed right here: a guest made a parent, say. */}
+                        {canEdit ? (
+                          <select
+                            className="input fam-role"
+                            aria-label={`What ${c.name || c.email} is to the team`}
+                            value={c.kind}
+                            disabled={busy}
+                            onChange={(e) => {
+                              const k = e.target.value as TeamContact['kind'];
+                              act(() => api.updateTeamContact(team.id, c.id, { name: c.name, email: c.email, kind: k, player_ids: c.player_ids }), `${c.name || c.email} is now listed as: ${KIND_WORDS[k]}.`);
+                            }}
+                          >
+                            {(Object.keys(KIND_WORDS) as TeamContact['kind'][]).map((k) => (
+                              <option key={k} value={k}>
+                                {KIND_WORDS[k]}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          KIND_WORDS[c.kind]
+                        )}
+                      </td>
                       <td>
                         {kids(c).length ? kids(c).join(', ') : <span className="muted">{c.kind === 'friend' ? 'The whole team' : 'Nobody yet'}</span>}
                         {canEdit && (
@@ -1312,6 +1334,9 @@ function AddPlayerFamily({ team, player, data, onClose, act }: { team: Team; pla
   const [busy, setBusy] = useState(false);
   const [pick, setPick] = useState(0);
   const others = (data?.contacts ?? []).filter((c) => !c.player_ids.includes(player.id));
+  // The team's coaches who are not on its list yet: one of them may be this player's parent.
+  const coaches = (data?.coaches ?? []).filter((k) => !(data?.contacts ?? []).some((c) => c.email.toLowerCase() === k.email));
+  const [coach, setCoach] = useState('');
   const sending = invite && !!data?.mail && !!email.trim();
   const run = async (work: () => Promise<TeamContacts>, done: string) => {
     setBusy(true);
@@ -1366,24 +1391,49 @@ function AddPlayerFamily({ team, player, data, onClose, act }: { team: Team; pla
           </button>
         </div>
       </form>
-      {others.length > 0 && (
+      {(others.length > 0 || coaches.length > 0) && (
         <div className="roster-add-existing">
-          <span className="field-label">Or link someone already on the team's list</span>
+          <span className="field-label">Or link someone already on the team</span>
           <div className="add-row">
-            <select className="input" aria-label="Someone already on the list" value={pick} onChange={(e) => setPick(Number(e.target.value))}>
-              <option value={0}>Choose a person…</option>
-              {others.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name || c.email}
-                  {c.name && c.email ? ` (${c.email})` : ''}
-                </option>
-              ))}
+            <select
+              className="input"
+              aria-label="Someone already on the team"
+              value={coach ? `k:${coach}` : pick || ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setCoach(v.startsWith('k:') ? v.slice(2) : '');
+                setPick(v.startsWith('k:') ? 0 : Number(v));
+              }}
+            >
+              <option value="">Choose a person…</option>
+              {coaches.length > 0 && (
+                <optgroup label="Coaches">
+                  {coaches.map((k) => (
+                    <option key={k.email} value={`k:${k.email}`}>
+                      {k.name} ({k.email})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {others.length > 0 && (
+                <optgroup label="Parents, family and friends">
+                  {others.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name || c.email}
+                      {c.name && c.email ? ` (${c.email})` : ''}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
             <button
               type="button"
               className="btn"
-              disabled={busy || !pick}
+              disabled={busy || (!pick && !coach)}
               onClick={() => {
+                // A coach goes on the list as the player's parent. They have an account already, so nothing is sent.
+                const k = coaches.find((o) => o.email === coach);
+                if (k) return void run(() => api.addTeamContact(team.id, { name: k.name, email: k.email, kind: 'parent', player_ids: [player.id], invite: false, note: '' }), `${k.name} is now linked to ${player.name} as a parent.`);
                 const c = others.find((o) => o.id === pick);
                 if (c) run(() => api.updateTeamContact(team.id, c.id, { name: c.name, email: c.email, kind: c.kind, player_ids: [...c.player_ids, player.id] }), `${c.name || c.email} is now linked to ${player.name}.`);
               }}
