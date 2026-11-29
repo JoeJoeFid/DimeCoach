@@ -223,8 +223,8 @@ function FamilyFrame({ frame, team, as, tabs, tab, go, onAccount, children }: { 
           </Link>
         </div>
         <div className="team-now">
-          {as && <span className="org-now-tag">{TAG[as]}</span>}
           <strong>{team?.name ?? 'Your teams'}</strong>
+          {as && <span className="org-now-tag">{TAG[as]}</span>}
           {team && <span className="muted small">{[team.sport, team.season].filter(Boolean).join(' · ')}</span>}
           <button type="button" className="btn small" onClick={() => navigate('/portal')}>
             Switch team

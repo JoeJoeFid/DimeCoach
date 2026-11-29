@@ -729,8 +729,8 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
     const groups = [...new Set(lines.slice(1).map((l) => l.group))].map((title) => ({ title, items: lines.slice(1).filter((l) => l.group === title) }));
     const whereTo = (
       <>
-        <span className="org-now-tag">{runs ? 'Managing organization' : 'Organization'}</span>
         <strong>{org.name}</strong>
+        <span className="org-now-tag">{runs ? 'Managing organization' : 'Organization'}</span>
       </>
     );
     return (
@@ -835,9 +835,9 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
             </div>
             {/* The team being worked on. Changing it means going back to the choosing screen. */}
             <div className="team-now">
+              <strong>{state.team!.name}</strong>
               {/* What this person is to the team, as an organization's menu says it is being run. */}
               <span className="org-now-tag">{state.access?.system ? 'System admin' : state.access?.title || 'Coach'}</span>
-              <strong>{state.team!.name}</strong>
               <span className="muted small">{[state.sport?.name, state.team!.season].filter(Boolean).join(' · ')}</span>
               <button
                 type="button"

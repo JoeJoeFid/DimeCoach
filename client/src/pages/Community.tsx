@@ -454,25 +454,39 @@ export default function CommunityPage() {
   };
 
   return (
-    <div className="page cm cx">
-      <header className="cx-top">
-        {shell ? (
-          <span className="cm-crest cx-crest">{c.image ? <img src={c.image} alt="" /> : initials(c.name)}</span>
-        ) : (
-          <Link to="/communities" className="cm-crest cx-crest" title="All communities" aria-label="All communities">
-            {c.image ? <img src={c.image} alt="" /> : initials(c.name)}
-          </Link>
-        )}
-        <div className="cx-top-name">
-          <h1>{c.name}</h1>
-          <span className="muted small">
-            {isOrg ? 'Organization' : 'Community'} · {plural(c.members, 'member')}
-          </span>
-        </div>
-        <span className="cx-top-end">
+    <div className={`page cm cx ${shell ? 'org-page' : ''}`}>
+      {shell ? (
+        // The top of a coach's page, for an organization: its picture, its name, largest, and what matters about it. The page's own name and buttons come next.
+        <div className="org-title-row">
+          <p className="team-title">
+            {c.image ? <img className="team-logo" src={c.image} alt="" /> : <span className="cm-crest cx-crest">{initials(c.name)}</span>}
+            <span>{c.name}</span>
+            <span className="team-title-season org-title-info">
+              {[plural(c.members, 'member'), managing && org ? `${org.org.seats_used} of ${org.org.seats} coach seats used` : '', org?.org.lapsed ? 'read only' : ''].filter(Boolean).join(' · ')}
+            </span>
+          </p>
           {topMenu.length > 0 && <MoreMenu items={topMenu} label={`More for ${c.name}`} />}
-        </span>
-      </header>
+        </div>
+      ) : (
+        <header className="cx-top">
+          {shell ? (
+            <span className="cm-crest cx-crest">{c.image ? <img src={c.image} alt="" /> : initials(c.name)}</span>
+          ) : (
+            <Link to="/communities" className="cm-crest cx-crest" title="All communities" aria-label="All communities">
+              {c.image ? <img src={c.image} alt="" /> : initials(c.name)}
+            </Link>
+          )}
+          <div className="cx-top-name">
+            <h1>{c.name}</h1>
+            <span className="muted small">
+              {isOrg ? 'Organization' : 'Community'} · {plural(c.members, 'member')}
+            </span>
+          </div>
+          <span className="cx-top-end">
+            {topMenu.length > 0 && <MoreMenu items={topMenu} label={`More for ${c.name}`} />}
+          </span>
+        </header>
+      )}
       {top ? (
         <>
           {!shell && <TopTabs<OrgTop> fold dense tabs={ORG_NAV.map(([id, text]) => [id, text, topCount[id] ?? 0])} value={top[0]} onChange={(id) => open(ORG_NAV.find(([t]) => t === id)![2][0][0])} label={c.name} />}

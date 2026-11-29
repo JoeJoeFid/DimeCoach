@@ -252,7 +252,7 @@ export function ManageOverview({ c, org, act, fail, go }: OrgPanelProps & { go: 
 
   return (
     <>
-      <PageHead eyebrow="Home" title={`Run ${c.name}`} sub={season ? `${season.name} · the season at a glance` : 'Your organization at a glance'} />
+      <PageHead eyebrow="Dashboard" title="Dashboard" sub={season ? `${season.name} · the season at a glance` : 'Your organization at a glance'} />
       <div className="ov">
         <div className="ov-main">
           {!season && (

@@ -25628,7 +25628,7 @@ body {
 /* ---------- Running an organization: what the top of the menu says, and its card where teams are chosen ---------- */
 .org-now-tag {
   align-self: flex-start;
-  margin-bottom: 4px;
+  margin: 3px 0 2px;
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--accent);
@@ -25831,4 +25831,83 @@ body {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+}
+
+/* ---------- The top of an organization's pages, in the shape of a coach's: its name largest, then the page's name and buttons, then the page's tabs ---------- */
+.org-page {
+  display: flex;
+  flex-direction: column;
+}
+.org-page > * {
+  order: 3;
+}
+.org-page > .org-title-row {
+  order: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.org-page > .org-title-row .team-title {
+  margin-bottom: 2px;
+}
+.org-page > .org-title-row .cx-crest {
+  width: 54px;
+  height: 54px;
+  border-radius: 12px;
+  font-size: 1.1rem;
+  letter-spacing: 0;
+}
+.org-title-info {
+  font-size: 1rem;
+}
+/* The page's own name and buttons come straight under the organization's, before its tabs. */
+.org-page > .cx-head {
+  order: 1;
+  margin-bottom: 14px;
+}
+.org-page > .cx-head .cx-eyebrow {
+  display: none;
+}
+.org-page > .cx-head h1 {
+  margin: 0;
+  font-size: 2.1rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--ink-2);
+}
+.org-page > .toptabs {
+  order: 2;
+  align-self: flex-start;
+  max-width: 100%;
+}
+@media (max-width: 700px) {
+  .org-page > .org-title-row .team-title {
+    font-size: 1.9rem;
+  }
+}
+
+/* The page's main button, as on a coach's page: taller, and with the menu of other ways joined to it as its second half. */
+.org-page .cx-head-actions .btn.primary,
+.org-page .org-league-head > .btn.primary {
+  min-height: 40px;
+  padding-inline: 16px;
+}
+.org-page .cx-head-actions .btn.primary:has(+ .more-menu) {
+  border-radius: 10px 0 0 10px;
+}
+.org-page .cx-head-actions .btn.primary + .more-menu {
+  margin-left: -8px;
+}
+.org-page .cx-head-actions .btn.primary + .more-menu .more-btn {
+  min-height: 40px;
+  padding: 0 9px;
+  border-color: var(--go-edge);
+  border-left-color: color-mix(in srgb, var(--go-ink) 30%, var(--go));
+  border-radius: 0 10px 10px 0;
+  background: var(--go);
+  color: var(--go-ink);
+}
+.org-page .cx-head-actions .btn.primary + .more-menu .more-btn:hover {
+  background: var(--go-hover);
 }
