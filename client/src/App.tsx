@@ -27,7 +27,7 @@ import Stats from './pages/Stats';
 
 import { MessageSettings } from './components/Inbox';
 import CoachLibraryPage from './pages/CoachLibrary';
-import CommunityPage from './pages/Community';
+import CommunityPage, { ORG_NAV, ORG_SEEN_EVENT, type OrgSeen, type OrgTop } from './pages/Community';
 import OrgPublic from './pages/OrgPublic';
 import SignUpForm from './pages/SignUpForm';
 import SharedPlan from './pages/SharedPlan';
@@ -66,6 +66,8 @@ interface AppState extends Bootstrap {
   openTeam: (shared: boolean, id: number) => void;
   /** Goes back to the screen where a team is chosen. The only way to change which team is being worked on. */
   pickTeam: () => void;
+  /** The organization being run, with its own menu down the side, or 0 when working on a team. */
+  orgMode: number;
   /** True while the welcome tour is on screen, so pages hold back their own pop-ups until it is over. */
   touring: boolean;
   /** Whether you may change this part of the team. Always true for your own teams. */
@@ -152,6 +154,37 @@ const NAV_GROUPS: { title: string; /** For its button in the bar across the bott
       { to: '/coach-library', label: 'Coach library', icon: icons.coachLibrary },
     ],
   },
+];
+
+/** Where someone running an organization can be without leaving it: the organization, and the pages that are their own. */
+const ORG_PAGES = /^\/(org\/\d+|account|help|system|messages|chat)(\/|$)/;
+const ORG_ICONS: Record<OrgTop, string> = {
+  'org-home': icons.dashboard,
+  programs: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 3M16 6h3a3 3 0 0 1-3 3M12 13v4M8.500 20h7',
+  people: icons.teams,
+  schedule: 'M5 6h14v14H5zM5 10h14M9 4v4M15 4v4',
+  'org-messages': 'M4 10v4h3l8 4V6l-8 4zM18 9.500a3.500 3.500 0 0 1 0 5',
+  registration: icons.practices,
+  community: icons.community,
+  settings: 'M12 15.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800',
+};
+/** The menu of an organization, for those who run it and for its plain members: each line is what it says, the section it opens, and the sections it stands for. */
+interface OrgLine {
+  key: string;
+  label: string;
+  icon: string;
+  tab: string;
+  tabs: string[];
+  group: 'Run' | 'Talk' | 'Set up' | 'Community';
+}
+const ORG_GROUP: Record<OrgTop, OrgLine['group']> = { 'org-home': 'Run', programs: 'Run', people: 'Run', schedule: 'Run', registration: 'Run', 'org-messages': 'Talk', community: 'Talk', settings: 'Set up' };
+const ORG_LINES: OrgLine[] = ORG_NAV.map(([id, label, under]) => ({ key: id, label, icon: ORG_ICONS[id], tab: under[0][0], tabs: under.map(([t]) => t), group: ORG_GROUP[id] }));
+const ORG_MEMBER_LINES: OrgLine[] = [
+  { key: 'home', label: 'Home', icon: icons.dashboard, tab: 'home', tabs: ['home', 'settings'], group: 'Community' },
+  { key: 'announcements', label: 'Announcements', icon: ORG_ICONS['org-messages'], tab: 'announcements', tabs: ['announcements'], group: 'Community' },
+  { key: 'library', label: 'Library', icon: icons.library, tab: 'library', tabs: ['library'], group: 'Community' },
+  { key: 'discussions', label: 'Discussions', icon: icons.chat, tab: 'discussions', tabs: ['discussions'], group: 'Community' },
+  { key: 'members', label: 'Members', icon: icons.teams, tab: 'members', tabs: ['members'], group: 'Community' },
 ];
 
 /** The pages a plan may not include, by where they are. */
@@ -432,6 +465,35 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
     [data, setTeamId, teamKey, reload],
   );
 
+  // The organization being run, if one is: chosen where teams are, or by opening its address. It is kept across a reload.
+  const orgKey = `practiceplan.orgId.${user.id}`;
+  const [orgStored, setOrgStored] = useState<number>(() => Number(localStorage.getItem(orgKey)) || 0);
+  const setOrg = useCallback(
+    (id: number) => {
+      if (id) localStorage.setItem(orgKey, String(id));
+      else localStorage.removeItem(orgKey);
+      setOrgStored(id);
+    },
+    [orgKey],
+  );
+  const orgAsked = Number(location.pathname.match(/^\/org\/(\d+)/)?.[1]) || 0;
+  const theOrg = data?.orgs.find((o) => o.id === (orgAsked || orgStored)) ?? null;
+  // On a page that belongs to a team, the organization has been left.
+  const orgPage = ORG_PAGES.test(location.pathname);
+  const inOrg = !!theOrg && orgPage && !picking;
+  const orgLeft = !!theOrg && !orgPage && !!data && (data.access ? data.teams.length > 0 : data.teams.some((t) => t.id === teamId));
+  useEffect(() => {
+    if (theOrg && orgAsked && orgAsked !== orgStored) setOrg(orgAsked);
+    else if (orgLeft) setOrg(0);
+  }, [theOrg, orgAsked, orgStored, orgLeft, setOrg]);
+  // What the organization's page says is waiting, for the marks in its menu.
+  const [orgSeen, setOrgSeen] = useState<OrgSeen | null>(null);
+  useEffect(() => {
+    const told = (e: Event) => setOrgSeen((e as CustomEvent<OrgSeen>).detail);
+    window.addEventListener(ORG_SEEN_EVENT, told);
+    return () => window.removeEventListener(ORG_SEEN_EVENT, told);
+  }, []);
+
   const pickTeam = useCallback(() => setPicking(true), []);
   // The choosing screen always runs from your own workspace: step out of a shared team first.
   const leaving = picking && !!data?.access;
@@ -458,6 +520,7 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
       setTeamId,
       openTeam,
       pickTeam,
+      orgMode: inOrg ? theOrg!.id : 0,
       touring,
       can: (perm) => !data.access || data.access.perms[perm],
       communityUnread,
@@ -465,7 +528,7 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
       reload,
       refreshUser: onChanged,
     };
-  }, [data, user, teamId, setTeamId, openTeam, pickTeam, touring, reload, onChanged, communityUnread, setCommunityUnread]);
+  }, [data, user, teamId, setTeamId, openTeam, pickTeam, inOrg, theOrg, touring, reload, onChanged, communityUnread, setCommunityUnread]);
   // After switching teams to follow a message, carry on to what it pointed at.
   const teamNow = state?.team?.id;
   useEffect(() => {
@@ -506,8 +569,11 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
   // Someone with no team of their own who is on a team they follow stays there.
   const following = !state.team && !picking && /^\/portal\/[^/]+/.test(location.pathname);
   if (following) return <FamilyApp user={user} onChanged={onChanged} />;
-  if (!printing && (picking || !state.team)) {
+  // Someone running an organization with no team of their own open stays in it, wherever a link took them.
+  if (theOrg && !picking && !orgPage && !state.team && !printing) return <Navigate to={`/org/${theOrg.id}`} replace />;
+  if (!printing && (picking || (!state.team && !inOrg))) {
     const pick = (shared: boolean, id: number) => {
+      setOrg(0);
       if (shared) {
         sessionStorage.removeItem(PICK_KEY);
         return openTeam(true, id);
@@ -520,18 +586,26 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
       <Ctx.Provider value={state}>
         <TeamPicker
           name={user.name}
-          current={picking ? state.team?.id : undefined}
+          current={picking && !(theOrg && orgPage) ? state.team?.id : undefined}
           onPick={pick}
+          onOrg={(id) => {
+            setOrg(id);
+            donePicking();
+            navigate(`/org/${id}`);
+          }}
           onFollow={(slug) => {
+            setOrg(0);
             donePicking();
             navigate(`/portal/${slug}`);
           }}
           onCreated={(t) => {
+            setOrg(0);
             setTeamId(t.id);
             donePicking();
             navigate('/teams');
           }}
-          onBack={picking && state.team ? donePicking : undefined}
+          onBack={picking && (state.team || (theOrg && orgPage)) ? donePicking : undefined}
+          backTo={theOrg && orgPage ? theOrg.name : undefined}
           onSignOut={signOut}
         />
       </Ctx.Provider>
@@ -582,6 +656,7 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
           <Route path="/coach-library" element={<CoachLibraryPage />} />
           <Route path="/communities" element={<Communities />} />
           <Route path="/communities/:id" element={<CommunityPage />} />
+          <Route path="/org/:id" element={<CommunityPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </>
       )}
@@ -608,6 +683,139 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
       )}
     </NavLink>
   );
+
+  if (inOrg && !printing) {
+    const org = theOrg!;
+    const runs = org.role !== 'member';
+    const home = `/org/${org.id}`;
+    const onOrgPage = location.pathname === home;
+    const tabNow = new URLSearchParams(location.search).get('tab') || (runs ? 'overview' : 'home');
+    const seen = orgSeen?.id === org.id ? orgSeen : null;
+    const lines = (runs ? ORG_LINES : ORG_MEMBER_LINES.filter((l) => l.key !== 'members' || seen?.seesMembers)).map((l) => ({
+      ...l,
+      active: onOrgPage && l.tabs.includes(tabNow),
+      badge: l.key === 'people' ? (seen?.waiting ?? 0) : l.key === 'community' || l.key === 'library' ? (seen?.pending ?? 0) : 0,
+      // Each press is told apart, so a section pressed again opens fresh.
+      go: () => navigate(`${home}?tab=${l.tab}`, { state: { fresh: Date.now() } }),
+    }));
+    const mine = [
+      { key: '/messages', label: 'Inbox', icon: icons.messages, active: location.pathname === '/messages', badge: communityUnread, go: () => navigate('/messages') },
+      { key: '/chat', label: 'Chat', icon: icons.chat, active: location.pathname.startsWith('/chat'), badge: chatUnread, go: () => navigate('/chat') },
+    ];
+    const line = (l: (typeof mine)[number]) => (
+      <a
+        key={l.key}
+        href={l.key.startsWith('/') ? l.key : home}
+        className={l.active ? 'active' : ''}
+        aria-current={l.active ? 'page' : undefined}
+        title={navFolded ? l.label : undefined}
+        onClick={(e) => {
+          e.preventDefault();
+          l.go();
+        }}
+      >
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d={l.icon} />
+        </svg>
+        {l.label}
+        {l.badge > 0 && (
+          <span className="nav-badge">
+            {l.badge > 9 ? '9+' : l.badge}
+            <span className="sr-only"> new</span>
+          </span>
+        )}
+      </a>
+    );
+    const groups = [...new Set(lines.slice(1).map((l) => l.group))].map((title) => ({ title, items: lines.slice(1).filter((l) => l.group === title) }));
+    const whereTo = (
+      <>
+        <span className="org-now-tag">{runs ? 'Managing organization' : 'Organization'}</span>
+        <strong>{org.name}</strong>
+      </>
+    );
+    return (
+      <Ctx.Provider value={state}>
+        <div className={`shell org-shell ${navFolded ? 'nav-folded' : ''}`}>
+          <aside className="sidebar">
+            <div className="side-top">
+              <NavLink to={home} className="brand">
+                <span className="brand-mark" aria-hidden="true" />
+                Dime Coach
+              </NavLink>
+              <button type="button" className={`nav-fold ${navFolded ? 'open-it' : ''}`} onClick={() => foldNav(!navFolded)} aria-expanded={!navFolded} aria-label={navFolded ? 'Show the menu' : 'Hide the menu'} title={navFolded ? 'Show the menu' : 'Hide the menu'}>
+                {navFolded ? '»' : '«'}
+              </button>
+            </div>
+            {/* What is being run. It is an organization, and not one of its teams. */}
+            <div className="team-now org-now">
+              {whereTo}
+              <button type="button" className="btn small" onClick={pickTeam}>
+                Switch
+              </button>
+            </div>
+            <nav className="side-nav" aria-label={org.name}>
+              {line(lines[0])}
+              {groups.map((g) => (
+                <div className="nav-group" key={g.title} role="group" aria-label={g.title}>
+                  <span className="side-label">{g.title}</span>
+                  {g.items.map(line)}
+                </div>
+              ))}
+              <div className="nav-group" role="group" aria-label="Yours">
+                <span className="side-label">Yours</span>
+                {mine.map(line)}
+              </div>
+            </nav>
+            <div className="side-foot">
+              <UserMenu user={user} onSignOut={signOut} />
+            </div>
+          </aside>
+          <BottomNav
+            where={location.pathname + location.search}
+            home={{ key: lines[0].key, label: lines[0].label, icon: lines[0].icon, active: lines[0].active, go: lines[0].go }}
+            groups={[...groups, { title: 'Yours', items: mine }].map((g) => ({
+              title: g.title,
+              icon: g.items[0].icon,
+              items: g.items.map((l) => ({ key: l.key, label: l.label, icon: l.icon, active: l.active, go: l.go, badge: l.badge })),
+            }))}
+            profileActive={/^\/(account|help|system)\b/.test(location.pathname)}
+            profile={(close, install) => (
+              <>
+                <div className="bn-team">
+                  <div className="org-now">{whereTo}</div>
+                  <button
+                    type="button"
+                    className="btn small"
+                    onClick={() => {
+                      close();
+                      pickTeam();
+                    }}
+                  >
+                    Switch
+                  </button>
+                </div>
+                <div className="user-pop">
+                  <UserActions user={user} onSignOut={signOut} onDone={close} onInstall={install} />
+                </div>
+              </>
+            )}
+          />
+          <main className="main">
+            <Routes>
+              <Route path="/org/:id" element={<CommunityPage />} />
+              <Route path="/account" element={<Account onChanged={onChanged} />} />
+              <Route path="/help" element={<Help />} />
+              {user.is_system_admin && <Route path="/system" element={<SystemAdmin />} />}
+              <Route path="/messages" element={<Messages />} />
+              <Route path="/chat" element={<ChatPage />} />
+              <Route path="/chat/:id" element={<ChatPage />} />
+              <Route path="*" element={<Navigate to={home} replace />} />
+            </Routes>
+          </main>
+        </div>
+      </Ctx.Provider>
+    );
+  }
 
   return (
     <Ctx.Provider value={state}>

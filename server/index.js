@@ -121,6 +121,8 @@ app.get('/api/bootstrap', (req, res) => {
     play_import: canImportPlays(req.user),
     // The teams this person follows as a parent, family or a friend.
     following: followingCount(req.user.id),
+    // The organizations this person belongs to, to choose from beside their teams. Anyone but a plain member helps run it.
+    orgs: all("SELECT c.id, c.name, m.role FROM community_members m JOIN communities c ON c.id=m.community_id WHERE m.user_id=? AND m.status='active' AND c.plan='organization' ORDER BY c.name COLLATE NOCASE", req.user.id),
     ...staffBootstrap(req),
   });
 });

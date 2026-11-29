@@ -58,8 +58,10 @@ export default function TeamPicker({
   current,
   onPick,
   onFollow,
+  onOrg,
   onCreated,
   onBack,
+  backTo,
   onSignOut,
 }: {
   name: string;
@@ -68,15 +70,19 @@ export default function TeamPicker({
   onPick: (shared: boolean, id: number) => void;
   /** A team this person follows as a parent, family or a friend was chosen. */
   onFollow: (slug: string) => void;
+  /** An organization this person belongs to was chosen. */
+  onOrg: (id: number) => void;
   onCreated: (t: Team) => void;
   /** Present when there is a team to go back to without choosing again. */
   onBack?: () => void;
+  /** What going back goes to, when it is not the team. */
+  backTo?: string;
   onSignOut: () => void;
 }) {
   const app = useApp();
   const { own_teams: ownTeams, shared_teams: sharedTeams } = app;
   // Someone who only follows teams has teams to choose from, though none to run.
-  const none = ownTeams.length + sharedTeams.length === 0 && !app.following;
+  const none = ownTeams.length + sharedTeams.length === 0 && !app.following && app.orgs.length === 0;
   // With no team at all, the form for making the first one opens by itself.
   // Someone who has just started coaching came here to make a team, so its form is open for them.
   const [adding, setAdding] = useState(() => {
@@ -103,9 +109,33 @@ export default function TeamPicker({
           <span className="brand-mark" aria-hidden="true" />
           Dime Coach
         </div>
-        <h1>{none ? `Welcome${first ? `, ${first}` : ''}` : `Which team${first ? `, ${first}` : ''}?`}</h1>
+        <h1>{none ? `Welcome${first ? `, ${first}` : ''}` : app.orgs.length ? `Where to${first ? `, ${first}` : ''}?` : `Which team${first ? `, ${first}` : ''}?`}</h1>
         {none && <p className="muted auth-lead">Everything in Dime Coach belongs to a team, so start by making yours.</p>}
         {error && <p className="error">{error}</p>}
+        {/* An organization is run on its own, not from inside one of its teams. */}
+        {app.orgs.length > 0 && (
+          <>
+            <h2 className="side-label team-pick-label">{app.orgs.length === 1 ? 'Organization' : 'Organizations'}</h2>
+            <ul className="team-pick-list" aria-label="Your organizations">
+              {app.orgs.map((o) => (
+                <li key={o.id}>
+                  <button type="button" className="team-pick-card org" onClick={() => onOrg(o.id)}>
+                    <span className="team-pick-org" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M4 20V8l8-4 8 4v12M4 20h16M9 20v-5h6v5M8.500 10.500h.01M12 10.500h.01M15.500 10.500h.01" />
+                      </svg>
+                    </span>
+                    <span>
+                      <strong>{o.name}</strong>
+                      <span className="muted small">{o.role === 'member' ? 'Organization · you are a member' : 'Organization · you help run it'}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {ownTeams.length > 0 && <h2 className="side-label team-pick-label">Your teams</h2>}
+          </>
+        )}
         {ownTeams.length > 0 && (
           <ul className="team-pick-list" aria-label="Your teams">
             {ownTeams.map((t) => (
@@ -149,7 +179,7 @@ export default function TeamPicker({
         <p className="muted small auth-foot team-pick-foot">
           {onBack && (
             <button type="button" className="link" onClick={onBack}>
-              Back to {ownTeams.find((t) => t.id === current)?.name ?? 'the team'}
+              Back to {backTo ?? ownTeams.find((t) => t.id === current)?.name ?? 'the team'}
             </button>
           )}
           <button type="button" className="link" onClick={onSignOut}>

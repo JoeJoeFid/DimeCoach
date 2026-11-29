@@ -92,6 +92,8 @@ export interface Bootstrap {
   own_teams: (Pick<Team, 'id' | 'name' | 'season'> & { sport: string })[];
   /** How many teams this person follows as a parent, family or a friend. */
   following: number;
+  /** The organizations this person belongs to. Anyone but a plain member helps run it. */
+  orgs: { id: number; name: string; role: 'creator' | 'admin' | 'member' }[];
   shared_teams: SharedTeam[];
   /** Null in your own workspace. */
   access: TeamAccess | null;

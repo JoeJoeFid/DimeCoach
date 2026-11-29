@@ -153,7 +153,16 @@ export default function FilmEditor() {
             </>
           ) : (
             <>
-              <FilmPlayer ref={player} stream={video} />
+              {/* While a clip is being made the video is outlined and says so, until the clip is ended or given up. */}
+              <div className={`film-stage ${from && !draft ? 'clipping' : ''}`}>
+                {from && !draft && (
+                  <span className="film-clipping" role="status">
+                    <span className="film-clipping-dot" aria-hidden="true" />
+                    Clipping · from {clock(markSeconds(from.mark, video))}
+                  </span>
+                )}
+                <FilmPlayer ref={player} stream={video} />
+              </div>
               {!cuttable ? (
                 <p className="muted small">This video was recorded in separate pieces, the older way, so it can be watched here but not cut into clips. Video broadcast from now on can be.</p>
               ) : draft ? (

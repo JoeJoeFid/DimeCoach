@@ -2,7 +2,7 @@
 // will come in, and a last look. Creating it makes the divisions and empty teams in one go.
 import { useMemo, useState } from 'react';
 import { api, type LeagueGender, type Org, type ProgramDivision } from '../api';
-import { Field } from '../components/bits';
+import { Field, InfoTip } from '../components/bits';
 import { PageHead } from '../components/cx';
 import { fmtDateShort } from '../util';
 import { SPORT_CHOICES } from '../sports';
@@ -291,7 +291,14 @@ export function ProgramWizard({ c, org, act, onClose, onDone }: Pick<OrgPanelPro
               <Field label="Levels (optional), such as A, B, C or Rec">
                 <input className="input" maxLength={80} placeholder="Leave empty for one level" value={levels} onChange={(e) => setLevels(e.target.value)} />
               </Field>
-              <Field label="Spots in each division (optional)">
+              <Field
+                label={
+                  <>
+                    Player limit per division (optional){' '}
+                    <InfoTip about="About the player limit">The most players each division takes. Once a division is full, anyone else who signs up for it goes on its waitlist. Leave it empty for no limit. You can change it for each division later.</InfoTip>
+                  </>
+                }
+              >
                 <input className="input" type="number" min={0} max={5000} placeholder="No limit" value={capacity} onChange={(e) => setCapacity(e.target.value)} />
               </Field>
             </div>
@@ -345,7 +352,7 @@ export function ProgramWizard({ c, org, act, onClose, onDone }: Pick<OrgPanelPro
                 <dd>{starts || ends ? `${starts ? fmtDateShort(starts) : 'No first day'} to ${ends ? fmtDateShort(ends) : 'no last day'}` : 'Not set'}</dd>
               </div>
               <div>
-                <dt>Spots in each division</dt>
+                <dt>Player limit per division</dt>
                 <dd>{cap || 'No limit'}</dd>
               </div>
               <div>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, type Org, type CommunityDetail, type CommunityPerson, type CommunityPower, type CommunityPost, type CommunityShare, type CommunityShareDetail, type ShareKind } from '../api';
 import { useApp } from '../App';
 import type { Drill, Plan, Play } from '../types';
@@ -29,8 +29,8 @@ const COMMUNITY_TABS: Tab[] = ['home', 'library', 'discussions', 'members'];
  * community as one part of it. Each tab is what it is called, what it says, and the sections under
  * it with what each says. Opening a tab opens the first of its sections.
  */
-type OrgTop = 'org-home' | 'programs' | 'people' | 'schedule' | 'org-messages' | 'registration' | 'community' | 'settings';
-const ORG_NAV: [OrgTop, string, [Tab, string][]][] = [
+export type OrgTop = 'org-home' | 'programs' | 'people' | 'schedule' | 'org-messages' | 'registration' | 'community' | 'settings';
+export const ORG_NAV: [OrgTop, string, [Tab, string][]][] = [
   ['org-home', 'Home', [['overview', 'Home']]],
   ['programs', 'Programs', [['seasons', 'Programs']]],
   ['people', 'People', [['players', 'Players'], ['guardians', 'Guardians'], ['coaches', 'Coaches']]],
@@ -42,6 +42,14 @@ const ORG_NAV: [OrgTop, string, [Tab, string][]][] = [
 ];
 /** Names sections used to have, so older links still land in the right place. */
 const OLD_TABS: Record<string, Tab> = { messages: 'discussions', teams: 'seasons', people: 'members', more: 'settings' };
+/** Told to the menu at the side, which is drawn by the app and not by this page: what waits to be looked at, and whether members are shown. */
+export const ORG_SEEN_EVENT = 'dime:org-seen';
+export interface OrgSeen {
+  id: number;
+  waiting: number;
+  pending: number;
+  seesMembers: boolean;
+}
 const readTab = (asked: string | null): Tab | null => {
   const t = (OLD_TABS[asked ?? ''] ?? asked) as Tab;
   return TABS.includes(t) ? t : null;
@@ -163,7 +171,10 @@ export default function CommunityPage() {
   const [c, setC] = useState<CommunityDetail | null>(null);
   const [posts, setPosts] = useState<CommunityPost[] | null>(null);
   const [shares, setShares] = useState<CommunityShare[] | null>(null);
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  // An organization opened to be run has its menu down the side of the app, and none across the top here.
+  const shell = app.orgMode === communityId;
   const asked = readTab(params.get('tab'));
   const [tab, setTab] = useState<Tab>(asked ?? 'home');
   // A message that points at a section opens it, also when this page is already showing.
@@ -217,6 +228,29 @@ export default function CommunityPage() {
   /** The division whose coaches the next thing shared is for, when the picker was opened from its page. */
   const [shareLeague, setShareLeague] = useState(0);
   const composer = useRef<HTMLTextAreaElement>(null);
+  // The menu at the side shows which section is open by the address, so the address follows the section.
+  useEffect(() => {
+    if (!shell || !c || params.get('tab') === tab) return;
+    const next = new URLSearchParams(params);
+    next.set('tab', tab);
+    setParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, shell, c === null]);
+  // A section opened from that menu starts fresh, as one opened from the tabs does.
+  const fresh = (location.state as { fresh?: number } | null)?.fresh;
+  useEffect(() => {
+    if (!fresh) return;
+    setFocus(null);
+    setThread(null);
+    setComposing(false);
+  }, [fresh]);
+  const waitingNow = org?.can.leagues ? org.waiting : 0;
+  const pendingNow = c?.pending_shares ?? 0;
+  const membersNow = !!c && (c.role !== 'member' || c.show_members);
+  useEffect(() => {
+    if (shell && c) window.dispatchEvent(new CustomEvent<OrgSeen>(ORG_SEEN_EVENT, { detail: { id: c.id, waiting: waitingNow, pending: pendingNow, seesMembers: membersNow } }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shell, c?.id, waitingNow, pendingNow, membersNow]);
 
   const fail = (e: unknown) => {
     setNotice('');
@@ -325,6 +359,8 @@ export default function CommunityPage() {
     );
   const may = c.can;
   const isOrg = c.plan === 'organization';
+  // An organization this person belongs to is opened on its own, with its own menu, and not from inside a team.
+  if (isOrg && !shell && app.orgs.some((o) => o.id === c.id)) return <Navigate to={{ pathname: `/org/${c.id}`, search: location.search }} replace />;
   const powers = isOrg ? [...POWERS, ...ORG_POWERS] : POWERS;
   const orgProps = org ? { c, org, act: actOrg, fail, say: (m: string) => (setError(''), setNotice(m)), scope, onScope: setScope, toMessage: (p: MessagePrefill) => (setPrefill(p), setStarted((n) => n + 1), setFocus(null), setTab('compose')) } : null;
   const kinds = KINDS.filter((k) => sharesKind(c, k));
@@ -387,7 +423,7 @@ export default function CommunityPage() {
     setTab(t);
   };
   const topMenu: MenuItem[] = [
-    { label: 'All communities', onSelect: () => navigate('/communities') },
+    ...(!shell ? [{ label: 'All communities', onSelect: () => navigate('/communities') }] : []),
     ...(!managing ? [{ label: may.settings ? 'Settings' : c.role === 'creator' ? 'About this community' : 'Leave this community', onSelect: () => open('settings') }] : []),
   ];
   // Messages with their replies; replies made to shared things; and every one of them flat, newest first.
@@ -420,9 +456,13 @@ export default function CommunityPage() {
   return (
     <div className="page cm cx">
       <header className="cx-top">
-        <Link to="/communities" className="cm-crest cx-crest" title="All communities" aria-label="All communities">
-          {c.image ? <img src={c.image} alt="" /> : initials(c.name)}
-        </Link>
+        {shell ? (
+          <span className="cm-crest cx-crest">{c.image ? <img src={c.image} alt="" /> : initials(c.name)}</span>
+        ) : (
+          <Link to="/communities" className="cm-crest cx-crest" title="All communities" aria-label="All communities">
+            {c.image ? <img src={c.image} alt="" /> : initials(c.name)}
+          </Link>
+        )}
         <div className="cx-top-name">
           <h1>{c.name}</h1>
           <span className="muted small">
@@ -430,21 +470,21 @@ export default function CommunityPage() {
           </span>
         </div>
         <span className="cx-top-end">
-          <MoreMenu items={topMenu} label={`More for ${c.name}`} />
+          {topMenu.length > 0 && <MoreMenu items={topMenu} label={`More for ${c.name}`} />}
         </span>
       </header>
       {top ? (
         <>
-          <TopTabs<OrgTop> fold dense tabs={ORG_NAV.map(([id, text]) => [id, text, topCount[id] ?? 0])} value={top[0]} onChange={(id) => open(ORG_NAV.find(([t]) => t === id)![2][0][0])} label={c.name} />
+          {!shell && <TopTabs<OrgTop> fold dense tabs={ORG_NAV.map(([id, text]) => [id, text, topCount[id] ?? 0])} value={top[0]} onChange={(id) => open(ORG_NAV.find(([t]) => t === id)![2][0][0])} label={c.name} />}
           {under.length > 1 && <SubTabs<Tab> tabs={under} value={at} onChange={open} label={top[1]} />}
         </>
       ) : (
-        <TopTabs tabs={tabs} value={at} onChange={open} label="Community" />
+        !shell && <TopTabs tabs={tabs} value={at} onChange={open} label="Community" />
       )}
       {error && <p className="error">{error}</p>}
       {notice && <p className="banner ok">{notice}</p>}
       <LapsedBanner c={c} />
-      {!managing && (at === 'announcements' || at === 'settings') && (
+      {!managing && !(shell && at === 'announcements') && (at === 'announcements' || at === 'settings') && (
         <button type="button" className="back-link cx-back" onClick={() => open('home')}>
           ← Home
         </button>

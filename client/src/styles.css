@@ -25624,3 +25624,79 @@ body {
   padding: 4px 8px;
   font-size: 0.86rem;
 }
+
+/* ---------- Running an organization: what the top of the menu says, and its card where teams are chosen ---------- */
+.org-now-tag {
+  align-self: flex-start;
+  margin-bottom: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.bn-team .org-now {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.team-pick-org {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  flex: none;
+}
+
+/* ---------- A clip being made: the video is outlined, and says so across its top ---------- */
+.film-stage {
+  position: relative;
+  border-radius: 14px;
+}
+.film-stage.clipping {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.film-clipping {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.film-clipping-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #d92d20;
+  animation: film-clipping 1.2s ease-in-out infinite;
+}
+@keyframes film-clipping {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .film-clipping-dot {
+    animation: none;
+  }
+}

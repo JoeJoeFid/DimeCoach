@@ -38,6 +38,18 @@ export const cameraSize = (q: Quality) => ({ width: { ideal: QUALITIES[q].width 
 const resize = (m: MediaStream | null, q: Quality) => m?.getVideoTracks()[0]?.applyConstraints(cameraSize(q)).catch(() => {}) ?? Promise.resolve();
 const bits = (q: Quality) => ({ videoBitsPerSecond: QUALITIES[q].video, audioBitsPerSecond: QUALITIES[q].audio });
 
+/** Which way up the device is held, in degrees. A turn of the device changes it, on a phone or tablet. */
+const turnedTo = () => Number(screen.orientation?.angle ?? (window as unknown as { orientation?: number }).orientation ?? 0);
+/** Calls back when the device is turned. Returns what stops it. */
+const onTurn = (then: () => void) => {
+  window.addEventListener('orientationchange', then);
+  screen.orientation?.addEventListener?.('change', then);
+  return () => {
+    window.removeEventListener('orientationchange', then);
+    screen.orientation?.removeEventListener?.('change', then);
+  };
+};
+
 export interface Broadcaster {
   start: () => void;
   /** Stops the camera's recording. Waits for what is still waiting to go out, unless told not to. */
@@ -291,6 +303,19 @@ export function pieceBroadcaster(camera: () => MediaStream | null, stream: GameS
       if (rec.state !== 'inactive') rec.stop();
     }, stream.segment_seconds * 1000);
   };
+  // A piece is one shape of picture from start to end. When the device is turned, the piece being recorded is ended once
+  // the camera has had a moment to follow, and the next one begins at the new shape.
+  let turning = 0;
+  const offTurn = onTurn(() => {
+    window.clearTimeout(turning);
+    turning = window.setTimeout(() => {
+      if (!st.on) return;
+      const old = st.recorder;
+      window.clearTimeout(st.timer);
+      record();
+      if (old && old.state !== 'inactive') old.stop();
+    }, 700);
+  });
   return {
     start: () => {
       st.on = true;
@@ -304,6 +329,8 @@ export function pieceBroadcaster(camera: () => MediaStream | null, stream: GameS
     },
     stop: async (wait = true) => {
       st.on = false;
+      offTurn();
+      window.clearTimeout(turning);
       window.clearTimeout(st.timer);
       if (st.recorder && st.recorder.state !== 'inactive') st.recorder.stop();
       const c = copy.recorder;
@@ -354,6 +381,9 @@ export function openBroadcast(camera: () => MediaStream | null, type: string, qu
     // The size of the camera's picture when the recorder now running began, and whether that was seen or only what the camera said.
     size: '',
     seen: false,
+    // What the camera itself said its picture was then, and which way up the device was held.
+    said: '',
+    angle: 0,
   };
   // An eye on the camera's picture, for the size its frames really are. That is not always what was asked for, a camera
   // can take a second or more to change after it is asked, and a phone turned on its side changes it unasked. It matters
@@ -364,6 +394,11 @@ export function openBroadcast(camera: () => MediaStream | null, type: string, qu
   eye.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
   document.body.appendChild(eye);
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  /** The size of picture the camera says it is giving. */
+  const saidSize = () => {
+    const s = camera()?.getVideoTracks()[0]?.getSettings();
+    return s?.width ? `${s.width}x${s.height}` : '';
+  };
   const frameSize = () => {
     const m = camera();
     if (m && eye.srcObject !== m) {
@@ -446,6 +481,8 @@ export function openBroadcast(camera: () => MediaStream | null, type: string, qu
     st.rec = rec;
     st.size = frameSize();
     st.seen = !!eye.videoWidth;
+    st.said = saidSize();
+    st.angle = turnedTo();
     return true;
   };
   /** Stops the recorder and waits for the last of what it had to be read. */
@@ -480,15 +517,20 @@ export function openBroadcast(camera: () => MediaStream | null, type: string, qu
        * sent is let go, since the end of it is frames nobody can play.
        */
       const watchSize = () => {
+        // A phone can stop a video nobody can see. The eye is kept open, and is not the only thing trusted:
+        // what the camera says, and the device being turned, each count as the picture having changed.
+        if (eye.paused && eye.srcObject) eye.play().catch(() => {});
         const now = frameSize();
         if (hands || !now || st.rec?.state !== 'recording') return;
+        const said = saidSize();
+        const turned = turnedTo() !== st.angle || (!!said && !!st.said && said !== st.said);
         // Only what the camera said was known when it began: what is seen now is taken as its size.
-        if (!st.seen) {
+        if (!st.seen && !turned) {
           st.size = now;
           st.seen = !!eye.videoWidth;
           return;
         }
-        if (now === st.size || Date.now() - restarted < 5000) return;
+        if ((now === st.size && !turned) || Date.now() - restarted < 1500) return;
         hands = true;
         restarted = Date.now();
         changing = changing
@@ -510,11 +552,17 @@ export function openBroadcast(camera: () => MediaStream | null, type: string, qu
           st.out = outbox(stream, how, type, onSignal, () => void halt());
           st.out.init(st.first!);
           watch = window.setInterval(watchSize, 250);
+          // A turn of the device is looked at straight away, and again once the camera has followed it.
+          const offTurn = onTurn(() => {
+            watchSize();
+            window.setTimeout(watchSize, 800);
+          });
           return {
             // It has been recording since it was opened.
             start: () => {},
             stop: async (wait = true) => {
               hands = true;
+              offTurn();
               window.clearInterval(watch);
               await changing;
               await halt();
