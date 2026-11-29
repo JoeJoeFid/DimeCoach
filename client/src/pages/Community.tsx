@@ -476,7 +476,8 @@ export default function CommunityPage() {
       {top ? (
         <>
           {!shell && <TopTabs<OrgTop> fold dense tabs={ORG_NAV.map(([id, text]) => [id, text, topCount[id] ?? 0])} value={top[0]} onChange={(id) => open(ORG_NAV.find(([t]) => t === id)![2][0][0])} label={c.name} />}
-          {under.length > 1 && <SubTabs<Tab> tabs={under} value={at} onChange={open} label={top[1]} />}
+          {/* With the organization's menu down the side, this row is the top of the page, and is drawn as one. */}
+          {under.length > 1 && <SubTabs<Tab> boxed={shell} fold tabs={under} value={at} onChange={open} label={top[1]} />}
         </>
       ) : (
         !shell && <TopTabs tabs={tabs} value={at} onChange={open} label="Community" />
