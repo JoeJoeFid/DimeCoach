@@ -835,6 +835,8 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
             </div>
             {/* The team being worked on. Changing it means going back to the choosing screen. */}
             <div className="team-now">
+              {/* What this person is to the team, as an organization's menu says it is being run. */}
+              <span className="org-now-tag">{state.access?.system ? 'System admin' : state.access?.title || 'Coach'}</span>
               <strong>{state.team!.name}</strong>
               <span className="muted small">{[state.sport?.name, state.team!.season].filter(Boolean).join(' · ')}</span>
               <button

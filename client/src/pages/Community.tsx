@@ -31,12 +31,12 @@ const COMMUNITY_TABS: Tab[] = ['home', 'library', 'discussions', 'members'];
  */
 export type OrgTop = 'org-home' | 'programs' | 'people' | 'schedule' | 'org-messages' | 'registration' | 'community' | 'settings';
 export const ORG_NAV: [OrgTop, string, [Tab, string][]][] = [
-  ['org-home', 'Home', [['overview', 'Home']]],
+  ['org-home', 'Dashboard', [['overview', 'Dashboard']]],
   ['programs', 'Programs', [['seasons', 'Programs']]],
   ['people', 'People', [['players', 'Players'], ['guardians', 'Guardians'], ['coaches', 'Coaches']]],
   ['schedule', 'Schedule', [['schedule', 'Games'], ['venues', 'Fields & gyms']]],
   ['org-messages', 'Messages', [['compose', 'Families and coaches'], ['announcements', 'Pinned for coaches']]],
-  ['registration', 'Registration', [['registration', 'Registration']]],
+  ['registration', 'Registrations', [['registration', 'Registrations']]],
   ['community', 'Community', [['home', 'Home'], ['library', 'Library'], ['discussions', 'Discussions'], ['members', 'Members']]],
   ['settings', 'Settings', [['settings', 'General'], ['public', 'Public schedule'], ['usage', 'Usage'], ['log', 'Activity log']]],
 ];

@@ -25,7 +25,7 @@ import { publicBase } from './invites.js';
 import { mailerStatus, sendMail } from './mailer.js';
 import { notify } from './notices.js';
 import { createWorkspace, seedSport } from './seed.js';
-import { mountSignups, mountSignupsPublic, seasonHasSignups, waitingCount } from './orgSignups.js';
+import { mountSignups, mountSignupsPublic, putOn, seasonHasSignups, waitingCount } from './orgSignups.js';
 import { FEATURES, chosenTier, tierById } from './tiers.js';
 import { QUESTIONS, UNIFORM_SIZES, cleanForm } from './orgForm.js';
 import { clearReports, initScores, reportScore, reportsOf } from './orgScores.js';
@@ -160,6 +160,9 @@ addColumn('org_sports', 'signup_open', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('org_sports', 'signup_code', "TEXT NOT NULL DEFAULT ''");
 addColumn('org_sports', 'signup_closes', "TEXT NOT NULL DEFAULT ''");
 addColumn('org_sports', 'form_json', "TEXT NOT NULL DEFAULT '{}'");
+// Whether a registration has been made for the program. Every program has a link from the start; one is listed
+// under Registration once someone has set it up. Those already in use when this came in are counted as made (server/orgSignups.js).
+addColumn('org_sports', 'signup_made', 'INTEGER NOT NULL DEFAULT 0');
 const newCode = () => crypto.randomBytes(9).toString('base64url');
 // Every program has its link from the start, so it can be shared before the form is opened.
 for (const sp of all("SELECT id FROM org_sports WHERE signup_code=''")) run('UPDATE org_sports SET signup_code=? WHERE id=?', newCode(), sp.id);
@@ -753,6 +756,12 @@ export function mountOrgs(app) {
         registration: {
           on: !!sp.signup_open, open: !!sp.signup_open && !sp.archived && sp.status !== 'archived' && !lapsed(c) && (!sp.signup_closes || sp.signup_closes >= today()),
           code: sp.signup_code, closes_on: sp.signup_closes, form: cleanForm(parse(sp.form_json, {})),
+          // Whether one has been set up, and how many have signed up through it or been added by hand: those with a place, and those waiting for one.
+          made: !!sp.signup_made || !!sp.signup_open,
+          ...(() => {
+            const n = get('SELECT COUNT(*) AS n, COALESCE(SUM(g.waitlist), 0) AS w FROM org_signups g JOIN org_leagues l ON l.id=g.league_id WHERE l.season_id=? AND lower(l.sport)=lower(?)', sp.season_id, sp.name);
+            return { signups: n.n - n.w, waitlist: n.w };
+          })(),
         },
       })),
       form_questions: QUESTIONS.map(({ key, label, about, states }) => ({ key, label, about, states: states ?? ['off', 'optional', 'required'] })),
@@ -1679,6 +1688,91 @@ export function mountOrgs(app) {
   mountMessages(app, { orgEnter, audit });
 
   app.get('/api/system/communities', systemOnly, (_req, res) => res.json(plansOut()));
+  // Fills an organization with made-up programs, divisions, teams, players and games, in a season of its own, so it
+  // can be shown or tried out. Every email address made up here ends in example.com, which no message can reach.
+  const SAMPLE_SPORTS = ['Basketball', 'Soccer', 'Baseball', 'Softball', 'Volleyball', 'Football'];
+  const SAMPLE_FIRST = ['Ava', 'Liam', 'Mia', 'Noah', 'Zoe', 'Eli', 'Ruby', 'Owen', 'Ella', 'Jack', 'Lily', 'Leo', 'Nora', 'Max', 'Ivy', 'Sam', 'Maya', 'Ben', 'Cora', 'Finn', 'Jade', 'Cole', 'Tess', 'Ryan', 'Nina', 'Drew', 'Lucy', 'Theo', 'Anna', 'Kai', 'Sofia', 'Mateo', 'Aaliyah', 'Jamal', 'Priya', 'Diego', 'Hana', 'Omar', 'Grace', 'Isaac'];
+  const SAMPLE_LAST = ['Adams', 'Brooks', 'Chen', 'Diaz', 'Evans', 'Foster', 'Garcia', 'Hughes', 'Ito', 'Jones', 'Kim', 'Lopez', 'Moreno', 'Nguyen', 'Okafor', 'Patel', 'Quinn', 'Reyes', 'Singh', 'Turner', 'Usman', 'Vega', 'Walker', 'Young', 'Zhang', 'Bailey', 'Cruz', 'Dunn', 'Ellis', 'Flores'];
+  const SAMPLE_ADULT = ['Maria', 'James', 'Linda', 'Robert', 'Karen', 'David', 'Susan', 'Michael', 'Angela', 'Daniel', 'Monica', 'Carlos', 'Rachel', 'Kevin', 'Tanya', 'Marcus'];
+  const ordinal = (n) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
+  app.post('/api/system/communities/:id/sample', systemOnly, (req, res) => {
+    const c = get('SELECT * FROM communities WHERE id=?', Number(req.params.id));
+    if (!c || !isOrg(c)) return res.status(404).json({ error: 'That is not an organization.' });
+    const b = req.body || {};
+    const whole = (v, lo, hi, or) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Math.round(Number(v)))) : or);
+    const seasonName = str(b.season_name, 60).trim();
+    if (!seasonName) return res.status(400).json({ error: 'Name the season the sample goes in.' });
+    if (get('SELECT 1 AS ok FROM org_seasons WHERE community_id=? AND lower(name)=lower(?)', c.id, seasonName)) return res.status(400).json({ error: `There is already a season called "${seasonName}". Give the sample a name of its own.` });
+    const sports = [...new Set((Array.isArray(b.sports) ? b.sports : []).filter((x) => SAMPLE_SPORTS.includes(x)))];
+    if (!sports.length) return res.status(400).json({ error: 'Choose at least one sport.' });
+    const divisions = whole(b.divisions, 1, 12, 2);
+    const teams = whole(b.teams, 0, TEAM_COLORS.length, 4);
+    const players = whole(b.players, 0, 80, 24);
+    if (sports.length * divisions * players > 3000) return res.status(400).json({ error: 'That is more than 3000 players. A season holds 3000 at most.' });
+    const pick = (list) => list[crypto.randomInt(list.length)];
+    const made = { divisions: 0, teams: 0, players: 0, games: 0 };
+    const at = new Date().toISOString();
+    tx(() => {
+      const seasonId = lastId(run('INSERT INTO org_seasons (community_id, name) VALUES (?,?)', c.id, seasonName));
+      const ownerId = ensureWorkspace(c);
+      const venueId = b.games && teams > 1 ? lastId(run('INSERT INTO org_venues (community_id, name, address) VALUES (?,?,?)', c.id, `${seasonName} gym`, '100 Sample Street')) : null;
+      // The first Saturday still to come: a game day for every round after it, a week apart.
+      const first = new Date();
+      first.setDate(first.getDate() + ((6 - first.getDay() + 7) % 7 || 7));
+      const dayOf = (week) => {
+        const d = new Date(first);
+        d.setDate(first.getDate() + 7 * week);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      };
+      let n = 0;
+      for (const sport of sports) {
+        const spelled = seasonSport(c.id, seasonId, sport);
+        const program = get('SELECT id FROM org_sports WHERE season_id=? AND lower(name)=lower(?)', seasonId, spelled);
+        run("UPDATE org_sports SET status='active', signup_made=?, signup_open=? WHERE id=?", b.registration ? 1 : 0, b.registration ? 1 : 0, program.id);
+        const sportId = sportFor(ownerId, spelled);
+        for (let d = 0; d < divisions; d++) {
+          // 3rd grade boys, 3rd grade girls, 4th grade boys, and so on.
+          const grade = 3 + Math.floor(d / 2);
+          const girls = d % 2 === 1;
+          const name = `${ordinal(grade)} Grade ${girls ? 'Girls' : 'Boys'}`;
+          const leagueId = lastId(run('INSERT INTO org_leagues (community_id, season_id, name, sport, age_group, gender, group_kind, level, capacity, published_at) VALUES (?,?,?,?,?,?,?,?,?,?)', c.id, seasonId, name, spelled, `${ordinal(grade)} grade`, girls ? 'girls' : 'boys', 'grade', '', 0, b.place && teams ? at : ''));
+          made.divisions++;
+          const list = TEAM_COLORS.slice(0, teams).map(([team, color]) => ({ id: lastId(run('INSERT INTO teams (owner_id, sport_id, name, season, notes, community_id, league_id, color, level) VALUES (?,?,?,?,?,?,?,?,?)', ownerId, sportId, team, seasonName, '', c.id, leagueId, color, '')), owner_id: ownerId, league_id: leagueId }));
+          made.teams += list.length;
+          for (let k = 0; k < players; k++) {
+            n++;
+            const last = pick(SAMPLE_LAST);
+            const child = `${pick(SAMPLE_FIRST)} ${last}`;
+            const adult = b.guardians ? pick(SAMPLE_ADULT) : '';
+            const g = {
+              name: child, grade: ordinal(grade), parent_name: adult ? `${adult} ${last}` : '', parent_email: adult ? `${adult}.${last}.${n}@example.com`.toLowerCase() : '',
+              parent_phone: adult ? `555-01${String(crypto.randomInt(100)).padStart(2, '0')}` : '', player_id: null,
+            };
+            g.id = lastId(
+              run(
+                "INSERT INTO org_signups (community_id, season_id, league_id, name, grade, parent_name, parent_email, parent_phone, notes, source, created_at, fee, rating) VALUES (?,?,?,?,?,?,?,?,'','admin',?,?,?)",
+                c.id, seasonId, leagueId, g.name, g.grade, g.parent_name, g.parent_email, g.parent_phone, at, pick(['paid', 'paid', 'unpaid', 'waived']), 1 + crypto.randomInt(5),
+              ),
+            );
+            made.players++;
+            if (b.place && list.length) putOn(g, list[k % list.length], 'auto');
+          }
+          if (venueId)
+            // Everyone plays everyone once: a round each Saturday, an hour apart from nine.
+            for (let x = 0, game = 0; x < list.length; x++)
+              for (let y = x + 1; y < list.length; y++, game++) {
+                const perDay = Math.max(1, Math.floor(list.length / 2));
+                const gameId = lastId(run('INSERT INTO org_games (community_id, league_id, date, start_time, duration_min, home_team_id, away_team_id, venue_id) VALUES (?,?,?,?,?,?,?,?)', c.id, leagueId, dayOf(Math.floor(game / perDay)), `${String(9 + (game % perDay)).padStart(2, '0')}:00`, 60, list[x].id, list[y].id, venueId));
+                pushGame(c, gameId);
+                made.games++;
+              }
+        }
+      }
+    });
+    applyPortalLevel(c.id, c.portal_level, true);
+    run('INSERT INTO org_audit (community_id, user_id, user_name, text, at) VALUES (?,?,?,?,?)', c.id, req.user.id, req.user.name, `Filled "${seasonName}" with sample data: ${made.divisions} divisions, ${made.teams} teams, ${made.players} players and ${made.games} games`, at);
+    res.json({ rows: plansOut(), made });
+  });
   app.put('/api/system/communities/:id', systemOnly, (req, res) => {
     const c = get('SELECT * FROM communities WHERE id=?', Number(req.params.id));
     if (!c) return res.status(404).json({ error: 'Not found' });

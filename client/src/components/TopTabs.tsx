@@ -31,6 +31,11 @@ const SIGNS = {
   shield: 'M12 4l7 2.500v5c0 4.200-2.800 7.300-7 8.500-4.200-1.200-7-4.300-7-8.500v-5Z',
   send: 'M20 4 3.500 10.500l6.500 3 3 6.500ZM10 13.500 20 4',
   heart: 'M12 19.500s-7-4.300-7-9.300A3.700 3.700 0 0 1 12 8a3.700 3.700 0 0 1 7 2.200c0 5-7 9.300-7 9.300Z',
+  place: 'M12 20.500s-6-5.300-6-10.200a6 6 0 0 1 12 0c0 4.900-6 10.200-6 10.200ZM12 12.500a2.300 2.300 0 1 0 0-4.600 2.300 2.300 0 0 0 0 4.600Z',
+  pushpin: 'M9 4.500h6l-1 5 3 3.500H7l3-3.500ZM12 13v7',
+  globe: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM4 12h16M12 4c2.500 2.300 3.500 5 3.500 8s-1 5.700-3.500 8c-2.500-2.300-3.500-5-3.500-8s1-5.700 3.500-8Z',
+  gauge: 'M4.500 16.500a7.500 7.500 0 1 1 15 0M12 16.500l3.500-5M10.800 16.500a1.200 1.200 0 1 0 2.400 0',
+  list: 'M9 6.500h10.500M9 12h10.500M9 17.500h10.500M4.800 6.500h.01M4.800 12h.01M4.800 17.500h.01',
 } as const;
 export type Sign = keyof typeof SIGNS;
 
@@ -48,6 +53,7 @@ const SIGN_OF: Record<string, Sign> = {
   // A community, and running an organization.
   'org-home': 'home', programs: 'layers', 'org-messages': 'megaphone', registration: 'clipboard', community: 'chat', settings: 'gear',
   library: 'book', discussions: 'chat', members: 'users', overview: 'grid', seasons: 'layers', players: 'user', coaches: 'shield', more: 'dots',
+  guardians: 'heart', venues: 'place', compose: 'send', announcements: 'pushpin', public: 'globe', usage: 'gauge', log: 'list',
   // System administration.
   // Messages.
   sent: 'send',

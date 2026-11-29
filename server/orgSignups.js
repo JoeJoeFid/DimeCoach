@@ -89,6 +89,12 @@ CREATE INDEX IF NOT EXISTS idx_org_signups_season ON org_signups(season_id);
     }
     run("INSERT INTO system_settings (key, value) VALUES ('org_forms_by_program', '1')");
   }
+  // Done once, when registrations became a list: a program whose form is open, was changed, or has sign-ups already has one.
+  if (!get("SELECT 1 AS ok FROM system_settings WHERE key='org_registrations_made'")) {
+    run(`UPDATE org_sports SET signup_made=1 WHERE signup_open=1 OR form_json NOT IN ('{}', '')
+           OR EXISTS (SELECT 1 FROM org_signups g JOIN org_leagues l ON l.id=g.league_id WHERE l.season_id=org_sports.season_id AND lower(l.sport)=lower(org_sports.name))`);
+    run("INSERT INTO system_settings (key, value) VALUES ('org_registrations_made', '1')");
+  }
   // Done once, when a division's teams became a draft until published: every division that already had players on rosters is published.
   if (!get("SELECT 1 AS ok FROM system_settings WHERE key='org_rosters_published'")) {
     run("UPDATE org_leagues SET published_at=? WHERE id IN (SELECT DISTINCT league_id FROM org_signups WHERE player_id IS NOT NULL AND league_id IS NOT NULL)", nowIso());
@@ -178,7 +184,7 @@ function syncParents(signupId, teamId, playerId) {
 }
 
 /** Puts a player on a team's roster, or moves their roster line there. */
-function putOn(g, team, how) {
+export function putOn(g, team, how) {
   // In a draft division this is only a note on the list: nothing reaches the roster until it is published.
   if (isDraft(team.league_id)) {
     run('UPDATE org_signups SET team_id=?, league_id=?, placed=?, waitlist=0 WHERE id=?', team.id, team.league_id, how, g.id);
@@ -353,8 +359,12 @@ export function mountSignups(app, { orgEnter, audit, orgOut }) {
     const closes = b.closes_on === undefined ? sp.signup_closes : /^\d{4}-\d{2}-\d{2}$/.test(String(b.closes_on)) ? b.closes_on : '';
     const form = b.form === undefined ? sp.form_json : JSON.stringify(cleanForm(b.form));
     if (b.form !== undefined && cleanForm(b.form).questions.waiver === 'required' && !cleanForm(b.form).waiver_text) return res.status(400).json({ error: 'Write the words families agree to before turning the waiver on.' });
-    run('UPDATE org_sports SET signup_open=?, signup_closes=?, form_json=? WHERE id=?', open ? 1 : 0, closes, form, sp.id);
-    if (open !== !!sp.signup_open) audit(at.c, req, `${open ? 'Opened' : 'Closed'} sign-ups for ${sp.season} ${sp.name}`);
+    // Taking a registration away closes it and takes it off the list. The link, and everyone who signed up, are kept.
+    const gone = b.made === false;
+    run('UPDATE org_sports SET signup_open=?, signup_closes=?, form_json=?, signup_made=? WHERE id=?', open && !gone ? 1 : 0, closes, form, gone ? 0 : 1, sp.id);
+    if (gone) audit(at.c, req, `Removed the registration for ${sp.season} ${sp.name}`);
+    else if (!sp.signup_made && !sp.signup_open) audit(at.c, req, `Created a registration for ${sp.season} ${sp.name}`);
+    else if (open !== !!sp.signup_open) audit(at.c, req, `${open ? 'Opened' : 'Closed'} sign-ups for ${sp.season} ${sp.name}`);
     else if (form !== sp.form_json) audit(at.c, req, `Changed what the sign-up form for ${sp.season} ${sp.name} asks`);
     res.json(orgOut(at.c, at.m));
   });

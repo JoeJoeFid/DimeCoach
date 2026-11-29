@@ -32,6 +32,7 @@ import { MentionArea, MentionText, useFocusPost } from '../components/Mentions';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const AS: Record<FamilyKind | 'guest', string> = { parent: 'a parent', family: 'family', friend: 'a friend of the team', guest: 'a guest, to watch video shared with you' };
+const TAG: Record<FamilyKind | 'guest', string> = { parent: 'Parent', family: 'Family', friend: 'Friend', guest: 'Guest' };
 const ROLE: Record<TeamPost['role'], string> = { coach: 'Coach', parent: 'Parent', family: 'Family', friend: 'Friend' };
 const KIND_WORD: Record<FamilyDay['kind'], string> = { practice: 'Practice', game: 'Game', other: 'Event' };
 const clock = (t: string) => (t ? fmtClock(parseClock(t)) : '');
@@ -157,7 +158,7 @@ const sideGroups = (): { title: string; /** For its button in the bar across the
  * The frame around a follower's team: the same menu down the side that a coach has, with only
  * the parts of the team's page the coaches have opened to them.
  */
-function FamilyFrame({ frame, team, tabs, tab, go, onAccount, children }: { frame: Frame; team?: FamilyTeam['team']; tabs: [Tab, string, number?][]; tab: Tab; go: (t: Tab) => void; /** Opens the person's account, once the team is known. */ onAccount?: () => void; children: ReactNode }) {
+function FamilyFrame({ frame, team, as, tabs, tab, go, onAccount, children }: { frame: Frame; team?: FamilyTeam['team']; /** What the person is to the team, for the top of the menu. */ as?: FamilyKind | 'guest'; tabs: [Tab, string, number?][]; tab: Tab; go: (t: Tab) => void; /** Opens the person's account, once the team is known. */ onAccount?: () => void; children: ReactNode }) {
   const navigate = useNavigate();
   // Unread messages light up Messages in the menu, as they do for a coach.
   const chatUnread = useChatUnread();
@@ -222,6 +223,7 @@ function FamilyFrame({ frame, team, tabs, tab, go, onAccount, children }: { fram
           </Link>
         </div>
         <div className="team-now">
+          {as && <span className="org-now-tag">{TAG[as]}</span>}
           <strong>{team?.name ?? 'Your teams'}</strong>
           {team && <span className="muted small">{[team.sport, team.season].filter(Boolean).join(' · ')}</span>}
           <button type="button" className="btn small" onClick={() => navigate('/portal')}>
@@ -410,7 +412,7 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
   }, [load]);
   const framed = (inner: ReactNode, team?: FamilyTeam['team'], tabs: [Tab, string, number?][] = [], tab: Tab = 'home', go: (t: Tab) => void = () => {}) =>
     frame ? (
-      <FamilyFrame frame={frame} team={team} tabs={tabs} tab={tab} go={go} onAccount={team ? () => setDetails(true) : undefined}>
+      <FamilyFrame frame={frame} team={team} as={team ? data?.me.kind : undefined} tabs={tabs} tab={tab} go={go} onAccount={team ? () => setDetails(true) : undefined}>
         {inner}
       </FamilyFrame>
     ) : (

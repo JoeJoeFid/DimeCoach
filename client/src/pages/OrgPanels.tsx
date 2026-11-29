@@ -571,7 +571,8 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onSc
           {
             label: 'Sport',
             value: sport?.name ?? 'All sports',
-            options: seasonSports.map((s) => ({ id: s.id, label: s.name, note: plural(leagues.filter((l) => l.sport.toLowerCase() === s.name.toLowerCase()).length, 'division') })),
+            sport: sport?.name,
+            options: seasonSports.map((s) => ({ id: s.id, label: s.name, sport: s.name, note: plural(leagues.filter((l) => l.sport.toLowerCase() === s.name.toLowerCase()).length, 'division') })),
             current: sport?.id ?? 0,
             onPick: (id: number) => {
               setSportId(id);

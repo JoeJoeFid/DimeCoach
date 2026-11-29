@@ -498,7 +498,7 @@ export interface OrgSport {
   ends_on: string;
   status: 'setup' | 'active' | 'archived';
   /** Its sign-up form. `on` is the switch; `open` is whether a family opening the link today can sign up. `closes_on` is the last day, or ''. */
-  registration: { on: boolean; open: boolean; code: string; closes_on: string; form: RegistrationForm };
+  registration: { on: boolean; open: boolean; code: string; closes_on: string; form: RegistrationForm; /** Whether one has been set up, so it is listed under Registration. */ made: boolean; /** Players with a place, and players waiting for one. */ signups: number; waitlist: number };
 }
 export type FormQuestionState = 'off' | 'optional' | 'required';
 /** What a program's sign-up form asks: the questions there are to turn on, each in a state, and up to eight of the organization's own. */
@@ -1538,7 +1538,7 @@ export const api = {
   orgSignups: (id: number, seasonId: number) => req<OrgSignups>('GET', `/communities/${id}/org/signups?season_id=${seasonId}`),
   orgOpenSignups: (id: number, seasonId: number, open: boolean) => req<OrgSignups>('PUT', `/communities/${id}/org/seasons/${seasonId}/signups`, { open }),
   orgAddSignup: (id: number, seasonId: number, b: Partial<SignupDraft> & { names?: string }) => req<OrgSignups>('POST', `/communities/${id}/org/signups`, { season_id: seasonId, ...b }),
-  orgSetRegistration: (id: number, sportId: number, b: { open?: boolean; closes_on?: string; form?: RegistrationForm }) => req<Org>('PUT', `/communities/${id}/org/sports/${sportId}/registration`, b),
+  orgSetRegistration: (id: number, sportId: number, b: { open?: boolean; closes_on?: string; form?: RegistrationForm; /** False takes the registration off the list. */ made?: boolean }) => req<Org>('PUT', `/communities/${id}/org/sports/${sportId}/registration`, b),
   orgUpdateSignup: (id: number, signupId: number, b: Partial<SignupDraft> & { waitlist?: boolean }) => req<OrgSignups>('PUT', `/communities/${id}/org/signups/${signupId}`, b),
   orgDeleteSignup: (id: number, signupId: number) => req<OrgSignups>('DELETE', `/communities/${id}/org/signups/${signupId}`),
   setAvailability: (teamId: number, b: { player_id: number; key: string; status: 'in' | 'out' | ''; note?: string }) => req<{ marks: AvailabilityMark[] }>('PUT', `/family/teams/${teamId}/availability`, b),
@@ -1598,6 +1598,9 @@ export const api = {
   publicOrg: (slug: string) => req<PublicOrg>('GET', `/public/orgs/${encodeURIComponent(slug)}`),
   /** For the system administrator: every community and the plan it is on. */
   communityPlans: () => req<CommunityPlanRow[]>('GET', '/system/communities'),
+  /** Fills an organization with made-up programs, divisions, teams, players and games, in a new season. */
+  sampleOrg: (id: number, b: { season_name: string; sports: string[]; divisions: number; teams: number; players: number; guardians: boolean; place: boolean; games: boolean; registration: boolean }) =>
+    req<{ rows: CommunityPlanRow[]; made: { divisions: number; teams: number; players: number; games: number } }>('POST', `/system/communities/${id}/sample`, b),
   setCommunityPlan: (id: number, b: { plan?: 'group' | 'organization'; seats?: number; expires?: string; tier_id?: number | null }) => req<CommunityPlanRow[]>('PUT', `/system/communities/${id}`, b),
   mySubscription: () => req<Subscription>('GET', '/auth/subscription'),
   userSubscription: (userId: number) => req<Subscription>('GET', `/system/users/${userId}/subscription`),

@@ -1,5 +1,6 @@
 // The building blocks of the community and organization pages: a page heading, number tiles,
 // rows that lead somewhere, things that need attention, and the "season › league › team" selectors.
+import SportIcon from './SportIcon';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TopTabs } from './TopTabs';
 
@@ -123,7 +124,9 @@ export interface Crumb {
   label: string;
   /** The one being looked at, or the words for "none chosen". */
   value: string;
-  options: { id: number; label: string; note?: string }[];
+  options: { id: number; label: string; note?: string; /** A sport, to draw its ball beside the words. */ sport?: string }[];
+  /** The sport being looked at, to draw its ball beside its name. */
+  sport?: string;
   /** The one that is open now, or 0. */
   current: number;
   onPick: (id: number) => void;
@@ -160,7 +163,10 @@ export function Crumbs({ items }: { items: Crumb[] }) {
           <button type="button" className={`cx-crumb ${i === items.length - 1 ? 'last' : ''}`} aria-haspopup="listbox" aria-expanded={open === i} onClick={() => setOpen(open === i ? -1 : i)}>
             <span>
               <small>{it.label}</small>
-              <b>{it.value}</b>
+              <b className={it.sport ? 'cx-with-ball' : undefined}>
+                {it.sport && <SportIcon sport={it.sport} size={18} colored />}
+                {it.value}
+              </b>
             </span>
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="m6 9 6 6 6-6" />
@@ -196,7 +202,10 @@ export function Crumbs({ items }: { items: Crumb[] }) {
                       it.onPick(o.id);
                     }}
                   >
-                    <span>{o.label}</span>
+                    <span className={o.sport ? 'cx-with-ball' : undefined}>
+                      {o.sport && <SportIcon sport={o.sport} size={18} colored />}
+                      {o.label}
+                    </span>
                     {o.note && <small>{o.note}</small>}
                   </button>
                 </li>
