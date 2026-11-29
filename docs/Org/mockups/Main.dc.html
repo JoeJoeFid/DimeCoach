@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Organization home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif}
+h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif;margin:0}
+a{color:#C2410C}a:hover{color:#9A3412}
+a.nav{display:block;padding:11px 12px;border-radius:8px;color:#D0D5DD;text-decoration:none;font-size:14px;font-weight:500}
+a.nav:hover,a.on{background:#1D2939;color:#fff}
+a.btn{display:inline-block;padding:11px 16px;border-radius:8px;background:#C2410C;color:#fff;text-decoration:none;font-size:14px;font-weight:600}
+a.btn:hover{background:#9A3412;color:#fff}
+a.ghost{display:inline-block;padding:10px 14px;border-radius:8px;border:1px solid #D0D5DD;background:#fff;color:#101828;text-decoration:none;font-size:13px;font-weight:600;white-space:nowrap}
+a.ghost:hover{background:#F2F4F7;color:#101828}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:940px;background:#F6F7F9;color:#101828">
+<nav aria-label="Organization" style="flex:1 1 220px;background:#101828;padding:20px 12px;box-sizing:border-box;display:flex;flex-direction:column;gap:4px">
+<div style="color:#fff;font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:19px;padding:4px 12px">DimeCoach</div>
+<div style="color:#98A2B3;font-size:12px;padding:0 12px 18px">Riverside Youth Sports</div>
+<a class="nav on" href="Main.dc.html">Home</a>
+<a class="nav" href="Programs.dc.html">Programs</a>
+<a class="nav" href="People.dc.html">People</a>
+<a class="nav" href="Schedule.dc.html">Schedule</a>
+<a class="nav" href="Messages.dc.html">Messages</a>
+<a class="nav" href="Registration.dc.html">Registration</a>
+<a class="nav" href="Settings.dc.html">Settings</a>
+</nav>
+<main style="flex:999 1 560px;min-width:0;padding:24px 32px 40px;box-sizing:border-box">
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:28px">
+<button style="display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:8px;border:1px solid #D0D5DD;background:#fff;font:600 14px Inter,sans-serif;color:#101828;min-height:44px">Winter 2027 Basketball <span style="color:#475467;font-weight:500">/ All divisions</span><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#475467" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg></button>
+<a class="btn" href="Messages.dc.html">New message</a>
+</div>
+<h1 style="font-size:30px">Home</h1>
+<p style="margin:6px 0 24px;color:#475467;font-size:15px">Winter 2027 Basketball. First games are Saturday, January 9.</p>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:24px">
+<sc-for list="{{ stats }}" as="s" hint-placeholder-count="4">
+<div style="background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:18px">
+<div style="font-size:13px;color:#475467;font-weight:500">{{ s.label }}</div>
+<div style="font-family:'Space Grotesk',sans-serif;font-size:30px;font-weight:600;margin:6px 0 2px">{{ s.value }}</div>
+<div style="font-size:13px;color:#475467">{{ s.note }}</div>
+</div>
+</sc-for>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
+<section style="flex:2 1 520px;min-width:0;background:#fff;border:1px solid #E4E7EC;border-radius:12px">
+<div style="padding:18px 20px;border-bottom:1px solid #E4E7EC;display:flex;justify-content:space-between;align-items:center">
+<h2 style="font-size:18px">Needs your attention</h2>
+<span style="font-size:13px;font-weight:600;color:#93370D;background:#FEF0C7;padding:4px 10px;border-radius:999px">5 items</span>
+</div>
+<sc-for list="{{ todo }}" as="t" hint-placeholder-count="5">
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid #F2F4F7">
+<div style="min-width:0;flex:1 1 300px">
+<div style="font-size:15px;font-weight:600">{{ t.title }}</div>
+<div style="font-size:13px;color:#475467;margin-top:3px">{{ t.detail }}</div>
+</div>
+<a class="ghost" href="{{ t.href }}">{{ t.action }}</a>
+</div>
+</sc-for>
+</section>
+<div style="flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:24px">
+<section style="background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:18px 20px">
+<h2 style="font-size:18px">Coaching activity</h2>
+<p style="margin:6px 0 14px;font-size:13px;color:#475467">Teams with a practice plan for this week</p>
+<div style="display:flex;align-items:baseline;gap:8px"><span style="font-family:'Space Grotesk',sans-serif;font-size:30px;font-weight:600">18</span><span style="font-size:14px;color:#475467">of 24 teams</span></div>
+<div role="img" aria-label="18 of 24 teams have a plan" style="height:10px;background:#E4E7EC;border-radius:999px;margin:10px 0 14px"><div style="width:75%;height:10px;background:#1D4ED8;border-radius:999px"></div></div>
+<a href="Programs.dc.html" style="font-size:14px;font-weight:600">Share a practice plan with every coach</a>
+</section>
+<section style="background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:18px 20px">
+<h2 style="font-size:18px;margin-bottom:12px">This week</h2>
+<sc-for list="{{ week }}" as="w" hint-placeholder-count="4">
+<div style="display:flex;gap:12px;padding:9px 0;border-top:1px solid #F2F4F7;font-size:14px">
+<div style="width:76px;color:#475467;font-weight:500;flex:none">{{ w.day }}</div>
+<div style="min-width:0">{{ w.what }}</div>
+</div>
+</sc-for>
+<a href="Schedule.dc.html" style="display:inline-block;margin-top:10px;font-size:14px;font-weight:600">Open schedule</a>
+</section>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":940}}'>
+class Component extends DCLogic {
+renderVals() {
+return {
+stats: [
+{ label: 'Players', value: '212', note: '198 placed on a team' },
+{ label: 'Teams', value: '24', note: 'Across 6 divisions' },
+{ label: 'Coaches', value: '21', note: '3 teams still need a head coach' },
+{ label: 'Registration', value: '12 days', note: 'Until signups close' }
+],
+todo: [
+{ title: '14 players are not on a team', detail: '5th Grade Boys (9) and 3rd Grade Girls (5)', action: 'Assign players', href: 'Teams.dc.html' },
+{ title: '3 teams have no head coach', detail: '3rd Grade Girls Blue, 4th Grade Boys Red, 6th Grade Girls Gold', action: 'Assign coaches', href: 'Coaches.dc.html' },
+{ title: '2 coach invitations are still pending', detail: 'Sent 6 days ago to D. Alvarez and K. Whitman', action: 'Resend invites', href: 'Coaches.dc.html' },
+{ title: '1 game has no venue', detail: '5th Grade Boys, Saturday, January 16 at 10:00 AM', action: 'Fix schedule', href: 'Schedule.dc.html' },
+{ title: '9 registrations are marked unpaid', detail: 'Fees are tracked by hand until payments are added', action: 'Review', href: 'Registration.dc.html' }
+],
+week: [
+{ day: 'Mon', what: 'Coach meeting, 6:30 PM, Riverside Rec Center' },
+{ day: 'Wed', what: 'Rosters due to coaches' },
+{ day: 'Sat', what: '12 games across 3 gyms' },
+{ day: 'Sun', what: 'Registration reminder goes out' }
+]
+};
+}
+}
+</script>
+</body>
+</html>

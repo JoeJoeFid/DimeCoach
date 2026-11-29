@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>People directory</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif}
+h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif;margin:0}
+a{color:#C2410C}a:hover{color:#9A3412}
+a.nav{display:block;padding:11px 12px;border-radius:8px;color:#D0D5DD;text-decoration:none;font-size:14px;font-weight:500}
+a.nav:hover,a.on{background:#1D2939;color:#fff}
+a.btn{display:inline-block;padding:11px 16px;border-radius:8px;background:#C2410C;color:#fff;text-decoration:none;font-size:14px;font-weight:600}
+a.btn:hover{background:#9A3412;color:#fff}
+a.tab{display:inline-block;padding:12px 4px;margin-right:24px;color:#475467;text-decoration:none;font-size:15px;font-weight:600;border-bottom:3px solid transparent}
+a.tab:hover{color:#101828}
+th{font-size:13px;color:#475467;font-weight:600;text-align:left;padding:10px 14px;background:#F9FAFB}
+td{padding:13px 14px;border-top:1px solid #F2F4F7;font-size:14px}
+input[type=checkbox]{width:18px;height:18px;accent-color:#C2410C}
+button,select,input{font-family:Inter,sans-serif}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:1120px;background:#F6F7F9;color:#101828">
+<nav aria-label="Organization" style="flex:1 1 220px;background:#101828;padding:20px 12px;box-sizing:border-box;display:flex;flex-direction:column;gap:4px">
+<div style="color:#fff;font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:19px;padding:4px 12px">DimeCoach</div>
+<div style="color:#98A2B3;font-size:12px;padding:0 12px 18px">Riverside Youth Sports</div>
+<a class="nav" href="Main.dc.html">Home</a>
+<a class="nav" href="Programs.dc.html">Programs</a>
+<a class="nav on" href="People.dc.html">People</a>
+<a class="nav" href="Schedule.dc.html">Schedule</a>
+<a class="nav" href="Messages.dc.html">Messages</a>
+<a class="nav" href="Registration.dc.html">Registration</a>
+<a class="nav" href="Settings.dc.html">Settings</a>
+</nav>
+<main style="flex:999 1 560px;min-width:0;padding:24px 32px 40px;box-sizing:border-box">
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
+<div>
+<h1 style="font-size:30px">People</h1>
+<p style="margin:6px 0 0;color:#475467;font-size:15px">One directory for players, guardians, and coaches.</p>
+</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<button style="padding:11px 16px;border-radius:8px;border:1px solid #D0D5DD;background:#fff;color:#101828;font-size:14px;font-weight:600">Upload a spreadsheet</button>
+<button style="padding:11px 16px;border-radius:8px;border:0;background:#C2410C;color:#fff;font-size:14px;font-weight:600">Add a player</button>
+</div>
+</div>
+<div style="border-bottom:1px solid #E4E7EC;margin:18px 0">
+<a class="tab" aria-current="page" href="People.dc.html" style="color:#101828;border-bottom-color:#C2410C">Players 212</a>
+<a class="tab" href="People.dc.html">Guardians 187</a>
+<a class="tab" href="Coaches.dc.html">Coaches 24</a>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px 16px;border-radius:10px;background:#EFF4FF;border:1px solid #C7D7FE;margin-bottom:16px">
+<div style="font-size:14px;color:#1D2939"><strong>Upload finished.</strong> 46 players added from winter_signups.csv. 2 rows look like players you already have.</div>
+<button style="padding:9px 14px;border-radius:8px;border:1px solid #1D4ED8;background:#fff;color:#1D4ED8;font-size:13px;font-weight:600">Review 2 possible duplicates</button>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px">
+<label style="flex:2 1 240px"><span style="position:absolute;left:-9999px">Search people</span><input type="search" placeholder="Search by player or guardian name" style="width:100%;box-sizing:border-box;padding:11px 14px;border:1px solid #D0D5DD;border-radius:8px;font-size:14px"></label>
+<select aria-label="Division" style="flex:1 1 150px;padding:11px;border:1px solid #D0D5DD;border-radius:8px;font-size:14px;background:#fff"><option>All divisions</option><option>5th Grade Boys</option></select>
+<select aria-label="Team" style="flex:1 1 150px;padding:11px;border:1px solid #D0D5DD;border-radius:8px;font-size:14px;background:#fff"><option>Any team</option><option>Not on a team</option></select>
+<select aria-label="Source" style="flex:1 1 150px;padding:11px;border:1px solid #D0D5DD;border-radius:8px;font-size:14px;background:#fff"><option>Any source</option><option>Registration</option><option>Upload</option><option>Added by hand</option></select>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 16px;background:#101828;color:#fff;border-radius:10px 10px 0 0;font-size:14px">
+<strong>3 selected</strong>
+<button style="padding:8px 12px;border-radius:6px;border:1px solid #667085;background:none;color:#fff;font-size:13px;font-weight:600">Move to a team</button>
+<a href="Messages.dc.html" style="padding:8px 12px;border-radius:6px;border:1px solid #667085;color:#fff;font-size:13px;font-weight:600;text-decoration:none">Message guardians</a>
+<button style="padding:8px 12px;border-radius:6px;border:1px solid #667085;background:none;color:#fff;font-size:13px;font-weight:600">Change division</button>
+</div>
+<div style="background:#fff;border:1px solid #E4E7EC;border-top:0;border-radius:0 0 12px 12px;overflow-x:auto">
+<table style="width:100%;border-collapse:collapse;min-width:760px">
+<thead><tr><th style="width:36px"><input type="checkbox" aria-label="Select all"></th><th>Player</th><th>Division</th><th>Team</th><th>Guardian</th><th>Source</th><th>Fee</th></tr></thead>
+<tbody>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="10">
+<tr style="{{ r.rowStyle }}">
+<td><input type="checkbox" defaultChecked="{{ r.sel }}" aria-label="{{ r.pick }}"></td>
+<td style="font-weight:600">{{ r.name }}</td>
+<td>{{ r.div }}</td>
+<td><span style="{{ r.teamStyle }}">{{ r.team }}</span></td>
+<td>{{ r.guardian }}<div style="font-size:13px;color:#475467">{{ r.email }}</div></td>
+<td style="color:#475467">{{ r.source }}</td>
+<td><span style="{{ r.feeStyle }}">{{ r.fee }}</span></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+<div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-top:1px solid #F2F4F7;font-size:14px;color:#475467">
+<span>Showing 10 of 212 players</span>
+<button style="padding:9px 14px;border-radius:8px;border:1px solid #D0D5DD;background:#fff;color:#101828;font-size:13px;font-weight:600">Show more</button>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1120}}'>
+class Component extends DCLogic {
+renderVals() {
+const pill = 'padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;';
+const fee = { Paid: pill + 'background:#ECFDF3;color:#067647', Unpaid: pill + 'background:#FEF0C7;color:#93370D', Waived: pill + 'background:#F2F4F7;color:#344054' };
+const R = (name, div, team, guardian, source, f, sel) => ({
+name, div, team: team || 'Not on a team', guardian, source, fee: f, sel: !!sel, pick: 'Select ' + name,
+email: guardian.toLowerCase().replace(/[^a-z]+/g, '.') + '@example.com',
+teamStyle: team ? '' : pill + 'background:#FEF0C7;color:#93370D', feeStyle: fee[f], rowStyle: sel ? 'background:#FFF8F3' : ''
+});
+return { rows: [
+R('Aiden Brooks', '5th Grade Boys', '', 'Marcus Brooks', 'Registration', 'Paid', 1),
+R('Amara Okafor', '5th Grade Girls', 'Blue', 'Tunde Okafor', 'Registration', 'Paid'),
+R('Caleb Nguyen', '5th Grade Boys', '', 'Linh Nguyen', 'Upload', 'Unpaid', 1),
+R('Dominic Reyes', '5th Grade Boys', '', 'Elena Reyes', 'Registration', 'Paid', 1),
+R('Ella Whitman', '3rd Grade Girls', 'Gold', 'Kara Whitman', 'Added by hand', 'Waived'),
+R('Henry Ruiz', '5th Grade Boys', 'Red', 'Sofia Ruiz', 'Registration', 'Paid'),
+R('Isla Petrov', '6th Grade Girls', 'Green', 'Anna Petrov', 'Upload', 'Unpaid'),
+R('Jack Kim', '5th Grade Boys', 'Red', 'Daniel Kim', 'Registration', 'Paid'),
+R('Maya Jensen', '3rd Grade Girls', '', 'Mark Jensen', 'Registration', 'Paid'),
+R('Noah Abara', '5th Grade Boys', 'Red', 'Chidi Abara', 'Upload', 'Paid')
+] };
+}
+}
+</script>
+</body>
+</html>

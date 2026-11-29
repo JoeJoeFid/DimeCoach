@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Organization settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif}
+h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif;margin:0}
+a{color:#C2410C}a:hover{color:#9A3412}
+a.nav{display:block;padding:11px 12px;border-radius:8px;color:#D0D5DD;text-decoration:none;font-size:14px;font-weight:500}
+a.nav:hover,a.on{background:#1D2939;color:#fff}
+th{font-size:13px;color:#475467;font-weight:600;text-align:left;padding:10px 14px;background:#F9FAFB}
+td{padding:12px 14px;border-top:1px solid #F2F4F7;font-size:14px;vertical-align:top}
+button,input{font-family:Inter,sans-serif;cursor:pointer}
+input[type=radio]{width:20px;height:20px;accent-color:#C2410C;margin:0}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:1200px;background:#F6F7F9;color:#101828">
+<nav aria-label="Organization" style="flex:1 1 220px;background:#101828;padding:20px 12px;box-sizing:border-box;display:flex;flex-direction:column;gap:4px">
+<div style="color:#fff;font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:19px;padding:4px 12px">DimeCoach</div>
+<div style="color:#98A2B3;font-size:12px;padding:0 12px 18px">Riverside Youth Sports</div>
+<a class="nav" href="Main.dc.html">Home</a>
+<a class="nav" href="Programs.dc.html">Programs</a>
+<a class="nav" href="People.dc.html">People</a>
+<a class="nav" href="Schedule.dc.html">Schedule</a>
+<a class="nav" href="Messages.dc.html">Messages</a>
+<a class="nav" href="Registration.dc.html">Registration</a>
+<a class="nav on" href="Settings.dc.html">Settings</a>
+</nav>
+<main style="flex:999 1 560px;min-width:0;padding:24px 32px 40px;box-sizing:border-box">
+<h1 style="font-size:30px">Settings</h1>
+<p style="margin:6px 0 24px;color:#475467;font-size:15px">Parent access, who can do what, and your plan.</p>
+<section style="background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:20px;margin-bottom:24px">
+<h2 style="font-size:18px">Parent portal</h2>
+<p style="margin:6px 0 14px;font-size:14px;color:#475467">Choose how much families can do. You can set a different level for one program.</p>
+<div role="radiogroup" aria-label="Parent portal level" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+<label style="display:flex;gap:12px;padding:16px;border:1px solid #D0D5DD;border-radius:10px"><input type="radio" name="portal"><span><span style="display:block;font-size:15px;font-weight:600">Messages only</span><span style="display:block;font-size:13px;color:#475467;margin-top:4px">Families get email. No login, nothing to learn.</span></span></label>
+<label style="display:flex;gap:12px;padding:16px;border:2px solid #C2410C;border-radius:10px;background:#FFF8F3"><input type="radio" name="portal" defaultChecked="{{ yes }}"><span><span style="display:block;font-size:15px;font-weight:600">View</span><span style="display:block;font-size:13px;color:#475467;margin-top:4px">Families sign in to see their team, schedule, scores, and past messages.</span></span></label>
+<label style="display:flex;gap:12px;padding:16px;border:1px solid #D0D5DD;border-radius:10px"><input type="radio" name="portal"><span><span style="display:block;font-size:15px;font-weight:600">Interactive</span><span style="display:block;font-size:13px;color:#475467;margin-top:4px">Everything in View, plus updating contact details and telling coaches who can attend.</span></span></label>
+</div>
+</section>
+<section style="background:#fff;border:1px solid #E4E7EC;border-radius:12px;margin-bottom:24px;overflow-x:auto">
+<div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;padding:18px 20px">
+<div>
+<h2 style="font-size:18px">Roles</h2>
+<p style="margin:4px 0 0;font-size:14px;color:#475467">A role applies to one part of your program tree and everything beneath it.</p>
+</div>
+<button style="padding:10px 14px;border-radius:8px;border:1px solid #D0D5DD;background:#fff;color:#101828;font-size:14px;font-weight:600">Add an admin</button>
+</div>
+<table style="width:100%;border-collapse:collapse;min-width:640px">
+<thead><tr><th>Role</th><th>Reach</th><th>Can do</th><th>People</th></tr></thead>
+<tbody>
+<sc-for list="{{ roles }}" as="r" hint-placeholder-count="6">
+<tr><td style="font-weight:600;white-space:nowrap">{{ r.role }}</td><td style="color:#475467">{{ r.reach }}</td><td>{{ r.can }}</td><td>{{ r.n }}</td></tr>
+</sc-for>
+</tbody>
+</table>
+</section>
+<section style="background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:20px">
+<h2 style="font-size:18px">Plan</h2>
+<p style="margin:6px 0 14px;font-size:14px;color:#475467">Your plan sets what every seated coach can use. A coach with a personal subscription keeps whichever feature set is larger.</p>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+<sc-for list="{{ plans }}" as="p" hint-placeholder-count="3">
+<div style="{{ p.style }}">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="font-size:17px">{{ p.name }}</h3><sc-if value="{{ p.current }}" hint-placeholder-val="{{ false }}"><span style="padding:3px 10px;border-radius:999px;background:#C2410C;color:#fff;font-size:12px;font-weight:600">Current</span></sc-if></div>
+<div style="font-size:14px;color:#475467;margin:4px 0 10px">{{ p.price }}</div>
+<ul style="margin:0;padding-left:18px;font-size:14px;line-height:1.7;color:#344054">
+<sc-for list="{{ p.items }}" as="i" hint-placeholder-count="4"><li>{{ i }}</li></sc-for>
+</ul>
+<button style="{{ p.btnStyle }}">{{ p.btn }}</button>
+</div>
+</sc-for>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1200}}'>
+class Component extends DCLogic {
+renderVals() {
+const card = 'padding:16px;border-radius:10px;display:flex;flex-direction:column;';
+const b = 'margin-top:14px;padding:11px;border-radius:8px;font-size:14px;font-weight:600;';
+const P = (name, price, items, current, btn) => ({ name, price, items, current: !!current, btn,
+style: card + (current ? 'border:2px solid #C2410C;background:#FFF8F3' : 'border:1px solid #D0D5DD'),
+btnStyle: b + (btn === 'Upgrade' ? 'border:0;background:#101828;color:#fff' : 'border:1px solid #D0D5DD;background:#fff;color:#101828') });
+return {
+yes: true,
+roles: [
+{ role: 'Owner', reach: 'Whole organization', can: 'Everything, including billing and deleting programs', n: 1 },
+{ role: 'Admin', reach: 'Whole organization', can: 'Everything except billing', n: 2 },
+{ role: 'Program director', reach: 'One sport and season', can: 'Divisions, teams, schedule, registration, messages', n: 1 },
+{ role: 'Division coordinator', reach: 'One division', can: 'Rosters, coach assignments, schedule, messages', n: 3 },
+{ role: 'Head coach', reach: 'Their teams', can: 'Roster view, scores, team messages, all coaching tools', n: 18 },
+{ role: 'Assistant or team manager', reach: 'Their teams', can: 'Roster view, scores, team messages', n: 6 }
+],
+plans: [
+P('Starter', '[YOUR PRICE] per season', ['Up to 10 coach seats', 'Programs, rosters, schedule', 'Email messaging', 'Practice plans'], 0, 'Switch'),
+P('Club', '[YOUR PRICE] per season', ['Up to 30 coach seats', 'Everything in Starter', 'Registration forms', 'Playbook, stats, and Filmroom'], 1, 'Manage seats'),
+P('League', '[YOUR PRICE] per season', ['Unlimited coach seats', 'Everything in Club', 'Game streaming', 'Stats across the whole organization'], 0, 'Upgrade')
+]
+};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Message composer</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif}
+h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif;margin:0}
+a{color:#C2410C}a:hover{color:#9A3412}
+a.nav{display:block;padding:11px 12px;border-radius:8px;color:#D0D5DD;text-decoration:none;font-size:14px;font-weight:500}
+a.nav:hover,a.on{background:#1D2939;color:#fff}
+button,select,input,textarea{font-family:Inter,sans-serif;cursor:pointer}
+input[type=checkbox]{width:20px;height:20px;accent-color:#C2410C}
+label.f{display:block;font-size:13px;font-weight:600;margin:14px 0 6px}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:1040px;background:#F6F7F9;color:#101828">
+<nav aria-label="Organization" style="flex:1 1 220px;background:#101828;padding:20px 12px;box-sizing:border-box;display:flex;flex-direction:column;gap:4px">
+<div style="color:#fff;font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:19px;padding:4px 12px">DimeCoach</div>
+<div style="color:#98A2B3;font-size:12px;padding:0 12px 18px">Riverside Youth Sports</div>
+<a class="nav" href="Main.dc.html">Home</a>
+<a class="nav" href="Programs.dc.html">Programs</a>
+<a class="nav" href="People.dc.html">People</a>
+<a class="nav" href="Schedule.dc.html">Schedule</a>
+<a class="nav on" href="Messages.dc.html">Messages</a>
+<a class="nav" href="Registration.dc.html">Registration</a>
+<a class="nav" href="Settings.dc.html">Settings</a>
+</nav>
+<main style="flex:999 1 560px;min-width:0;padding:24px 32px 40px;box-sizing:border-box">
+<h1 style="font-size:30px">New message</h1>
+<p style="margin:6px 0 20px;color:#475467;font-size:15px">Choose who, write once, and check the count before you send.</p>
+<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
+<section style="flex:1 1 280px;min-width:0;background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:18px">
+<h2 style="font-size:17px">1. Who gets it</h2>
+<div role="group" aria-label="Recipient type" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0">
+<sc-for list="{{ roles }}" as="r" hint-placeholder-count="3">
+<button onClick="{{ r.pick }}" aria-pressed="{{ r.pressed }}" style="{{ r.style }}">{{ r.label }}</button>
+</sc-for>
+</div>
+<div style="font-size:12px;font-weight:600;color:#475467;letter-spacing:.04em;margin:14px 0 4px">WINTER 2027 BASKETBALL</div>
+<label style="display:flex;align-items:center;gap:10px;padding:10px 0;font-size:14px;font-weight:600;border-bottom:1px solid #F2F4F7"><input type="checkbox" checked="{{ all }}" onChange="{{ toggleAll }}">Everyone in this program</label>
+<sc-for list="{{ divs }}" as="d" hint-placeholder-count="6">
+<label style="display:flex;align-items:center;gap:10px;padding:9px 0 9px 14px;font-size:14px"><input type="checkbox" checked="{{ d.on }}" onChange="{{ d.toggle }}"><span style="flex:1">{{ d.name }}</span><span style="color:#475467;font-size:13px">{{ d.n }}</span></label>
+</sc-for>
+<button style="margin-top:10px;width:100%;padding:10px;border-radius:8px;border:1px dashed #98A2B3;background:#fff;color:#101828;font-size:13px;font-weight:600">Narrow to specific teams</button>
+<div style="font-size:12px;font-weight:600;color:#475467;letter-spacing:.04em;margin:18px 0 8px">SAVED GROUPS</div>
+<div style="display:flex;flex-wrap:wrap;gap:6px">
+<button style="padding:8px 12px;border-radius:999px;border:1px solid #D0D5DD;background:#fff;color:#101828;font-size:13px;font-weight:500">Unpaid families</button>
+<button style="padding:8px 12px;border-radius:999px;border:1px solid #D0D5DD;background:#fff;color:#101828;font-size:13px;font-weight:500">Head coaches</button>
+<button style="padding:8px 12px;border-radius:999px;border:1px solid #D0D5DD;background:#fff;color:#101828;font-size:13px;font-weight:500">Volunteers</button>
+</div>
+</section>
+<section style="flex:2 1 400px;min-width:0;background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:18px">
+<h2 style="font-size:17px">2. What it says</h2>
+<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px">
+<span style="font-size:13px;color:#475467;align-self:center">Start from</span>
+<button style="padding:8px 12px;border-radius:999px;border:1px solid #C2410C;background:#FFF1E8;color:#9A3412;font-size:13px;font-weight:600">Season welcome</button>
+<button style="padding:8px 12px;border-radius:999px;border:1px solid #D0D5DD;background:#fff;color:#101828;font-size:13px;font-weight:500">Game cancelled</button>
+<button style="padding:8px 12px;border-radius:999px;border:1px solid #D0D5DD;background:#fff;color:#101828;font-size:13px;font-weight:500">Schedule change</button>
+<button style="padding:8px 12px;border-radius:999px;border:1px solid #D0D5DD;background:#fff;color:#101828;font-size:13px;font-weight:500">Fee reminder</button>
+</div>
+<label class="f" for="ms">Subject</label>
+<input id="ms" type="text" defaultValue="Welcome to Winter 2027 Basketball" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #D0D5DD;border-radius:8px;font-size:14px;cursor:text">
+<label class="f" for="mb">Message</label>
+<textarea id="mb" rows="11" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid #D0D5DD;border-radius:8px;font-size:14px;line-height:1.55;cursor:text;resize:vertical" defaultValue="{{ body }}"></textarea>
+<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">
+<span style="font-size:13px;color:#475467;align-self:center">Insert</span>
+<button style="padding:6px 10px;border-radius:6px;border:1px solid #D0D5DD;background:#F9FAFB;color:#101828;font-size:13px">Player name</button>
+<button style="padding:6px 10px;border-radius:6px;border:1px solid #D0D5DD;background:#F9FAFB;color:#101828;font-size:13px">Team name</button>
+<button style="padding:6px 10px;border-radius:6px;border:1px solid #D0D5DD;background:#F9FAFB;color:#101828;font-size:13px">Coach name</button>
+<button style="padding:6px 10px;border-radius:6px;border:1px solid #D0D5DD;background:#F9FAFB;color:#101828;font-size:13px">First game</button>
+</div>
+</section>
+<section style="flex:1 1 250px;min-width:0;background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:18px">
+<h2 style="font-size:17px">3. Check and send</h2>
+<div style="margin:14px 0;padding:16px;border-radius:10px;background:#F9FAFB;border:1px solid #E4E7EC">
+<div style="font-family:'Space Grotesk',sans-serif;font-size:34px;font-weight:600">{{ count }}</div>
+<div style="font-size:14px;color:#344054">{{ summary }}</div>
+</div>
+<div style="font-size:13px;font-weight:600;margin-bottom:6px">Deliver by</div>
+<label style="display:flex;align-items:center;gap:10px;padding:8px 0;font-size:14px"><input type="checkbox" defaultChecked="{{ yes }}">Email</label>
+<label style="display:flex;align-items:center;gap:10px;padding:8px 0;font-size:14px"><input type="checkbox" defaultChecked="{{ yes }}">Parent portal</label>
+<p style="font-size:13px;color:#475467;margin:10px 0 16px">Replies go to you and to each family's head coach.</p>
+<button disabled="{{ none }}" style="{{ sendStyle }}">{{ sendLabel }}</button>
+<button style="width:100%;margin-top:8px;padding:11px;border-radius:8px;border:1px solid #D0D5DD;background:#fff;color:#101828;font-size:14px;font-weight:600">Schedule for later</button>
+<button style="width:100%;margin-top:8px;padding:11px;border-radius:8px;border:0;background:none;color:#C2410C;font-size:14px;font-weight:600">Send a test to myself</button>
+</section>
+</div>
+<section style="background:#fff;border:1px solid #E4E7EC;border-radius:12px;margin-top:20px">
+<h2 style="font-size:17px;padding:16px 18px">Recently sent</h2>
+<sc-for list="{{ sent }}" as="m" hint-placeholder-count="3">
+<div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;padding:13px 18px;border-top:1px solid #F2F4F7;font-size:14px">
+<span style="flex:1 1 240px;font-weight:600">{{ m.subject }}</span><span style="flex:1 1 200px;color:#475467">{{ m.to }}</span><span style="color:#475467">{{ m.stat }}</span>
+</div>
+</sc-for>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1040}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = { role: 0, on: [false, false, false, true, false, false] }; }
+renderVals() {
+const s = this.state;
+const D = [['3rd Grade Boys', 34, 4], ['3rd Grade Girls', 31, 4], ['4th Grade Boys', 36, 4], ['5th Grade Boys', 41, 4], ['5th Grade Girls', 37, 4], ['6th Grade Girls', 33, 4]];
+const labels = ['Guardians', 'Coaches', 'Both'];
+const per = (d) => s.role === 0 ? d[1] : s.role === 1 ? d[2] : d[1] + d[2];
+const picked = D.filter((_, i) => s.on[i]);
+const count = picked.reduce((a, d) => a + per(d), 0);
+const all = s.on.every(Boolean);
+const who = ['guardian households', 'coaches', 'guardian households and coaches'][s.role];
+const btn = 'min-height:44px;border-radius:8px;font-size:13px;font-weight:600;';
+return {
+yes: true, all, count, none: count === 0,
+body: 'Hi families,\n\nWelcome to the season. Your player is on [Team name] with Coach [Coach name]. The first game is [First game].\n\nYour coach will send practice times this week. Reply to this message with any questions.\n\nSee you at the gym,\nRiverside Youth Sports',
+roles: labels.map((label, i) => ({ label, pressed: s.role === i ? 'true' : 'false', pick: () => this.setState({ role: i }), style: btn + (s.role === i ? 'border:1px solid #101828;background:#101828;color:#fff' : 'border:1px solid #D0D5DD;background:#fff;color:#101828') })),
+divs: D.map((d, i) => ({ name: d[0], n: per(d), on: s.on[i], toggle: () => this.setState({ on: s.on.map((v, k) => k === i ? !v : v) }) })),
+toggleAll: () => this.setState({ on: s.on.map(() => !all) }),
+summary: count === 0 ? 'Pick at least one group.' : who + ' in ' + (all ? 'all 6 divisions' : picked.map((d) => d[0]).join(', ')),
+sendLabel: count === 0 ? 'No one selected' : 'Send to ' + count + ' now',
+sendStyle: 'width:100%;padding:12px;border-radius:8px;border:0;font-size:14px;font-weight:600;' + (count === 0 ? 'background:#E4E7EC;color:#475467' : 'background:#C2410C;color:#fff'),
+sent: [
+{ subject: 'Coach meeting on Monday', to: 'All coaches, 24 people', stat: 'Opened by 21 of 24' },
+{ subject: 'Registration closes December 11', to: 'All guardians, 187 households', stat: 'Opened by 142 of 187' },
+{ subject: 'Evaluation night details', to: '5th Grade Boys guardians', stat: 'Opened by 38 of 41' }
+]
+};
+}
+}
+</script>
+</body>
+</html>

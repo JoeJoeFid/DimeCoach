@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Programs and divisions</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif}
+h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif;margin:0}
+a{color:#C2410C}a:hover{color:#9A3412}
+a.nav{display:block;padding:11px 12px;border-radius:8px;color:#D0D5DD;text-decoration:none;font-size:14px;font-weight:500}
+a.nav:hover,a.on{background:#1D2939;color:#fff}
+a.btn{display:inline-block;padding:11px 16px;border-radius:8px;background:#C2410C;color:#fff;text-decoration:none;font-size:14px;font-weight:600}
+a.btn:hover{background:#9A3412;color:#fff}
+a.ghost{display:inline-block;padding:10px 14px;border-radius:8px;border:1px solid #D0D5DD;background:#fff;color:#101828;text-decoration:none;font-size:14px;font-weight:600}
+a.ghost:hover{background:#F2F4F7;color:#101828}
+th{font-size:13px;color:#475467;font-weight:600;text-align:left;padding:10px 16px}
+td{padding:14px 16px;border-top:1px solid #F2F4F7;font-size:14px}
+button.row{display:flex;justify-content:space-between;width:100%;padding:11px 12px;border:0;border-radius:8px;background:none;font:500 14px Inter,sans-serif;color:#101828;text-align:left}
+button.row:hover{background:#F2F4F7}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:940px;background:#F6F7F9;color:#101828">
+<nav aria-label="Organization" style="flex:1 1 220px;background:#101828;padding:20px 12px;box-sizing:border-box;display:flex;flex-direction:column;gap:4px">
+<div style="color:#fff;font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:19px;padding:4px 12px">DimeCoach</div>
+<div style="color:#98A2B3;font-size:12px;padding:0 12px 18px">Riverside Youth Sports</div>
+<a class="nav" href="Main.dc.html">Home</a>
+<a class="nav on" href="Programs.dc.html">Programs</a>
+<a class="nav" href="People.dc.html">People</a>
+<a class="nav" href="Schedule.dc.html">Schedule</a>
+<a class="nav" href="Messages.dc.html">Messages</a>
+<a class="nav" href="Registration.dc.html">Registration</a>
+<a class="nav" href="Settings.dc.html">Settings</a>
+</nav>
+<main style="flex:999 1 560px;min-width:0;padding:24px 32px 40px;box-sizing:border-box">
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:24px">
+<div>
+<h1 style="font-size:30px">Programs</h1>
+<p style="margin:6px 0 0;color:#475467;font-size:15px">Every sport, season, division, and team in one place.</p>
+</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<a class="ghost" href="Setup.dc.html">Copy last season</a>
+<a class="btn" href="Setup.dc.html">New program</a>
+</div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
+<section aria-label="Program tree" style="flex:1 1 280px;min-width:0;background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:12px">
+<div style="padding:8px 12px;font-size:12px;font-weight:600;color:#475467;letter-spacing:.04em">ACTIVE</div>
+<button class="row" aria-expanded="true" style="font-weight:600">Winter 2027 Basketball<span style="color:#475467;font-weight:500">24 teams</span></button>
+<div style="margin-left:14px;padding-left:8px;border-left:2px solid #E4E7EC">
+<sc-for list="{{ divisions }}" as="d" hint-placeholder-count="6">
+<button class="row" aria-current="{{ d.current }}" style="{{ d.style }}">{{ d.name }}<span style="color:#475467">{{ d.note }}</span></button>
+</sc-for>
+</div>
+<button class="row" aria-expanded="false" style="font-weight:600;margin-top:4px">Spring 2027 Soccer<span style="color:#475467;font-weight:500">Setting up</span></button>
+<div style="padding:16px 12px 8px;font-size:12px;font-weight:600;color:#475467;letter-spacing:.04em">PAST SEASONS</div>
+<button class="row" aria-expanded="false">Fall 2026 Flag Football<span style="color:#475467">12 teams</span></button>
+<button class="row" aria-expanded="false">Winter 2026 Basketball<span style="color:#475467">20 teams</span></button>
+</section>
+<section style="flex:3 1 520px;min-width:0;display:flex;flex-direction:column;gap:24px">
+<div style="background:#fff;border:1px solid #E4E7EC;border-radius:12px">
+<div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;padding:18px 20px">
+<div>
+<div style="font-size:13px;color:#475467">Winter 2027 Basketball</div>
+<h2 style="font-size:22px;margin-top:2px">5th Grade Boys</h2>
+<div style="font-size:14px;color:#475467;margin-top:4px">4 teams, 41 players, standings on</div>
+</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<a class="ghost" href="Messages.dc.html">Message division</a>
+<a class="ghost" href="Schedule.dc.html">Schedule</a>
+<a class="btn" href="Teams.dc.html">Form teams</a>
+</div>
+</div>
+<div style="margin:0 20px 16px;padding:12px 14px;border-radius:8px;background:#FEF0C7;color:#93370D;font-size:14px;font-weight:500">9 registered players in this division are not on a team yet.</div>
+<div style="overflow-x:auto">
+<table style="width:100%;border-collapse:collapse;min-width:560px">
+<thead><tr><th>Team</th><th>Head coach</th><th>Players</th><th>Record</th><th>Practice plan this week</th></tr></thead>
+<tbody>
+<sc-for list="{{ teams }}" as="t" hint-placeholder-count="4">
+<tr>
+<td style="font-weight:600"><span aria-hidden="true" style="display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:10px;vertical-align:-1px;background:{{ t.color }}"></span>{{ t.name }}</td>
+<td>{{ t.coach }}</td><td>{{ t.players }}</td><td>{{ t.record }}</td>
+<td><span style="{{ t.planStyle }}">{{ t.plan }}</span></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+<div style="padding:14px 20px;border-top:1px solid #F2F4F7"><button style="padding:10px 14px;border-radius:8px;border:1px dashed #98A2B3;background:#fff;color:#101828;font:600 13px Inter,sans-serif">Add a team</button></div>
+</div>
+<div style="background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:18px 20px">
+<div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center">
+<div>
+<h2 style="font-size:18px">Shared with this division's coaches</h2>
+<p style="margin:4px 0 0;font-size:14px;color:#475467">Push practice plans and plays so every volunteer starts from the same page.</p>
+</div>
+<button style="padding:11px 16px;border-radius:8px;border:1px solid #D0D5DD;background:#fff;color:#101828;font:600 14px Inter,sans-serif">Share something</button>
+</div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px">
+<div style="border:1px solid #E4E7EC;border-radius:10px;padding:14px"><div style="font-size:12px;font-weight:600;color:#1D4ED8">PRACTICE PLAN</div><div style="font-size:15px;font-weight:600;margin:4px 0">Week 1: Ball handling and layups</div><div style="font-size:13px;color:#475467">Used by 3 of 4 coaches</div></div>
+<div style="border:1px solid #E4E7EC;border-radius:10px;padding:14px"><div style="font-size:12px;font-weight:600;color:#1D4ED8">PRACTICE PLAN</div><div style="font-size:15px;font-weight:600;margin:4px 0">Week 2: Passing and spacing</div><div style="font-size:13px;color:#475467">Scheduled for January 11</div></div>
+<div style="border:1px solid #E4E7EC;border-radius:10px;padding:14px"><div style="font-size:12px;font-weight:600;color:#067647">PLAYBOOK</div><div style="font-size:15px;font-weight:600;margin:4px 0">5 out motion basics</div><div style="font-size:13px;color:#475467">Viewed by 4 of 4 coaches</div></div>
+</div>
+</div>
+</section>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":940}}'>
+class Component extends DCLogic {
+renderVals() {
+const ok = 'color:#067647;font-weight:600', no = 'color:#93370D;font-weight:600';
+const divs = [['3rd Grade Boys', '4 teams'], ['3rd Grade Girls', '5 unassigned'], ['4th Grade Boys', '4 teams'], ['5th Grade Boys', '9 unassigned'], ['5th Grade Girls', '4 teams'], ['6th Grade Girls', '4 teams']];
+return {
+divisions: divs.map((d, i) => ({ name: d[0], note: d[1], current: i === 3 ? 'true' : 'false', style: i === 3 ? 'background:#FFF1E8;font-weight:600' : '' })),
+teams: [
+{ name: 'Red', color: '#B42318', coach: 'M. Jensen', players: 8, record: '0 and 0', plan: 'Ready', planStyle: ok },
+{ name: 'Blue', color: '#1D4ED8', coach: 'T. Okafor', players: 8, record: '0 and 0', plan: 'Ready', planStyle: ok },
+{ name: 'Gold', color: '#CA8504', coach: 'R. Patel', players: 8, record: '0 and 0', plan: 'Ready', planStyle: ok },
+{ name: 'Green', color: '#067647', coach: 'S. Lindqvist', players: 8, record: '0 and 0', plan: 'Not started', planStyle: no }
+]
+};
+}
+}
+</script>
+</body>
+</html>

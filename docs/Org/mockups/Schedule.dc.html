@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Schedule and standings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif}
+h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif;margin:0}
+a{color:#C2410C}a:hover{color:#9A3412}
+a.nav{display:block;padding:11px 12px;border-radius:8px;color:#D0D5DD;text-decoration:none;font-size:14px;font-weight:500}
+a.nav:hover,a.on{background:#1D2939;color:#fff}
+th{font-size:13px;color:#475467;font-weight:600;text-align:left;padding:8px 10px}
+td{padding:10px;border-top:1px solid #F2F4F7;font-size:14px}
+button,select,input{font-family:Inter,sans-serif}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:980px;background:#F6F7F9;color:#101828">
+<nav aria-label="Organization" style="flex:1 1 220px;background:#101828;padding:20px 12px;box-sizing:border-box;display:flex;flex-direction:column;gap:4px">
+<div style="color:#fff;font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:19px;padding:4px 12px">DimeCoach</div>
+<div style="color:#98A2B3;font-size:12px;padding:0 12px 18px">Riverside Youth Sports</div>
+<a class="nav" href="Main.dc.html">Home</a>
+<a class="nav" href="Programs.dc.html">Programs</a>
+<a class="nav" href="People.dc.html">People</a>
+<a class="nav on" href="Schedule.dc.html">Schedule</a>
+<a class="nav" href="Messages.dc.html">Messages</a>
+<a class="nav" href="Registration.dc.html">Registration</a>
+<a class="nav" href="Settings.dc.html">Settings</a>
+</nav>
+<main style="flex:999 1 560px;min-width:0;padding:24px 32px 40px;box-sizing:border-box">
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:20px">
+<div>
+<h1 style="font-size:30px">Schedule</h1>
+<p style="margin:6px 0 0;color:#475467;font-size:15px">Winter 2027 Basketball, 5th Grade Boys. 6 week round robin.</p>
+</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<select aria-label="Division" style="padding:11px;border:1px solid #D0D5DD;border-radius:8px;font-size:14px;font-weight:600;background:#fff"><option>5th Grade Boys</option><option>All divisions</option></select>
+<button style="padding:11px 16px;border-radius:8px;border:1px solid #D0D5DD;background:#fff;color:#101828;font-size:14px;font-weight:600">Add a game or practice</button>
+<button style="padding:11px 16px;border-radius:8px;border:0;background:#C2410C;color:#fff;font-size:14px;font-weight:600">Build schedule for me</button>
+</div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px 16px;border-radius:10px;background:#FEF0C7;color:#93370D;margin-bottom:20px">
+<div style="font-size:14px"><strong>2 things to fix.</strong> One game has no venue, and Coach Okafor has two teams playing at 10:00 AM on January 16.</div>
+<button style="padding:9px 14px;border-radius:8px;border:1px solid #93370D;background:#fff;color:#93370D;font-size:13px;font-weight:600">Show me</button>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
+<section style="flex:2 1 520px;min-width:0;display:flex;flex-direction:column;gap:16px">
+<sc-for list="{{ days }}" as="d" hint-placeholder-count="2">
+<div style="background:#fff;border:1px solid #E4E7EC;border-radius:12px">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid #E4E7EC">
+<h2 style="font-size:17px">{{ d.date }}</h2>
+<span style="font-size:13px;color:#475467">{{ d.week }}</span>
+</div>
+<sc-for list="{{ d.games }}" as="g" hint-placeholder-count="2">
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:14px 18px;border-top:1px solid #F2F4F7">
+<div style="flex:0 0 78px;font-size:14px;font-weight:600">{{ g.time }}</div>
+<div style="flex:1 1 220px;min-width:0">
+<div style="font-size:15px;font-weight:600">{{ g.match }}</div>
+<div style="font-size:13px;margin-top:2px;{{ g.venueStyle }}">{{ g.venue }}</div>
+</div>
+<span style="{{ g.statusStyle }}">{{ g.status }}</span>
+<button style="padding:8px 12px;border-radius:6px;border:1px solid #D0D5DD;background:#fff;color:#101828;font-size:13px;font-weight:600">{{ g.action }}</button>
+</div>
+</sc-for>
+</div>
+</sc-for>
+<div style="font-size:14px;color:#475467">Cancelling or moving a game opens a message to both teams, already written.</div>
+</section>
+<div style="flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:24px">
+<section style="background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:18px 20px">
+<div style="display:flex;justify-content:space-between;align-items:center">
+<h2 style="font-size:18px">Standings</h2>
+<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#475467"><input type="checkbox" defaultChecked="{{ yes }}" style="width:18px;height:18px;accent-color:#C2410C">Keep standings</label>
+</div>
+<table style="width:100%;border-collapse:collapse;margin-top:10px">
+<thead><tr><th>Team</th><th>W</th><th>L</th><th>Points for</th><th>Against</th></tr></thead>
+<tbody>
+<sc-for list="{{ table }}" as="t" hint-placeholder-count="4">
+<tr><td style="font-weight:600">{{ t.n }}</td><td>{{ t.w }}</td><td>{{ t.l }}</td><td>{{ t.pf }}</td><td>{{ t.pa }}</td></tr>
+</sc-for>
+</tbody>
+</table>
+<p style="margin:12px 0 0;font-size:13px;color:#475467">Standings are off for 3rd and 4th grade divisions. Coaches enter scores from their phone.</p>
+</section>
+<section style="background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:18px 20px">
+<h2 style="font-size:18px">Venues and time slots</h2>
+<ul style="list-style:none;margin:12px 0 0;padding:0;font-size:14px">
+<li style="display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid #F2F4F7"><span style="font-weight:600">Riverside Rec Center, Court 1</span><span style="color:#475467">Sat 9 to 1</span></li>
+<li style="display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid #F2F4F7"><span style="font-weight:600">Riverside Rec Center, Court 2</span><span style="color:#475467">Sat 9 to 1</span></li>
+<li style="display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid #F2F4F7"><span style="font-weight:600">Lincoln Middle School Gym</span><span style="color:#475467">Sat 10 to 12</span></li>
+</ul>
+<button style="margin-top:12px;padding:10px 14px;border-radius:8px;border:1px dashed #98A2B3;background:#fff;color:#101828;font-size:13px;font-weight:600">Add a venue</button>
+</section>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":980}}'>
+class Component extends DCLogic {
+renderVals() {
+const pill = 'padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap;';
+const st = { Final: pill + 'background:#F2F4F7;color:#344054', Scheduled: pill + 'background:#EFF4FF;color:#1D4ED8', 'Needs venue': pill + 'background:#FEF0C7;color:#93370D', 'Coach conflict': pill + 'background:#FEF0C7;color:#93370D' };
+const G = (time, match, venue, status) => ({ time, match, venue: venue || 'No venue chosen', venueStyle: venue ? 'color:#475467' : 'color:#93370D;font-weight:600', status, statusStyle: st[status], action: status === 'Final' ? 'Edit score' : status === 'Scheduled' ? 'Edit' : 'Fix' });
+return {
+yes: true,
+days: [
+{ date: 'Saturday, January 9', week: 'Week 1', games: [G('9:00 AM', 'Red 28, Blue 24', 'Rec Center, Court 1', 'Final'), G('10:00 AM', 'Gold 31, Green 27', 'Rec Center, Court 1', 'Final')] },
+{ date: 'Saturday, January 16', week: 'Week 2', games: [G('9:00 AM', 'Red vs Gold', 'Rec Center, Court 2', 'Scheduled'), G('10:00 AM', 'Blue vs Green', '', 'Needs venue')] },
+{ date: 'Saturday, January 23', week: 'Week 3', games: [G('9:00 AM', 'Red vs Green', 'Lincoln Middle School Gym', 'Scheduled'), G('10:00 AM', 'Blue vs Gold', 'Rec Center, Court 1', 'Scheduled')] }
+],
+table: [{ n: 'Gold', w: 1, l: 0, pf: 31, pa: 27 }, { n: 'Red', w: 1, l: 0, pf: 28, pa: 24 }, { n: 'Blue', w: 0, l: 1, pf: 24, pa: 28 }, { n: 'Green', w: 0, l: 1, pf: 27, pa: 31 }]
+};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Registration</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif}
+h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif;margin:0}
+a{color:#C2410C}a:hover{color:#9A3412}
+a.nav{display:block;padding:11px 12px;border-radius:8px;color:#D0D5DD;text-decoration:none;font-size:14px;font-weight:500}
+a.nav:hover,a.on{background:#1D2939;color:#fff}
+a.btn{display:inline-block;padding:11px 16px;border-radius:8px;background:#C2410C;color:#fff;text-decoration:none;font-size:14px;font-weight:600}
+a.btn:hover{background:#9A3412;color:#fff}
+button,select,input{font-family:Inter,sans-serif}
+input[type=checkbox]{width:18px;height:18px;accent-color:#C2410C}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:1060px;background:#F6F7F9;color:#101828">
+<nav aria-label="Organization" style="flex:1 1 220px;background:#101828;padding:20px 12px;box-sizing:border-box;display:flex;flex-direction:column;gap:4px">
+<div style="color:#fff;font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:19px;padding:4px 12px">DimeCoach</div>
+<div style="color:#98A2B3;font-size:12px;padding:0 12px 18px">Riverside Youth Sports</div>
+<a class="nav" href="Main.dc.html">Home</a>
+<a class="nav" href="Programs.dc.html">Programs</a>
+<a class="nav" href="People.dc.html">People</a>
+<a class="nav" href="Schedule.dc.html">Schedule</a>
+<a class="nav" href="Messages.dc.html">Messages</a>
+<a class="nav on" href="Registration.dc.html">Registration</a>
+<a class="nav" href="Settings.dc.html">Settings</a>
+</nav>
+<main style="flex:999 1 560px;min-width:0;padding:24px 32px 40px;box-sizing:border-box">
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:20px">
+<div>
+<h1 style="font-size:30px">Registration</h1>
+<p style="margin:6px 0 0;color:#475467;font-size:15px">Winter 2027 Basketball. Open now, closes December 11.</p>
+</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+<span style="padding:6px 12px;border-radius:999px;background:#ECFDF3;color:#067647;font-size:13px;font-weight:600">Open</span>
+<button style="padding:11px 16px;border-radius:8px;border:1px solid #D0D5DD;background:#fff;color:#101828;font-size:14px;font-weight:600">Preview form</button>
+<a class="btn" href="Messages.dc.html">Send a reminder</a>
+</div>
+</div>
+<section style="background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:16px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:24px">
+<div style="flex:1 1 320px;min-width:0">
+<div style="font-size:13px;font-weight:600;color:#475467">Share this link with families</div>
+<div style="font-size:15px;font-weight:500;margin-top:4px;overflow-wrap:anywhere">dimecoach.com/join/riverside/winter-2027-basketball</div>
+</div>
+<button style="padding:10px 14px;border-radius:8px;border:1px solid #D0D5DD;background:#fff;color:#101828;font-size:14px;font-weight:600">Copy link</button>
+<button style="padding:10px 14px;border-radius:8px;border:1px solid #D0D5DD;background:#fff;color:#101828;font-size:14px;font-weight:600">Download QR code</button>
+</section>
+<div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
+<section style="flex:1 1 380px;min-width:0;background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:20px">
+<h2 style="font-size:18px">What the form asks</h2>
+<p style="margin:6px 0 12px;font-size:14px;color:#475467">Turn questions on or off. Players land in the right division automatically.</p>
+<sc-for list="{{ fields }}" as="f" hint-placeholder-count="8">
+<label style="display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid #F2F4F7;font-size:14px">
+<input type="checkbox" defaultChecked="{{ f.on }}" disabled="{{ f.locked }}">
+<span style="flex:1;min-width:0"><span style="font-weight:600">{{ f.name }}</span><span style="display:block;font-size:13px;color:#475467">{{ f.note }}</span></span>
+<span style="font-size:13px;color:#475467">{{ f.req }}</span>
+</label>
+</sc-for>
+<button style="margin-top:12px;padding:10px 14px;border-radius:8px;border:1px dashed #98A2B3;background:#fff;color:#101828;font-size:13px;font-weight:600">Add your own question</button>
+</section>
+<div style="flex:1 1 380px;min-width:0;display:flex;flex-direction:column;gap:24px">
+<section style="background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:20px">
+<div style="display:flex;justify-content:space-between;align-items:baseline">
+<h2 style="font-size:18px">Signups so far</h2>
+<a href="People.dc.html" style="font-size:14px;font-weight:600">See all 212</a>
+</div>
+<sc-for list="{{ divs }}" as="d" hint-placeholder-count="6">
+<div style="margin-top:14px">
+<div style="display:flex;justify-content:space-between;font-size:14px"><span style="font-weight:600">{{ d.name }}</span><span style="color:#475467">{{ d.label }}</span></div>
+<div role="img" aria-label="{{ d.label }}" style="height:8px;background:#E4E7EC;border-radius:999px;margin-top:6px"><div style="height:8px;border-radius:999px;width:{{ d.pct }};background:{{ d.color }}"></div></div>
+</div>
+</sc-for>
+<p style="margin:14px 0 0;font-size:13px;color:#475467">A full division sends new signups to its waitlist.</p>
+</section>
+<section style="background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:20px">
+<h2 style="font-size:18px">Fees, tracked by hand</h2>
+<p style="margin:6px 0 14px;font-size:14px;color:#475467">Online payment is not turned on. Mark each family as you collect.</p>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+<div style="padding:12px;border-radius:10px;background:#ECFDF3"><div style="font-family:'Space Grotesk',sans-serif;font-size:26px;font-weight:600;color:#067647">197</div><div style="font-size:13px;color:#067647;font-weight:600">Paid</div></div>
+<div style="padding:12px;border-radius:10px;background:#FEF0C7"><div style="font-family:'Space Grotesk',sans-serif;font-size:26px;font-weight:600;color:#93370D">9</div><div style="font-size:13px;color:#93370D;font-weight:600">Unpaid</div></div>
+<div style="padding:12px;border-radius:10px;background:#F2F4F7"><div style="font-family:'Space Grotesk',sans-serif;font-size:26px;font-weight:600;color:#344054">6</div><div style="font-size:13px;color:#344054;font-weight:600">Waived</div></div>
+</div>
+<a href="Messages.dc.html" style="display:inline-block;margin-top:14px;font-size:14px;font-weight:600">Message the 9 unpaid families</a>
+</section>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1060}}'>
+class Component extends DCLogic {
+renderVals() {
+const F = (name, note, on, locked) => ({ name, note, on: !!on, locked: !!locked, req: locked ? 'Always asked' : on ? 'Required' : 'Off' });
+const D = (name, n, cap) => ({ name, label: n >= cap ? n + ' of ' + cap + ', waitlist open' : n + ' of ' + cap + ' spots', pct: Math.min(100, Math.round(n / cap * 100)) + '%', color: n >= cap ? '#B54708' : '#1D4ED8' });
+return {
+fields: [
+F('Player name', 'First and last', 1, 1),
+F('Grade and gender', 'Places the player in a division', 1, 1),
+F('Guardian name, email, phone', 'Used for all messages', 1, 1),
+F('Second guardian', 'Optional contact for split households', 1),
+F('Uniform size', 'Youth S through adult L', 1),
+F('Teammate or coach request', 'Shown as a flag while forming teams', 1),
+F('Willing to coach or help', 'Feeds your coach recruiting list', 1),
+F('Waiver and code of conduct', 'Guardian checks a box to agree', 1),
+F('School', 'Helpful for carpools and balancing', 0)
+],
+divs: [D('3rd Grade Boys', 34, 40), D('3rd Grade Girls', 31, 40), D('4th Grade Boys', 36, 40), D('5th Grade Boys', 41, 40), D('5th Grade Girls', 37, 40), D('6th Grade Girls', 33, 40)]
+};
+}
+}
+</script>
+</body>
+</html>

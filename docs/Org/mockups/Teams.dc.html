@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Team formation board</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif}
+h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif;margin:0}
+a{color:#C2410C}a:hover{color:#9A3412}
+a.nav{display:block;padding:11px 12px;border-radius:8px;color:#D0D5DD;text-decoration:none;font-size:14px;font-weight:500}
+a.nav:hover,a.on{background:#1D2939;color:#fff}
+a.btn{display:inline-block;padding:11px 16px;border-radius:8px;background:#C2410C;color:#fff;text-decoration:none;font-size:14px;font-weight:600}
+a.btn:hover{background:#9A3412;color:#fff}
+button{font-family:Inter,sans-serif;cursor:pointer}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:940px;background:#F6F7F9;color:#101828">
+<nav aria-label="Organization" style="flex:1 1 220px;background:#101828;padding:20px 12px;box-sizing:border-box;display:flex;flex-direction:column;gap:4px">
+<div style="color:#fff;font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:19px;padding:4px 12px">DimeCoach</div>
+<div style="color:#98A2B3;font-size:12px;padding:0 12px 18px">Riverside Youth Sports</div>
+<a class="nav" href="Main.dc.html">Home</a>
+<a class="nav on" href="Programs.dc.html">Programs</a>
+<a class="nav" href="People.dc.html">People</a>
+<a class="nav" href="Schedule.dc.html">Schedule</a>
+<a class="nav" href="Messages.dc.html">Messages</a>
+<a class="nav" href="Registration.dc.html">Registration</a>
+<a class="nav" href="Settings.dc.html">Settings</a>
+</nav>
+<main style="flex:999 1 560px;min-width:0;padding:24px 32px 40px;box-sizing:border-box">
+<a href="Programs.dc.html" style="font-size:14px;font-weight:600">Winter 2027 Basketball / 5th Grade Boys</a>
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin:8px 0 20px">
+<div>
+<h1 style="font-size:30px">Form teams</h1>
+<p style="margin:6px 0 0;color:#475467;font-size:15px">Pick a player, then choose a team. Dragging works too.</p>
+</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<button onClick="{{ reset }}" style="padding:11px 16px;border-radius:8px;border:1px solid #D0D5DD;background:#fff;color:#101828;font-size:14px;font-weight:600">Reset</button>
+<button onClick="{{ balance }}" style="padding:11px 16px;border-radius:8px;border:1px solid #101828;background:#101828;color:#fff;font-size:14px;font-weight:600">Balance the rest for me</button>
+<a class="btn" href="Messages.dc.html">Publish rosters to coaches</a>
+</div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
+<section aria-label="Unassigned players" style="flex:1 1 250px;min-width:0;background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:16px">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+<h2 style="font-size:17px">Not on a team</h2>
+<span style="font-size:13px;font-weight:600;color:#93370D;background:#FEF0C7;padding:4px 10px;border-radius:999px">{{ poolCount }}</span>
+</div>
+<p style="margin:0 0 12px;font-size:13px;color:#475467">Rating comes from evaluations. Flags show requests to respect.</p>
+<div style="display:flex;flex-direction:column;gap:8px">
+<sc-for list="{{ pool }}" as="p" hint-placeholder-count="9">
+<button onClick="{{ p.pick }}" aria-pressed="{{ p.pressed }}" style="{{ p.style }}">
+<span style="display:flex;justify-content:space-between;gap:8px"><span style="font-weight:600;font-size:14px">{{ p.name }}</span><span style="font-size:13px;color:#475467">Rating {{ p.rating }}</span></span>
+<sc-if value="{{ p.flag }}" hint-placeholder-val="{{ false }}"><span style="display:block;margin-top:4px;font-size:12px;font-weight:600;color:#1D4ED8">{{ p.flag }}</span></sc-if>
+</button>
+</sc-for>
+<sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}"><div style="padding:18px;border-radius:8px;background:#ECFDF3;color:#067647;font-size:14px;font-weight:600;text-align:center">Everyone has a team.</div></sc-if>
+</div>
+</section>
+<div style="flex:4 1 560px;min-width:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px">
+<sc-for list="{{ teams }}" as="t" hint-placeholder-count="4">
+<section style="background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:14px;min-width:0">
+<div style="height:6px;border-radius:999px;margin-bottom:12px;background:{{ t.color }}"></div>
+<h2 style="font-size:17px">{{ t.name }}</h2>
+<div style="font-size:13px;color:#475467;margin:2px 0 10px">Coach {{ t.coach }}</div>
+<div style="display:flex;gap:16px;padding:10px 0;border-top:1px solid #F2F4F7;border-bottom:1px solid #F2F4F7;font-size:13px;color:#475467">
+<span><strong style="color:#101828;font-size:16px">{{ t.count }}</strong> players</span>
+<span><strong style="color:#101828;font-size:16px">{{ t.avg }}</strong> avg rating</span>
+</div>
+<ul style="list-style:none;margin:10px 0;padding:0;display:flex;flex-direction:column;gap:6px">
+<sc-for list="{{ t.players }}" as="q" hint-placeholder-count="8">
+<li style="display:flex;justify-content:space-between;gap:6px;padding:8px 10px;border-radius:6px;background:#F6F7F9;font-size:13px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ q.name }}</span><span style="color:#475467">{{ q.rating }}</span></li>
+</sc-for>
+</ul>
+<button onClick="{{ t.add }}" style="{{ addStyle }}">{{ addLabel }}</button>
+</section>
+</sc-for>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":940}}'>
+class Component extends DCLogic {
+start() {
+const P = (name, rating, flag) => ({ name, rating, flag: flag || '' });
+return {
+sel: null,
+pool: [P('Aiden Brooks', 4), P('Caleb Nguyen', 3, 'Sibling on Blue'), P('Dominic Reyes', 5), P('Eli Thompson', 2), P('Finn Gallagher', 3, 'Child of Coach Lindqvist'), P('Isaac Moreno', 4), P('Jonah Whitfield', 2, 'Requested Red'), P('Levi Sato', 3), P('Owen Petrov', 1)],
+teams: [
+{ name: 'Red', color: '#B42318', coach: 'M. Jensen', players: [P('B. Carter', 5), P('H. Ruiz', 4), P('J. Kim', 3), P('N. Abara', 3), P('S. Doyle', 2), P('T. Novak', 2), P('W. Hale', 3), P('Z. Ortiz', 1)] },
+{ name: 'Blue', color: '#1D4ED8', coach: 'T. Okafor', players: [P('A. Nguyen', 4), P('C. Bell', 4), P('D. Flores', 3), P('G. Hart', 3), P('K. Osei', 2), P('M. Lund', 3), P('P. Stone', 2), P('R. Vance', 2)] },
+{ name: 'Gold', color: '#CA8504', coach: 'R. Patel', players: [P('E. Marsh', 5), P('F. Ito', 3), P('I. Grant', 3), P('L. Baker', 2), P('O. Singh', 4), P('Q. Meyer', 2), P('U. Dean', 3), P('V. Cole', 1)] },
+{ name: 'Green', color: '#067647', coach: 'S. Lindqvist', players: [P('A. Lindqvist', 4), P('B. Yoder', 3), P('C. Amato', 3), P('D. Price', 2), P('E. Wolfe', 4), P('G. Tran', 2), P('J. Burke', 3), P('M. Cruz', 2)] }
+]
+};
+}
+constructor(props) { super(props); this.state = this.start(); }
+place(i) {
+const s = this.state; if (s.sel === null) return;
+const p = s.pool[s.sel];
+this.setState({ sel: null, pool: s.pool.filter((_, k) => k !== s.sel), teams: s.teams.map((t, k) => k === i ? Object.assign({}, t, { players: t.players.concat([p]) }) : t) });
+}
+renderVals() {
+const s = this.state;
+const sum = (t) => t.players.reduce((a, p) => a + p.rating, 0);
+const base = 'display:block;width:100%;text-align:left;padding:10px 12px;border-radius:8px;min-height:44px;color:#101828;';
+return {
+poolCount: s.pool.length, empty: s.pool.length === 0,
+pool: s.pool.map((p, i) => Object.assign({}, p, {
+pressed: s.sel === i ? 'true' : 'false',
+style: base + (s.sel === i ? 'border:2px solid #C2410C;background:#FFF1E8' : 'border:1px solid #D0D5DD;background:#fff'),
+pick: () => this.setState({ sel: s.sel === i ? null : i })
+})),
+teams: s.teams.map((t, i) => Object.assign({}, t, { count: t.players.length, avg: (sum(t) / t.players.length).toFixed(1), add: () => this.place(i) })),
+addLabel: s.sel === null ? 'Pick a player first' : 'Place ' + s.pool[s.sel].name + ' here',
+addStyle: 'width:100%;min-height:44px;padding:10px;border-radius:8px;font-size:13px;font-weight:600;' + (s.sel === null ? 'border:1px dashed #98A2B3;background:#fff;color:#475467' : 'border:1px solid #C2410C;background:#C2410C;color:#fff'),
+reset: () => this.setState(this.start()),
+balance: () => {
+const teams = s.teams.map((t) => Object.assign({}, t, { players: t.players.slice() }));
+s.pool.slice().sort((a, b) => b.rating - a.rating).forEach((p) => {
+teams.slice().sort((a, b) => a.players.length - b.players.length || sum(a) - sum(b))[0].players.push(p);
+});
+this.setState({ sel: null, pool: [], teams });
+}
+};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coaches and seats</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif}
+h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif;margin:0}
+a{color:#C2410C}a:hover{color:#9A3412}
+a.nav{display:block;padding:11px 12px;border-radius:8px;color:#D0D5DD;text-decoration:none;font-size:14px;font-weight:500}
+a.nav:hover,a.on{background:#1D2939;color:#fff}
+a.tab{display:inline-block;padding:12px 4px;margin-right:24px;color:#475467;text-decoration:none;font-size:15px;font-weight:600;border-bottom:3px solid transparent}
+a.tab:hover{color:#101828}
+th{font-size:13px;color:#475467;font-weight:600;text-align:left;padding:10px 14px;background:#F9FAFB}
+td{padding:13px 14px;border-top:1px solid #F2F4F7;font-size:14px}
+button,select,input{font-family:Inter,sans-serif}
+label.f{display:block;font-size:13px;font-weight:600;margin:14px 0 6px}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:1040px;background:#F6F7F9;color:#101828">
+<nav aria-label="Organization" style="flex:1 1 220px;background:#101828;padding:20px 12px;box-sizing:border-box;display:flex;flex-direction:column;gap:4px">
+<div style="color:#fff;font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:19px;padding:4px 12px">DimeCoach</div>
+<div style="color:#98A2B3;font-size:12px;padding:0 12px 18px">Riverside Youth Sports</div>
+<a class="nav" href="Main.dc.html">Home</a>
+<a class="nav" href="Programs.dc.html">Programs</a>
+<a class="nav on" href="People.dc.html">People</a>
+<a class="nav" href="Schedule.dc.html">Schedule</a>
+<a class="nav" href="Messages.dc.html">Messages</a>
+<a class="nav" href="Registration.dc.html">Registration</a>
+<a class="nav" href="Settings.dc.html">Settings</a>
+</nav>
+<main style="flex:999 1 560px;min-width:0;padding:24px 32px 40px;box-sizing:border-box">
+<h1 style="font-size:30px">People</h1>
+<p style="margin:6px 0 0;color:#475467;font-size:15px">One directory for players, guardians, and coaches.</p>
+<div style="border-bottom:1px solid #E4E7EC;margin:18px 0">
+<a class="tab" href="People.dc.html">Players 212</a>
+<a class="tab" href="People.dc.html">Guardians 187</a>
+<a class="tab" aria-current="page" href="Coaches.dc.html" style="color:#101828;border-bottom-color:#C2410C">Coaches 24</a>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
+<div style="flex:3 1 540px;min-width:0;display:flex;flex-direction:column;gap:16px">
+<section style="background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:18px 20px;display:flex;flex-wrap:wrap;gap:20px;align-items:center;justify-content:space-between">
+<div style="flex:1 1 300px;min-width:0">
+<div style="font-size:13px;color:#475467;font-weight:500">Club plan, paid by Riverside Youth Sports</div>
+<div style="font-size:16px;font-weight:600;margin:4px 0 10px">21 of 30 coach seats in use</div>
+<div role="img" aria-label="21 of 30 seats in use" style="height:10px;background:#E4E7EC;border-radius:999px"><div style="width:70%;height:10px;background:#1D4ED8;border-radius:999px"></div></div>
+<div style="font-size:13px;color:#475467;margin-top:8px">Seats include practice plans, playbook, stats, and Filmroom. Coaches who link their own account do not use a seat.</div>
+</div>
+<div style="flex:0 1 250px;padding:14px;border-radius:10px;background:#F9FAFB;border:1px solid #E4E7EC">
+<div style="font-size:12px;font-weight:600;color:#475467;letter-spacing:.04em">LOCKED ON THIS PLAN</div>
+<div style="font-size:15px;font-weight:600;margin:4px 0">Game streaming</div>
+<a href="Settings.dc.html" style="font-size:14px;font-weight:600">See the League plan</a>
+</div>
+</section>
+<section style="background:#fff;border:1px solid #E4E7EC;border-radius:12px;overflow-x:auto">
+<table style="width:100%;border-collapse:collapse;min-width:640px">
+<thead><tr><th>Coach</th><th>Teams</th><th>Role</th><th>Account</th><th>Status</th><th><span style="position:absolute;left:-9999px">Actions</span></th></tr></thead>
+<tbody>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="9">
+<tr>
+<td><div style="font-weight:600">{{ r.name }}</div><div style="font-size:13px;color:#475467">{{ r.email }}</div></td>
+<td>{{ r.teams }}</td>
+<td>{{ r.role }}</td>
+<td style="color:#475467">{{ r.acct }}</td>
+<td><span style="{{ r.statusStyle }}">{{ r.status }}</span></td>
+<td style="text-align:right"><button style="padding:8px 12px;border-radius:6px;border:1px solid #D0D5DD;background:#fff;color:#101828;font-size:13px;font-weight:600;white-space:nowrap">{{ r.action }}</button></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</section>
+<section style="background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:18px 20px">
+<h2 style="font-size:17px">Teams that still need a head coach</h2>
+<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px">
+<button style="padding:10px 14px;border-radius:8px;border:1px solid #FEC84B;background:#FFFAEB;color:#93370D;font-size:14px;font-weight:600">3rd Grade Girls Blue</button>
+<button style="padding:10px 14px;border-radius:8px;border:1px solid #FEC84B;background:#FFFAEB;color:#93370D;font-size:14px;font-weight:600">4th Grade Boys Red</button>
+<button style="padding:10px 14px;border-radius:8px;border:1px solid #FEC84B;background:#FFFAEB;color:#93370D;font-size:14px;font-weight:600">6th Grade Girls Gold</button>
+</div>
+</section>
+</div>
+<aside style="flex:1 1 290px;min-width:0;background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:20px">
+<h2 style="font-size:18px">Invite a coach</h2>
+<p style="margin:6px 0 0;font-size:14px;color:#475467">They get an email with one link. If they already use DimeCoach, their account connects instead.</p>
+<label class="f" for="ce">Email</label>
+<input id="ce" type="email" placeholder="coach@example.com" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #D0D5DD;border-radius:8px;font-size:14px">
+<label class="f" for="cr">Role</label>
+<select id="cr" style="width:100%;padding:11px;border:1px solid #D0D5DD;border-radius:8px;font-size:14px;background:#fff"><option>Head coach</option><option>Assistant coach</option><option>Team manager</option><option>Division coordinator</option></select>
+<label class="f" for="ct">Team</label>
+<select id="ct" style="width:100%;padding:11px;border:1px solid #D0D5DD;border-radius:8px;font-size:14px;background:#fff"><option>3rd Grade Girls Blue</option><option>4th Grade Boys Red</option><option>6th Grade Girls Gold</option><option>Decide later</option></select>
+<div style="margin:16px 0;padding:12px;border-radius:8px;background:#F9FAFB;font-size:13px;color:#344054">This invite uses 1 of your 9 open seats.</div>
+<button style="width:100%;padding:12px;border-radius:8px;border:0;background:#C2410C;color:#fff;font-size:14px;font-weight:600">Send invite</button>
+<button style="width:100%;margin-top:8px;padding:11px;border-radius:8px;border:1px solid #D0D5DD;background:#fff;color:#101828;font-size:14px;font-weight:600">Invite several at once</button>
+</aside>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1040}}'>
+class Component extends DCLogic {
+renderVals() {
+const pill = 'padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;';
+const st = { Active: pill + 'background:#ECFDF3;color:#067647', Invited: pill + 'background:#FEF0C7;color:#93370D' };
+const R = (name, teams, role, acct, status) => ({ name, teams, role, acct, status, statusStyle: st[status], action: status === 'Invited' ? 'Resend' : 'Manage', email: name.toLowerCase().replace(/[^a-z]+/g, '.') + '@example.com' });
+return { rows: [
+R('Mark Jensen', '5th Boys Red', 'Head coach', 'Organization seat', 'Active'),
+R('Tunde Okafor', '5th Boys Blue, 5th Girls Blue', 'Head coach', 'Organization seat', 'Active'),
+R('Ravi Patel', '5th Boys Gold', 'Head coach', 'Own account, linked', 'Active'),
+R('Sven Lindqvist', '5th Boys Green', 'Head coach', 'Organization seat', 'Active'),
+R('Diego Alvarez', '3rd Boys Red', 'Head coach', 'Organization seat', 'Invited'),
+R('Kara Whitman', '3rd Girls Gold', 'Assistant coach', 'Organization seat', 'Invited'),
+R('Anna Petrov', 'All 6th Grade Girls', 'Division coordinator', 'Organization seat', 'Active')
+] };
+}
+}
+</script>
+</body>
+</html>
