@@ -122,13 +122,42 @@ export interface User {
   can_import: boolean;
   /** The one account that runs the whole system: other people's accounts and their upload space. */
   is_system_admin: boolean;
-  /** May coach, as set by the system administrator. Lets an account that only follows teams start a team of its own. */
+  /** Has Dime Coach in their own right, as set by the system administrator. It is also what lets an account that only follows teams start a team of its own. */
   paid: boolean;
+  /** The last day of the period the account is paid for, as YYYY-MM-DD, or '' when it is not paid. */
+  paid_until: string;
+  /** The plan chosen for them, or null for none: a paid coach with none has everything. */
+  plan: { id: number; name: string } | null;
+  /** What they may use, from being paid and from the organizations they coach for. */
+  features: Record<FeatureKey, boolean>;
   must_change_password: boolean;
   /** An account that follows teams as a parent, family or a friend, and coaches nothing. */
   follower: boolean;
   /** Personal display preferences, saved with the account. */
   prefs: { heat_color?: string; /** True once the welcome tour has been finished or skipped. */ tour_done?: boolean; /** True once the introduction to drawing plays has been seen. */ play_intro_done?: boolean; /** No email when someone names them with "@". */ mention_email_off?: boolean; /** No email when someone sends them a message. */ message_email_off?: boolean; /** Not offered as someone to write a message to. */ hide_in_to?: boolean };
+}
+/** An account's subscription: whether it is paid, from when until when, and everything that has happened to it, newest first. */
+export interface Subscription {
+  paid: boolean;
+  since: string;
+  until: string;
+  plan: { id: number; name: string } | null;
+  history: { id: number; kind: 'started' | 'renewed' | 'plan' | 'ended' | 'payment'; plan: string; starts_on: string; ends_on: string; amount_cents: number; method: string; note: string; by: string; at: string }[];
+}
+/** Everything a tier can include. */
+export type FeatureKey = 'broadcast' | 'save_video' | 'filmroom' | 'playbook' | 'stats' | 'stat_import' | 'shot_chart';
+/** A tier: what coaches on it may use. Given to an organization, or chosen as one paid coach's plan. */
+export interface Tier {
+  id: number;
+  name: string;
+  features: Record<FeatureKey, boolean>;
+  /** How many organizations are on it, and how many coaches have it as their own plan. */
+  orgs: number;
+  coaches: number;
+}
+export interface TierList {
+  features: { key: FeatureKey; label: string; about: string }[];
+  tiers: Tier[];
 }
 export interface AuthStatus {
   /** True on a fresh install with no accounts yet. */
@@ -352,6 +381,11 @@ export interface Community {
 }
 /** Where an organization stands on its plan, and how it presents itself. */
 export interface OrgSummary {
+  /** How much families can do across all its teams, or '' where it has not said. */
+  portal_level: '' | 'messages' | 'view' | 'interactive';
+  /** The tier it is on, or null for none, which holds nothing back. And everything a tier can include, with whether this organization's coaches have it. */
+  tier: { id: number; name: string } | null;
+  features: { key: FeatureKey; label: string; on: boolean }[];
   /** How many coaches and assistants it may have, and how many of those places are taken. */
   seats: number;
   seats_used: number;
@@ -377,6 +411,11 @@ export interface OrgTeam {
   league_id: number | null;
   sport: string;
   players: number;
+  /** Its color as '#rrggbb', or '' for none. And its level (A, B, Rec) where the organization has them. */
+  color: string;
+  level: string;
+  /** Its coach has a practice planned for this week, Monday to Sunday. */
+  plan_week: boolean;
   coaches: OrgCoach[];
   /** The caller coaches it. */
   mine: boolean;
@@ -396,6 +435,8 @@ export interface OrgPerson {
   role: 'creator' | 'admin' | 'member';
   /** Holds a coach seat. */
   coach: boolean;
+  /** Coaches on an account of their own, which uses none of the organization's seats. */
+  own: boolean;
   last_active_at?: string | null;
   teams: { id: number; name: string; title: string }[];
   compliance: OrgCheck[];
@@ -419,6 +460,28 @@ export interface OrgLeague {
   age_group: string;
   /** Who it is for, or '' where nobody has said. */
   gender: LeagueGender;
+  /** How its players are grouped, where it was set up that way. */
+  group_kind: '' | 'grade' | 'age' | 'custom';
+  /** A level within the grade or age: A, B, Rec. '' for none. */
+  level: string;
+  /** How many players it has room for. 0 for no limit. */
+  capacity: number;
+  /** Whether standings are kept for it. */
+  standings: boolean;
+  /** Its teams have been published to coaches. Until then, who is on which team is a draft. */
+  published: boolean;
+  /** Whether the coaches of its teams may submit scores. */
+  coach_scores: boolean;
+}
+/** A division to be made with a new program. */
+export interface ProgramDivision {
+  name: string;
+  gender: LeagueGender;
+  age_group: string;
+  level: string;
+  /** How many empty teams to make in it. */
+  teams: number;
+  capacity: number;
 }
 export type LeagueGender = '' | 'boys' | 'girls' | 'coed';
 export const GENDER_WORD: Record<LeagueGender, string> = { '': '', boys: 'Boys', girls: 'Girls', coed: 'Co-ed' };
@@ -428,6 +491,19 @@ export interface OrgSport {
   id: number;
   season_id: number;
   name: string;
+  /** A sport in a season is a program. When it runs, as YYYY-MM-DD or '', and where it stands. */
+  starts_on: string;
+  ends_on: string;
+  status: 'setup' | 'active' | 'archived';
+  /** Its sign-up form. `on` is the switch; `open` is whether a family opening the link today can sign up. `closes_on` is the last day, or ''. */
+  registration: { on: boolean; open: boolean; code: string; closes_on: string; form: RegistrationForm };
+}
+export type FormQuestionState = 'off' | 'optional' | 'required';
+/** What a program's sign-up form asks: the questions there are to turn on, each in a state, and up to eight of the organization's own. */
+export interface RegistrationForm {
+  questions: Record<string, FormQuestionState>;
+  waiver_text: string;
+  custom: { id: string; label: string; kind: 'text' | 'yesno' | 'choice'; choices: string[]; required: boolean }[];
 }
 export interface Org {
   plan: 'organization';
@@ -437,10 +513,20 @@ export interface Org {
   sports: OrgSport[];
   leagues: OrgLeague[];
   teams: OrgTeam[];
-  venues: { id: number; name: string; address: string }[];
+  /** The questions a sign-up form can ask, with the states each can be in; and the uniform sizes offered. */
+  form_questions: { key: string; label: string; about: string; states: FormQuestionState[] }[];
+  uniform_sizes: string[];
+  /** The colors empty teams are named after, in the order they are handed out. */
+  team_colors: { name: string; color: string }[];
+  venues: { id: number; name: string; address: string; /** When it is the organization's to use: a day of the week (0 is Sunday), from a time to a time. */ slots: { id: number; day: number; start_time: string; end_time: string }[] }[];
   requirements: { id: number; name: string }[];
   people: OrgPerson[];
   invites: OrgInvite[];
+  /** Who looks after one program or one division, for those who run the organization; and the roles there are to give. */
+  roles: { id: number; user_id: number; name: string; role: string; label: string; scope: 'program' | 'division'; scope_id: number; place: string }[];
+  role_kinds: { key: string; label: string; scope: 'program' | 'division' }[];
+  /** The parts of the tree this person looks after without being an admin. */
+  my_roles: { role: string; scope: 'program' | 'division'; scope_id: number }[];
   /** Players signed up for a season still running who are not on a team yet. */
   waiting: number;
 }
@@ -453,8 +539,18 @@ export interface OrgSignup {
   team_id: number | null;
   /** How they got on their team: put there by a manager, or dealt out automatically. */
   placed: '' | 'manual' | 'auto';
-  /** Whether a parent sent the form, or a manager typed them in. */
-  source: 'form' | 'admin';
+  /** Whether a parent sent the form, a manager typed them in, or they came in a spreadsheet. */
+  source: 'form' | 'admin' | 'upload';
+  /** What the family owes, kept by hand. */
+  fee: 'unpaid' | 'paid' | 'waived';
+  /** 1 to 5, for balancing teams, or null for none. */
+  rating: number | null;
+  /** What was asked for: a teammate, a coach, a team. */
+  requests: string;
+  /** Signed up after their division was full: waiting for a manager to make room. */
+  waitlist: boolean;
+  /** What the family answered that has no field of its own. Empty for those who may not see contact details. */
+  answers: { school?: string; uniform_size?: string; volunteer?: boolean; waiver_at?: string; custom?: { id: string; label: string; answer: string }[] };
   created_at: string;
   parent_name: string;
   parent_email: string;
@@ -467,7 +563,7 @@ export interface OrgSignup {
 }
 /** What dealing a division's waiting players out would do, team by team. */
 export interface SeedPlan {
-  teams: { id: number; name: string; before: number; kept: number; after: number }[];
+  teams: { id: number; name: string; before: number; kept: number; after: number; /** The average rating of its players afterwards. */ rating: number }[];
   pool: number;
   placed: number;
   waiting: number;
@@ -482,8 +578,69 @@ export interface OrgSignups {
   signups: OrgSignup[];
   org: Org;
   plan?: SeedPlan;
+  /** After an upload: what was added, and the rows held back. */
+  imported?: ImportResult;
+  /** After publishing a division's teams, or asking its families in. */
+  published?: { now: boolean; players: number; teams: number; invites: number; /** Whether this site can send email at all. */ mail: boolean };
 }
-export type SignupDraft = { name: string; grade: string; parent_name: string; parent_email: string; parent_phone: string; parent2_name: string; parent2_email: string; parent2_phone: string; notes: string; league_id: number | null };
+/** Who a message is for: a place in the tree, who there, and optionally a group within that. */
+export interface MessageAudience {
+  roles: 'guardians' | 'coaches' | 'both';
+  season_id: number;
+  sport_ids: number[];
+  league_ids: number[];
+  team_ids: number[];
+  /** Players picked by hand. */
+  signup_ids: number[];
+  group: '' | 'unpaid' | 'head_coaches' | 'volunteers';
+}
+export interface OrgMessage {
+  id: number;
+  subject: string;
+  body: string;
+  by: string;
+  /** Who it is for, in words. */
+  to: string;
+  status: 'scheduled' | 'sent';
+  send_at: string;
+  sent_at: string;
+  recipients: number;
+  emailed: number;
+  /** How many have it in the app, and how many of those have read it. */
+  in_app: number;
+  read: number;
+}
+export interface OrgMessageList {
+  /** Whether this site can send email. */
+  mail: boolean;
+  fields: { key: string; label: string }[];
+  templates: { key: string; label: string; subject: string; body: string }[];
+  messages: OrgMessage[];
+  sent?: { id: number; count: number; scheduled: string };
+  test?: { emailed: boolean };
+}
+/** A row of a spreadsheet as it is sent to be added. */
+export type ImportRowSent = { name: string; grade: string; division: string; parent_name: string; parent_email: string; parent_phone: string; parent2_name: string; parent2_email: string; parent2_phone: string; rating: string; fee: string; requests: string; notes: string };
+export interface ImportResult {
+  added: number;
+  /** Rows with no name, addresses that were not email addresses, and divisions named that the season does not have. */
+  blank: number;
+  bad_emails: number;
+  unmatched: string[];
+  /** Rows not added because each looks like a player already there, with who it looks like. */
+  duplicates: { row: ImportRowSent; match: { name: string; division: string; parent_email: string; in_file: boolean } }[];
+}
+/** A household: someone named as a parent or guardian, with their players. */
+export interface OrgGuardian {
+  key: string;
+  name: string;
+  email: string;
+  phone: string;
+  players: { id: number; name: string; league_id: number | null; team_id: number | null; fee: OrgSignup['fee'] }[];
+  /** Whether they have their team's page: an account, an invitation waiting, or neither. */
+  portal: 'joined' | 'invited' | 'none';
+}
+export type SignupDraft = { name: string; grade: string; parent_name: string; parent_email: string; parent_phone: string; parent2_name: string; parent2_email: string; parent2_phone: string; notes: string; league_id: number | null; fee: OrgSignup['fee']; rating: number | null; requests: string };
 export type SeedOptions = { ideal: number; extras: 'spread' | 'wait'; redo: boolean };
 /** A season's sign-up form, as anyone with its link sees it. */
 export interface PublicSignup {
@@ -492,7 +649,14 @@ export interface PublicSignup {
   color: string;
   season: string;
   open: boolean;
-  divisions: { id: number; name: string; sport: string; age_group: string; gender: LeagueGender }[];
+  divisions: { id: number; name: string; sport: string; age_group: string; gender: LeagueGender; /** It has no room left: a sign-up goes on its waitlist. */ full: boolean }[];
+  form: RegistrationForm;
+  sizes: string[];
+}
+/** What a family sends from the form. */
+export interface PublicSignupSent {
+  name: string; grade: string; league_id: number; parent_name: string; parent_email: string; parent_phone: string; parent2_name: string; parent2_email: string; parent2_phone: string;
+  notes: string; requests: string; school: string; uniform_size: string; volunteer: boolean; waiver: boolean; custom: Record<string, string | boolean>; website: string;
 }
 export interface OrgGame {
   id: number;
@@ -512,6 +676,14 @@ export interface OrgGame {
   notes: string;
   /** Double bookings of a team or a venue, in words. */
   warnings: string[];
+  /** What needs fixing about it. */
+  flags: ('no_venue' | 'double' | 'coach' | 'disputed')[];
+  /** The coaches who have another team playing at the same time. */
+  torn: string[];
+  /** Where its score came from: a coach's report, two reports that disagree, or the division itself. */
+  score_state: '' | 'reported' | 'disputed' | 'official';
+  /** What each team reported, while the score rests on that. */
+  reports: { team_id: number; team: string; home: number; away: number; source: 'typed' | 'pad'; by: string; at: string }[];
 }
 export interface OrgStanding {
   team_id: number;
@@ -573,6 +745,8 @@ export interface CommunityPlanRow {
   members: number;
   teams: number;
   plan: 'group' | 'organization';
+  /** The tier an organization is on, or null for none. */
+  tier: { id: number; name: string } | null;
   seats: number;
   seats_used: number;
   expires: string;
@@ -638,6 +812,8 @@ export interface CommunityShare {
   by_id: number;
   mine: boolean;
   item_id?: number;
+  /** In an organization: the division whose coaches it was shared with in particular, or 0. */
+  league_id?: number;
   shared_at: string;
   /** What to draw on its card: a play's first step, or the first lines of a practice. */
   art?: { play?: Pick<Play, 'court' | 'flipped' | 'upright'> & { frame: Play['frames'][number] }; lines?: { kind: 'item' | 'break'; title: string; duration_min: number }[]; text?: string };
@@ -798,7 +974,7 @@ export interface TeamContact {
   joined: boolean;
 }
 export type FamilyKind = 'parent' | 'family' | 'friend';
-export type FamilySection = 'schedule' | 'games' | 'practices' | 'live' | 'broadcast' | 'pbp' | 'news' | 'board' | 'homework' | 'playbook' | 'drills' | 'resources' | 'film' | 'roster';
+export type FamilySection = 'schedule' | 'games' | 'practices' | 'live' | 'broadcast' | 'pbp' | 'news' | 'board' | 'homework' | 'playbook' | 'drills' | 'resources' | 'film' | 'roster' | 'availability' | 'contact';
 /** Something written on a team's page: an announcement from a coach, or a message on the board. */
 export interface TeamPost {
   id: number;
@@ -842,8 +1018,17 @@ export interface FollowedTeam {
   /** The players this person belongs to. */
   players: string[];
 }
+/** Whether a player can make something on the schedule, as a guardian said. `key` is the schedule's name for the thing. */
+export interface AvailabilityMark {
+  player_id: number;
+  key: string;
+  status: 'in' | 'out';
+  note: string;
+}
 export interface FamilyDay {
   key: string;
+  /** The calendar event a practice was written for, where there was one: what was said about the event still counts. */
+  alt?: string;
   kind: 'practice' | 'game' | 'other';
   title: string;
   date: string;
@@ -885,7 +1070,7 @@ export interface GameStream {
   game: { id: number; title: string; date: string } | null;
 }
 export interface StreamList {
-  can: { watch: boolean; broadcast: boolean; save: boolean; coach: boolean; /** The account's storage is full: a broadcast can go out, and cannot be kept. */ full?: boolean };
+  can: { watch: boolean; broadcast: boolean; save: boolean; coach: boolean; /** The account's storage is full: a broadcast can go out, and cannot be kept. */ full?: boolean; /** Their plan as a coach does not include broadcasting. */ plan_locked?: boolean };
   live: GameStream[];
   saved: GameStream[];
   free_bytes?: number;
@@ -1000,6 +1185,8 @@ export interface StreamTeam {
   stats: boolean;
   /** Sees the shot volume and efficiency chart. */
   shots: boolean;
+  /** For each of the three: where it comes from when the tier of the team's organization turns it on, whatever the team's own switch says. Empty otherwise. */
+  from: { save: string; stats: string; shots: string };
   videos: number;
   bytes: number;
 }
@@ -1043,8 +1230,12 @@ export interface FamilyResource {
 }
 /** A team as one of its followers sees it. A part they may not see comes back empty. */
 export interface FamilyTeam {
-  team: { id: number; slug: string; name: string; sport: string; season: string; organization: string; coaches: { name: string; title: string }[] };
-  me: { kind: FamilyKind | 'guest'; players: string[] };
+  team: { id: number; slug: string; name: string; sport: string; season: string; /** Its logo as a picture, or ''. */ logo: string; organization: string; coaches: { name: string; title: string }[] };
+  /** Its finished games, for the record of wins and losses. Empty where games are not told to this person. */
+  record: RecordGame[];
+  me: { kind: FamilyKind | 'guest'; players: string[]; /** Their own line on the team's list, where they may change it. */ contact?: { name: string; email: string; phone: string } | null };
+  /** Their own players, and what they have said about whether each can come. Null where that is not open to them. */
+  availability: { players: { id: number; name: string }[]; marks: AvailabilityMark[] } | null;
   /** How many videos from the Filmroom have been shared with this person. */
   film: number;
   video: { watch: boolean; broadcast: boolean; live: boolean };
@@ -1112,7 +1303,7 @@ export const api = {
   adminCreateUser: (b: { name: string; first_name?: string; last_name?: string; email: string; password: string; can_import: boolean }) => req<AdminUser>('POST', '/admin/users', b),
   adminInvite: (b: { name: string; first_name?: string; last_name?: string; email: string; can_import: boolean; note: string }) => req<AdminUser>('POST', '/admin/invites', b),
   adminResendInvite: (id: number) => req<{ ok: true }>('POST', `/admin/invites/${id}/resend`, {}),
-  adminUpdateUser: (id: number, b: { can_import?: boolean; paid?: boolean; status?: 'active' | 'disabled'; password?: string }) =>
+  adminUpdateUser: (id: number, b: { can_import?: boolean; paid?: boolean; plan_id?: number | null; status?: 'active' | 'disabled'; password?: string }) =>
     req<AdminUser>('PUT', `/admin/users/${id}`, b),
   adminSettings: () => req<AdminSettings>('GET', '/admin/settings'),
   system: () => req<SystemState>('GET', '/system'),
@@ -1266,7 +1457,7 @@ export const api = {
   editPost: (id: number, postId: number, body: string) => req<CommunityPost[]>('PUT', `/communities/${id}/posts/${postId}`, { body }),
   deletePost: (id: number, postId: number) => req<CommunityPost[]>('DELETE', `/communities/${id}/posts/${postId}`),
   communityShares: (id: number) => req<CommunityShare[]>('GET', `/communities/${id}/shares`),
-  share: (id: number, kind: ShareKind, itemId: number) => req<CommunityShare[]>('POST', `/communities/${id}/shares`, { kind, item_id: itemId }),
+  share: (id: number, kind: ShareKind, itemId: number, leagueId?: number) => req<CommunityShare[]>('POST', `/communities/${id}/shares`, { kind, item_id: itemId, league_id: leagueId }),
   unshare: (shareId: number) => req<CommunityShare[]>('DELETE', `/community-shares/${shareId}`),
   approveShare: (shareId: number) => req<CommunityShare[]>('POST', `/community-shares/${shareId}/approve`, {}),
   planSends: (planId: number) => req<PlanSendState>('GET', `/plans/${planId}/sends`),
@@ -1318,6 +1509,9 @@ export const api = {
   orgAddRequirement: (id: number, name: string) => req<Org>('POST', `/communities/${id}/org/requirements`, { name }),
   orgRemoveRequirement: (id: number, reqId: number) => req<Org>('DELETE', `/communities/${id}/org/requirements/${reqId}`),
   orgSetCheck: (id: number, userId: number, reqId: number, b: { done_on: string; expires_on: string; note: string }) => req<Org>('PUT', `/communities/${id}/org/compliance/${userId}/${reqId}`, b),
+  orgSetPortal: (id: number, level: 'messages' | 'view' | 'interactive') => req<Org>('PUT', `/communities/${id}/org/portal`, { level }),
+  orgGiveRole: (id: number, b: { user_id: number; role: string; scope_id: number }) => req<Org>('POST', `/communities/${id}/org/roles`, b),
+  orgTakeRole: (id: number, roleId: number) => req<Org>('DELETE', `/communities/${id}/org/roles/${roleId}`),
   orgAddSeason: (id: number, name: string) => req<Org>('POST', `/communities/${id}/org/seasons`, { name }),
   orgUpdateSeason: (id: number, seasonId: number, b: { name?: string; archived?: boolean }) => req<Org>('PUT', `/communities/${id}/org/seasons/${seasonId}`, b),
   orgDeleteSeason: (id: number, seasonId: number) => req<Org>('DELETE', `/communities/${id}/org/seasons/${seasonId}`),
@@ -1325,23 +1519,43 @@ export const api = {
   orgAddSport: (id: number, seasonId: number, name: string) => req<Org>('POST', `/communities/${id}/org/seasons/${seasonId}/sports`, { name }),
   orgDeleteSport: (id: number, sportId: number) => req<Org>('DELETE', `/communities/${id}/org/sports/${sportId}`),
   orgAddLeague: (id: number, b: { season_id: number; name: string; sport: string; age_group: string; gender: LeagueGender }) => req<Org>('POST', `/communities/${id}/org/leagues`, b),
-  orgUpdateLeague: (id: number, leagueId: number, b: { name: string; age_group?: string; gender?: LeagueGender }) => req<Org>('PUT', `/communities/${id}/org/leagues/${leagueId}`, b),
+  orgUpdateLeague: (id: number, leagueId: number, b: { name: string; age_group?: string; gender?: LeagueGender; level?: string; capacity?: number; standings?: boolean; coach_scores?: boolean }) => req<Org>('PUT', `/communities/${id}/org/leagues/${leagueId}`, b),
   orgSignups: (id: number, seasonId: number) => req<OrgSignups>('GET', `/communities/${id}/org/signups?season_id=${seasonId}`),
   orgOpenSignups: (id: number, seasonId: number, open: boolean) => req<OrgSignups>('PUT', `/communities/${id}/org/seasons/${seasonId}/signups`, { open }),
   orgAddSignup: (id: number, seasonId: number, b: Partial<SignupDraft> & { names?: string }) => req<OrgSignups>('POST', `/communities/${id}/org/signups`, { season_id: seasonId, ...b }),
-  orgUpdateSignup: (id: number, signupId: number, b: Partial<SignupDraft>) => req<OrgSignups>('PUT', `/communities/${id}/org/signups/${signupId}`, b),
+  orgSetRegistration: (id: number, sportId: number, b: { open?: boolean; closes_on?: string; form?: RegistrationForm }) => req<Org>('PUT', `/communities/${id}/org/sports/${sportId}/registration`, b),
+  orgUpdateSignup: (id: number, signupId: number, b: Partial<SignupDraft> & { waitlist?: boolean }) => req<OrgSignups>('PUT', `/communities/${id}/org/signups/${signupId}`, b),
   orgDeleteSignup: (id: number, signupId: number) => req<OrgSignups>('DELETE', `/communities/${id}/org/signups/${signupId}`),
+  setAvailability: (teamId: number, b: { player_id: number; key: string; status: 'in' | 'out' | ''; note?: string }) => req<{ marks: AvailabilityMark[] }>('PUT', `/family/teams/${teamId}/availability`, b),
+  setMyContact: (teamId: number, b: { name: string; phone: string }) => req<{ contact: { name: string; email: string; phone: string } }>('PUT', `/family/teams/${teamId}/contact`, b),
+  teamAvailability: (teamId: number) => req<{ players: number; marks: (AvailabilityMark & { player: string; by: string; at: string })[] }>('GET', `/teams/${teamId}/availability`),
+  orgMessages: (id: number) => req<OrgMessageList>('GET', `/communities/${id}/org/messages`),
+  orgMessageAudience: (id: number, b: { audience: MessageAudience; email: boolean; portal: boolean }) =>
+    req<{ count: number; guardians: number; coaches: number; no_email: number; unreached: number; text: string; mail: boolean; sample: { name: string } | null }>('POST', `/communities/${id}/org/messages/audience`, b),
+  orgSendMessage: (id: number, b: { subject: string; body: string; audience: MessageAudience; email: boolean; portal: boolean; test?: boolean; send_at?: string }) => req<OrgMessageList>('POST', `/communities/${id}/org/messages`, b),
+  orgCancelMessage: (id: number, messageId: number) => req<OrgMessageList>('DELETE', `/communities/${id}/org/messages/${messageId}`),
+  orgImportSignups: (id: number, b: { season_id: number; league_id: number | null; rows: ImportRowSent[]; force?: boolean }) => req<OrgSignups>('POST', `/communities/${id}/org/signups/import`, b),
+  orgBulkSignups: (id: number, b: { ids: number[]; fee?: OrgSignup['fee']; league_id?: number | null }) => req<OrgSignups>('POST', `/communities/${id}/org/signups/bulk`, b),
+  orgGuardians: (id: number, seasonId: number) => req<{ guardians: OrgGuardian[] }>('GET', `/communities/${id}/org/guardians?season_id=${seasonId}`),
+  orgPublish: (id: number, leagueId: number, invite: boolean) => req<OrgSignups>('POST', `/communities/${id}/org/leagues/${leagueId}/publish`, { invite }),
   orgPlaceSignups: (id: number, ids: number[], teamId: number) => req<OrgSignups>('POST', `/communities/${id}/org/signups/place`, { ids, team_id: teamId }),
   orgSeedPreview: (id: number, leagueId: number, b: SeedOptions) => req<{ plan: SeedPlan }>('POST', `/communities/${id}/org/leagues/${leagueId}/seed`, b),
   orgSeed: (id: number, leagueId: number, b: SeedOptions) => req<OrgSignups>('POST', `/communities/${id}/org/leagues/${leagueId}/seed`, { ...b, apply: true }),
   orgUnseed: (id: number, leagueId: number) => req<OrgSignups>('POST', `/communities/${id}/org/leagues/${leagueId}/unseed`),
   publicSignup: (code: string) => req<PublicSignup>('GET', `/public/signup/${encodeURIComponent(code)}`),
-  sendPublicSignup: (code: string, b: Omit<SignupDraft, 'league_id'> & { league_id: number; website: string }) => req<{ ok: true }>('POST', `/public/signup/${encodeURIComponent(code)}`, b),
+  sendPublicSignup: (code: string, b: PublicSignupSent) => req<{ ok: true; waitlist: boolean }>('POST', `/public/signup/${encodeURIComponent(code)}`, b),
   orgDeleteLeague: (id: number, leagueId: number) => req<Org>('DELETE', `/communities/${id}/org/leagues/${leagueId}`),
   orgAddVenue: (id: number, b: { name: string; address: string }) => req<Org>('POST', `/communities/${id}/org/venues`, b),
+  orgAddSlot: (id: number, venueId: number, b: { day: number; start_time: string; end_time: string }) => req<Org>('POST', `/communities/${id}/org/venues/${venueId}/slots`, b),
+  orgDeleteSlot: (id: number, venueId: number, slotId: number) => req<Org>('DELETE', `/communities/${id}/org/venues/${venueId}/slots/${slotId}`),
+  orgReportScore: (id: number, gameId: number, b: { home: number; away: number; team_id: number }) => req<{ ok: true; state: string }>('POST', `/communities/${id}/org/games/${gameId}/report`, b),
   orgDeleteVenue: (id: number, venueId: number) => req<Org>('DELETE', `/communities/${id}/org/venues/${venueId}`),
   /** `name` may hold several names, one to a line. */
   orgAddTeams: (id: number, leagueId: number, name: string) => req<Org>('POST', `/communities/${id}/org/teams`, { league_id: leagueId, name }),
+  orgColorTeam: (id: number, teamId: number, name: string, color: string) => req<Org>('PUT', `/communities/${id}/org/teams/${teamId}`, { name, color }),
+  orgAddProgram: (id: number, b: { sport: string; season_id?: number; season_name?: string; starts_on?: string; ends_on?: string; group_kind: string; divisions: ProgramDivision[] }) =>
+    req<Org & { made: { season_id: number; sport_id: number; divisions: number; teams: number } }>('POST', `/communities/${id}/org/programs`, b),
+  orgUpdateProgram: (id: number, sportId: number, b: { starts_on?: string; ends_on?: string; status?: 'setup' | 'active' | 'archived' }) => req<Org>('PUT', `/communities/${id}/org/sports/${sportId}`, b),
   orgRenameTeam: (id: number, teamId: number, name: string) => req<Org>('PUT', `/communities/${id}/org/teams/${teamId}`, { name }),
   /** `confirm` is the team's name, typed out. */
   orgDeleteTeam: (id: number, teamId: number, confirm: string) => req<Org>('DELETE', `/communities/${id}/org/teams/${teamId}`, { confirm }),
@@ -1352,7 +1566,7 @@ export const api = {
   orgAddGame: (id: number, b: Partial<OrgGame>) => req<OrgGames>('POST', `/communities/${id}/org/games`, b),
   orgUpdateGame: (id: number, gameId: number, b: Partial<OrgGame>) => req<OrgGames>('PUT', `/communities/${id}/org/games/${gameId}`, b),
   orgDeleteGame: (id: number, gameId: number) => req<OrgGames>('DELETE', `/communities/${id}/org/games/${gameId}`),
-  orgBuildSchedule: (id: number, leagueId: number, b: { start_date: string; every_days: number; times: string[]; venue_ids: number[]; duration_min: number; rounds: number; replace: boolean }) =>
+  orgBuildSchedule: (id: number, leagueId: number, b: { start_date: string; every_days: number; times: string[]; venue_ids: number[]; duration_min: number; rounds: number; replace: boolean; use_slots?: boolean }) =>
     req<OrgGames>('POST', `/communities/${id}/org/leagues/${leagueId}/generate`, b),
   orgAnnouncements: (id: number) => req<OrgAnnouncement[]>('GET', `/communities/${id}/org/announcements`),
   orgAnnouncementsRead: (id: number) => req<OrgAnnouncement[]>('POST', `/communities/${id}/org/announcements/read`, {}),
@@ -1366,7 +1580,14 @@ export const api = {
   publicOrg: (slug: string) => req<PublicOrg>('GET', `/public/orgs/${encodeURIComponent(slug)}`),
   /** For the system administrator: every community and the plan it is on. */
   communityPlans: () => req<CommunityPlanRow[]>('GET', '/system/communities'),
-  setCommunityPlan: (id: number, b: { plan?: 'group' | 'organization'; seats?: number; expires?: string }) => req<CommunityPlanRow[]>('PUT', `/system/communities/${id}`, b),
+  setCommunityPlan: (id: number, b: { plan?: 'group' | 'organization'; seats?: number; expires?: string; tier_id?: number | null }) => req<CommunityPlanRow[]>('PUT', `/system/communities/${id}`, b),
+  mySubscription: () => req<Subscription>('GET', '/auth/subscription'),
+  userSubscription: (userId: number) => req<Subscription>('GET', `/system/users/${userId}/subscription`),
+  setUserSubscription: (userId: number, b: { paid?: boolean; paid_until?: string; plan_id?: number | null; amount_cents?: number; note?: string }) => req<Subscription>('PUT', `/system/users/${userId}/subscription`, b),
+  tiers: () => req<TierList>('GET', '/system/tiers'),
+  addTier: (b: { name: string; features: Partial<Record<FeatureKey, boolean>> }) => req<TierList>('POST', '/system/tiers', b),
+  updateTier: (id: number, b: { name?: string; features?: Partial<Record<FeatureKey, boolean>> }) => req<TierList>('PUT', `/system/tiers/${id}`, b),
+  deleteTier: (id: number) => req<TierList>('DELETE', `/system/tiers/${id}`),
   adminSetSettings: (b: { registration_mode?: AdminSettings['registration_mode']; keyboard_access?: boolean; play_import?: boolean }) => req<AdminSettings>('PUT', '/admin/settings', b),
   mailRules: () => req<MailRules>('GET', '/admin/mail-rules'),
   addMailRule: (d: MailRuleDraft) => req<MailRules>('POST', '/admin/mail-rules', d),

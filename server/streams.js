@@ -47,6 +47,7 @@ import './games.js';
 import { notify } from './notices.js';
 import { slugOf } from './family.js';
 import { linkTo, r2Config, remove, sizeOf } from './r2.js';
+import { featuresOf, teamAllows, teamGrant } from './tiers.js';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS streams (
@@ -235,14 +236,13 @@ export function videoRole(user, teamId) {
   // Someone on the team's list watches when live video is open to their kind (the team's access settings) and has not been turned off for them alone.
   // They broadcast when that is open to their kind, or was given to them alone.
   const open = settingsOf(team).access;
-  return { team, coach, watch: coach || mine.some((c) => c.can_watch && open[c.kind]?.live), broadcast: coach || mine.some((c) => c.can_broadcast || open[c.kind]?.broadcast), save: !!team.save_streams };
+  return { team, coach, watch: coach || mine.some((c) => c.can_watch && open[c.kind]?.live), broadcast: coach || mine.some((c) => c.can_broadcast || open[c.kind]?.broadcast), save: teamAllows(team.id, 'save') };
 }
 /** Whether the account a team belongs to has any room left in its storage. */
 const roomIn = (team) => spaceOf(team.owner_id).left_bytes > 0;
 /** Ends a stream. Its pieces are kept only when asked, only for a team that may keep video, and only when there was room for it when it began. */
 function end(s, keep) {
-  const team = get('SELECT save_streams FROM teams WHERE id=?', s.team_id);
-  const saved = keep && !!team?.save_streams && s.segments > 0 && s.room !== 0;
+  const saved = keep && teamAllows(s.team_id, 'save') && s.segments > 0 && s.room !== 0;
   run("UPDATE streams SET status='ended', saved=?, ended_at=? WHERE id=?", saved ? 1 : 0, nowIso(), s.id);
   if (!saved) {
     removeFiles(s.id);
@@ -295,7 +295,12 @@ export function mountStreams(app) {
     sweep(role.team.id);
     res.json({
       // `full`: the account's storage has no room left, so a new broadcast can go out but cannot be kept.
-      can: { watch: role.watch, broadcast: role.broadcast, save: role.save && role.broadcast && roomIn(role.team), coach: role.coach, full: role.save && role.broadcast && !roomIn(role.team) },
+      // A coach whose plan does not include broadcasting is not offered it, and is told why. A parent's is the team's to say.
+      can: (() => {
+        const locked = !req.user.follower && !featuresOf(req.user, isSystemAdmin(req.user)).broadcast;
+        const cast = role.broadcast && !locked;
+        return { watch: role.watch, broadcast: cast, plan_locked: locked && role.broadcast, save: role.save && cast && roomIn(role.team), coach: role.coach, full: role.save && cast && !roomIn(role.team) };
+      })(),
       live: role.watch ? all("SELECT * FROM streams WHERE team_id=? AND status='live' ORDER BY id DESC", role.team.id).map(streamOut) : [],
       // Saved video is for the coaches.
       saved: role.coach ? all("SELECT * FROM streams WHERE team_id=? AND status='ended' AND saved=1 ORDER BY id DESC", role.team.id).map(streamOut) : [],
@@ -569,7 +574,7 @@ export function mountStreams(app) {
   };
   app.get('/api/streams/teams/:id/people', (req, res) => {
     const team = coachTeam(req, res);
-    if (team) res.json({ save: !!team.save_streams, people: peopleOf(team) });
+    if (team) res.json({ save: teamAllows(team.id, 'save'), people: peopleOf(team) });
   });
   app.put('/api/streams/teams/:id/people/:contactId', (req, res) => {
     const team = coachTeam(req, res);
@@ -577,7 +582,7 @@ export function mountStreams(app) {
     const c = get('SELECT * FROM team_contacts WHERE id=? AND team_id=?', Number(req.params.contactId), team.id);
     if (!c) return res.status(404).json({ error: 'Not found' });
     run('UPDATE team_contacts SET can_watch=?, can_broadcast=? WHERE id=?', (typeof req.body.watch === 'boolean' ? req.body.watch : !!c.can_watch) ? 1 : 0, (typeof req.body.broadcast === 'boolean' ? req.body.broadcast : !!c.can_broadcast) ? 1 : 0, c.id);
-    res.json({ save: !!team.save_streams, people: peopleOf(team) });
+    res.json({ save: teamAllows(team.id, 'save'), people: peopleOf(team) });
   });
 
   // --- The system administrator: which teams may keep video ---
@@ -589,7 +594,11 @@ export function mountStreams(app) {
               (SELECT COUNT(*) FROM streams s WHERE s.team_id=t.id AND s.saved=1) AS videos,
               (SELECT COALESCE(SUM(bytes),0) FROM streams s WHERE s.team_id=t.id AND s.saved=1) AS bytes
          FROM teams t ORDER BY t.name COLLATE NOCASE`,
-    ).map((t) => ({ id: t.id, name: t.name, owner: t.owner, save: !!t.save_streams, stats: !!t.stat_import, shots: !!t.shot_efficiency_chart, videos: t.videos, bytes: t.bytes }));
+    ).map((t) => {
+      // Each switch as it stands, and where an organization's plan turns it on whatever the switch says.
+      const [save, stats, shots] = ['save', 'stats', 'shots'].map((g) => teamGrant(t.id, g));
+      return { id: t.id, name: t.name, owner: t.owner, save: save.on, stats: stats.on, shots: shots.on, from: { save: save.from, stats: stats.from, shots: shots.from }, videos: t.videos, bytes: t.bytes };
+    });
   app.get('/api/streams/admin/teams', systemOnly, (req, res) => res.json(teamsOut()));
   app.put('/api/streams/admin/teams/:id', systemOnly, (req, res) => {
     if (typeof req.body.save === 'boolean') run('UPDATE teams SET save_streams=? WHERE id=?', req.body.save ? 1 : 0, Number(req.params.id));

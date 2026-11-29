@@ -2,7 +2,7 @@
 // has, and until when. Nothing here takes payment: it is switched by hand.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, type CommunityPlanRow } from '../api';
+import { api, type CommunityPlanRow, type Tier } from '../api';
 import { Field, Modal } from './bits';
 import { fmtDateShort } from '../util';
 
@@ -37,6 +37,7 @@ export default function CommunityPlans() {
                 <th>Started by</th>
                 <th className="num">Members</th>
                 <th>Plan</th>
+                <th>Tier</th>
                 <th>Coach seats</th>
                 <th>Ends</th>
                 <th />
@@ -58,6 +59,7 @@ export default function CommunityPlans() {
                     <span className={`kind ${r.plan === 'organization' ? 'game' : ''}`}>{r.plan === 'organization' ? 'Organization' : 'Group'}</span>
                     {r.lapsed && <span className="kind warn">Ended</span>}
                   </td>
+                  <td>{r.plan !== 'organization' ? <span className="muted">–</span> : r.tier ? r.tier.name : <span className="muted">None</span>}</td>
                   <td>{r.plan === 'organization' ? `${r.seats_used} of ${r.seats} used` : <span className="muted">–</span>}</td>
                   <td>{r.expires ? fmtDateShort(r.expires) : <span className="muted">{r.plan === 'organization' ? 'No end' : '–'}</span>}</td>
                   <td>
@@ -94,17 +96,26 @@ export default function CommunityPlans() {
   );
 }
 
-function PlanModal({ row, onClose, save }: { row: CommunityPlanRow; onClose: () => void; save: (b: { plan: 'group' | 'organization'; seats: number; expires: string }) => void }) {
+function PlanModal({ row, onClose, save }: { row: CommunityPlanRow; onClose: () => void; save: (b: { plan: 'group' | 'organization'; seats: number; expires: string; tier_id: number | null }) => void }) {
   const [plan, setPlan] = useState<'group' | 'organization'>('organization');
   const [seats, setSeats] = useState(row.seats || 10);
   const [expires, setExpires] = useState(row.expires);
+  const [tierId, setTierId] = useState<number | null>(row.tier?.id ?? null);
+  // The tiers as they stand now: one may have been added on this page a moment ago.
+  const [tiers, setTiers] = useState<Tier[]>([]);
+  useEffect(() => {
+    api.tiers().then(
+      (l) => setTiers(l.tiers),
+      () => {},
+    );
+  }, []);
   return (
     <Modal title={row.name} onClose={onClose}>
       <form
         className="fields stack"
         onSubmit={(e) => {
           e.preventDefault();
-          save({ plan, seats, expires });
+          save({ plan, seats, expires, tier_id: tierId });
         }}
       >
         <Field label="Plan">
@@ -115,6 +126,16 @@ function PlanModal({ row, onClose, save }: { row: CommunityPlanRow; onClose: () 
         </Field>
         {plan === 'organization' && (
           <>
+            <Field label="Tier: what its coaches may use">
+              <select className="input" value={tierId ?? ''} onChange={(e) => setTierId(e.target.value ? Number(e.target.value) : null)}>
+                <option value="">None: nothing is held back</option>
+                {tiers.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
             <Field label="Coach seats">
               <input className="input" type="number" min={0} max={100000} required value={seats} onChange={(e) => setSeats(Number(e.target.value))} />
             </Field>

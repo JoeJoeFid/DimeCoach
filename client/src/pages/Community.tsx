@@ -9,21 +9,39 @@ import { KIND_WORDS, ShareRow, SharedPreview, sharesKind } from '../components/c
 import { confirmDialog, promptDialog } from '../components/dialogs';
 import { PlayDiagram } from '../components/PlayDiagram';
 import { EditBox, EditedMark, MentionArea, MentionText, useFocusPost } from '../components/Mentions';
-import { LapsedBanner, OrgAnnouncements, OrgLibrarySettings, OrgLog, OrgVenues, OrgPeople, OrgPublicSettings, OrgTeams, PinnedAnnouncements } from './OrgPanels';
+import { type OrgScope, LapsedBanner, OrgAnnouncements, OrgLibrarySettings, OrgLog, OrgVenues, OrgPeople, OrgPublicSettings, OrgTeams, PinnedAnnouncements } from './OrgPanels';
 import { ManageOverview, OrgSchedule, OrgUsage, type ManageGo } from './OrgManage';
 import { OrgPlayers } from './OrgPlayers';
-import { Badge, PageHead, Row } from '../components/cx';
+import { OrgGuardians } from './OrgPeopleTools';
+import { OrgRegistration } from './OrgRegistration';
+import { OrgMessages, type MessagePrefill } from './OrgMessages';
+import { Badge, PageHead, Row, SubTabs } from '../components/cx';
+import { OrgPlanCard, OrgPortalCard, OrgRolesCard } from './OrgAccess';
 import { TopTabs } from '../components/TopTabs';
 
 // A community has two sides. Everyone sees the community side: home, the shared library, the
 // discussions and the members. The people who run an organization also have the management side.
-type Tab = 'home' | 'library' | 'discussions' | 'members' | 'announcements' | 'overview' | 'seasons' | 'players' | 'schedule' | 'coaches' | 'more' | 'venues' | 'usage' | 'log' | 'public' | 'settings';
-const TABS: Tab[] = ['home', 'library', 'discussions', 'members', 'announcements', 'overview', 'seasons', 'players', 'schedule', 'coaches', 'more', 'venues', 'usage', 'log', 'public', 'settings'];
+type Tab = 'home' | 'library' | 'discussions' | 'members' | 'announcements' | 'overview' | 'seasons' | 'players' | 'guardians' | 'schedule' | 'coaches' | 'registration' | 'compose' | 'venues' | 'usage' | 'log' | 'public' | 'settings';
+const TABS: Tab[] = ['home', 'library', 'discussions', 'members', 'announcements', 'overview', 'seasons', 'players', 'guardians', 'schedule', 'coaches', 'registration', 'compose', 'venues', 'usage', 'log', 'public', 'settings'];
 const COMMUNITY_TABS: Tab[] = ['home', 'library', 'discussions', 'members'];
-/** What sits behind "More" on the management side. */
-const MORE_TABS: Tab[] = ['more', 'announcements', 'venues', 'usage', 'log', 'public', 'settings'];
+/**
+ * What the people who run an organization see across the top: the organization first, and its
+ * community as one part of it. Each tab is what it is called, what it says, and the sections under
+ * it with what each says. Opening a tab opens the first of its sections.
+ */
+type OrgTop = 'org-home' | 'programs' | 'people' | 'schedule' | 'org-messages' | 'registration' | 'community' | 'settings';
+const ORG_NAV: [OrgTop, string, [Tab, string][]][] = [
+  ['org-home', 'Home', [['overview', 'Home']]],
+  ['programs', 'Programs', [['seasons', 'Programs']]],
+  ['people', 'People', [['players', 'Players'], ['guardians', 'Guardians'], ['coaches', 'Coaches']]],
+  ['schedule', 'Schedule', [['schedule', 'Games'], ['venues', 'Fields & gyms']]],
+  ['org-messages', 'Messages', [['compose', 'Families and coaches'], ['announcements', 'Pinned for coaches']]],
+  ['registration', 'Registration', [['registration', 'Registration']]],
+  ['community', 'Community', [['home', 'Home'], ['library', 'Library'], ['discussions', 'Discussions'], ['members', 'Members']]],
+  ['settings', 'Settings', [['settings', 'General'], ['public', 'Public schedule'], ['usage', 'Usage'], ['log', 'Activity log']]],
+];
 /** Names sections used to have, so older links still land in the right place. */
-const OLD_TABS: Record<string, Tab> = { messages: 'discussions', teams: 'seasons', people: 'members' };
+const OLD_TABS: Record<string, Tab> = { messages: 'discussions', teams: 'seasons', people: 'members', more: 'settings' };
 const readTab = (asked: string | null): Tab | null => {
   const t = (OLD_TABS[asked ?? ''] ?? asked) as Tab;
   return TABS.includes(t) ? t : null;
@@ -154,6 +172,20 @@ export default function CommunityPage() {
   }, [asked]);
   /** The organization side, for a community on that plan. */
   const [org, setOrg] = useState<Org | null>(null);
+  /** A message started on another page, for the composer to take up. */
+  const [prefill, setPrefill] = useState<MessagePrefill | null>(null);
+  /** Counts the messages started elsewhere, so each one opens a fresh composer. */
+  const [started, setStarted] = useState(0);
+  // The season, program and division being looked at, kept from one tab to the next.
+  const [scope, setScope] = useState<OrgScope>({ seasonId: 0, sportId: 0, leagueId: 0 });
+  // Someone who runs an organization lands on its Home, unless a link asked for somewhere else.
+  const landed = useRef(false);
+  useEffect(() => {
+    if (!c || landed.current) return;
+    landed.current = true;
+    if (!asked && c.plan === 'organization' && c.role !== 'member') setTab('overview');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c === null]);
   const [q, setQ] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -182,6 +214,8 @@ export default function CommunityPage() {
   const [focus, setFocus] = useState<{ leagueId?: number; build?: boolean; view?: 'coaches' | 'invites' | 'requirements' | 'waiting' | 'teams' | 'form' } | null>(null);
   // Set while the picker was opened from a reply: what is chosen is shared and handed to that reply.
   const [attachTo, setAttachTo] = useState<{ done: (p: Picked) => void } | null>(null);
+  /** The division whose coaches the next thing shared is for, when the picker was opened from its page. */
+  const [shareLeague, setShareLeague] = useState(0);
   const composer = useRef<HTMLTextAreaElement>(null);
 
   const fail = (e: unknown) => {
@@ -292,7 +326,7 @@ export default function CommunityPage() {
   const may = c.can;
   const isOrg = c.plan === 'organization';
   const powers = isOrg ? [...POWERS, ...ORG_POWERS] : POWERS;
-  const orgProps = org ? { c, org, act: actOrg, fail, say: (m: string) => (setError(''), setNotice(m)) } : null;
+  const orgProps = org ? { c, org, act: actOrg, fail, say: (m: string) => (setError(''), setNotice(m)), scope, onScope: setScope, toMessage: (p: MessagePrefill) => (setPrefill(p), setStarted((n) => n + 1), setFocus(null), setTab('compose')) } : null;
   const kinds = KINDS.filter((k) => sharesKind(c, k));
   const active = c.people.filter((p) => p.status === 'active');
   // Who is in the community is for those who run it, unless they have opened it to every member.
@@ -329,27 +363,19 @@ export default function CommunityPage() {
     ...(s.status === 'pending' && may.approve ? [{ label: 'Approve', onSelect: () => actShares(() => api.approveShare(s.id), `"${s.title}" is now in the library.`) }] : []),
     ...(s.mine || (s.status === 'pending' ? may.approve : may.moderate) ? [{ label: s.mine ? 'Stop sharing' : s.status === 'pending' ? 'Decline' : 'Remove from the library', danger: true, onSelect: () => actShares(() => api.unshare(s.id)) }] : []),
   ];
-  // The management side is for those who help run an organization.
+  // Those who help run an organization see all of it across the top, with its community as one part.
   const managing = isOrg && c.role !== 'member';
   const at: Tab = (COMMUNITY_TABS.includes(tab) && (tab !== 'members' || seesMembers)) || managing || tab === 'settings' || (tab === 'announcements' && isOrg) ? tab : 'home';
-  const side = managing && !COMMUNITY_TABS.includes(at) ? 'manage' : 'community';
-  const tabs: [Tab, string, number][] =
-    side === 'manage'
-      ? [
-          ['overview', 'Overview', 0],
-          ['seasons', 'Seasons & teams', 0],
-          ['players', 'Players', org?.can.leagues ? org.waiting : 0],
-          ['schedule', 'Schedule', 0],
-          ['coaches', 'Coaches', 0],
-          ['more', 'More', 0],
-        ]
-      : [
-          ['home', 'Home', 0],
-          ['library', 'Library', c.pending_shares],
-          ['discussions', 'Discussions', 0],
-          ...(seesMembers ? [['members', 'Members', 0] as [Tab, string, number]] : []),
-        ];
-  const onTab = (t: Tab) => t === at || (t === 'more' && side === 'manage' && MORE_TABS.includes(at));
+  const top = managing ? (ORG_NAV.find(([, , under]) => under.some(([t]) => t === at)) ?? ORG_NAV[0]) : null;
+  const topCount: Partial<Record<OrgTop, number>> = { people: org?.can.leagues ? org.waiting : 0, community: c.pending_shares };
+  const tabs: [Tab, string, number][] = [
+    ['home', 'Home', 0],
+    ['library', 'Library', c.pending_shares],
+    ['discussions', 'Discussions', 0],
+    ...(seesMembers ? [['members', 'Members', 0] as [Tab, string, number]] : []),
+  ];
+  // The sections under the chosen tab, when it has more than one.
+  const under: [Tab, string, number][] = (top?.[2] ?? []).filter(([t]) => t !== 'members' || seesMembers).map(([t, text]) => [t, text, t === 'library' ? c.pending_shares : 0]);
   const open = (t: Tab) => {
     setFocus(null);
     setThread(null);
@@ -362,7 +388,7 @@ export default function CommunityPage() {
   };
   const topMenu: MenuItem[] = [
     { label: 'All communities', onSelect: () => navigate('/communities') },
-    ...(side === 'community' ? [{ label: may.settings && !managing ? 'Settings' : c.role === 'creator' ? 'About this community' : 'Leave this community', onSelect: () => open('settings') }] : []),
+    ...(!managing ? [{ label: may.settings ? 'Settings' : c.role === 'creator' ? 'About this community' : 'Leave this community', onSelect: () => open('settings') }] : []),
   ];
   // Messages with their replies; replies made to shared things; and every one of them flat, newest first.
   const threads = posts ? posts.filter((p) => !p.share_id) : null;
@@ -403,30 +429,22 @@ export default function CommunityPage() {
             {isOrg ? 'Organization' : 'Community'} · {plural(c.members, 'member')}
           </span>
         </div>
-        {managing && (
-          <div className="seg cx-switch" role="group" aria-label="Which side to look at">
-            <button type="button" className={side === 'community' ? 'on' : ''} aria-pressed={side === 'community'} onClick={() => open('home')}>
-              Community
-            </button>
-            <button type="button" className={side === 'manage' ? 'on' : ''} aria-pressed={side === 'manage'} onClick={() => open('overview')}>
-              Manage
-            </button>
-          </div>
-        )}
         <span className="cx-top-end">
           <MoreMenu items={topMenu} label={`More for ${c.name}`} />
         </span>
       </header>
-      <TopTabs tabs={tabs} value={at} onChange={open} isOn={onTab} label={side === 'manage' ? 'Management' : 'Community'} />
+      {top ? (
+        <>
+          <TopTabs<OrgTop> fold dense tabs={ORG_NAV.map(([id, text]) => [id, text, topCount[id] ?? 0])} value={top[0]} onChange={(id) => open(ORG_NAV.find(([t]) => t === id)![2][0][0])} label={c.name} />
+          {under.length > 1 && <SubTabs<Tab> tabs={under} value={at} onChange={open} label={top[1]} />}
+        </>
+      ) : (
+        <TopTabs tabs={tabs} value={at} onChange={open} label="Community" />
+      )}
       {error && <p className="error">{error}</p>}
       {notice && <p className="banner ok">{notice}</p>}
       <LapsedBanner c={c} />
-      {side === 'manage' && at !== 'more' && MORE_TABS.includes(at) && (
-        <button type="button" className="back-link cx-back" onClick={() => open('more')}>
-          ← More tools
-        </button>
-      )}
-      {side === 'community' && (at === 'announcements' || at === 'settings') && (
+      {!managing && (at === 'announcements' || at === 'settings') && (
         <button type="button" className="back-link cx-back" onClick={() => open('home')}>
           ← Home
         </button>
@@ -454,37 +472,17 @@ export default function CommunityPage() {
       )}
       {at === 'announcements' && orgProps && <OrgAnnouncements {...orgProps} />}
       {at === 'overview' && orgProps && <ManageOverview {...orgProps} go={go} />}
-      {at === 'seasons' && orgProps && <OrgTeams key={`league-${focus?.leagueId ?? 0}`} {...orgProps} focus={focus} toPlayers={(leagueId) => go('players', { leagueId, view: 'teams' })} />}
-      {at === 'players' && orgProps && (may.leagues ? <OrgPlayers {...orgProps} focus={focus} /> : <div className="card">Players and teams are looked after by the admins who were given the Divisions job.</div>)}
+      {at === 'seasons' && orgProps && <OrgTeams key={`league-${focus?.leagueId ?? 0}`} {...orgProps} shares={approved} canShare onShareTo={(leagueId) => (setShareLeague(leagueId), setAttachTo(null), setSharing('choose'))} onPreview={setPreview} focus={focus} toPlayers={(leagueId) => go('players', { leagueId, view: 'teams' })} />}
+      {at === 'registration' && orgProps && (may.leagues ? <OrgRegistration {...orgProps} toPlayers={() => go('players')} /> : <div className="card">Registration is looked after by the admins.</div>)}
+      {at === 'players' && orgProps && (may.leagues ? <OrgPlayers key={`players-${focus?.view ?? ''}-${focus?.leagueId ?? 0}`} {...orgProps} focus={focus} /> : <div className="card">Players and teams are looked after by the admins who were given the Divisions job.</div>)}
+      {at === 'guardians' && orgProps && (may.rosters ? <OrgGuardians c={c} seasonId={scope.seasonId || (orgProps.org.seasons.find((x) => !x.archived) ?? orgProps.org.seasons[0])?.id || 0} leagues={orgProps.org.leagues} teams={orgProps.org.teams} fail={fail} /> : <div className="card">Guardians' details are for the admins.</div>)}
       {at === 'schedule' && orgProps && <OrgSchedule {...orgProps} />}
+      {at === 'compose' && orgProps && (may.announce ? <OrgMessages key={started} {...orgProps} prefill={prefill} onUsed={() => setPrefill(null)} /> : <div className="card">Messages are sent by the admins.</div>)}
       {at === 'coaches' && orgProps && (may.people ? <OrgPeople key={focus?.view ?? 'coaches'} {...orgProps} initialView={focus?.view === 'coaches' || focus?.view === 'invites' || focus?.view === 'requirements' ? focus.view : undefined} /> : <div className="card">Coaches and seats are looked after by the admins who were given the People job.</div>)}
       {at === 'venues' && orgProps && <OrgVenues {...orgProps} />}
       {at === 'usage' && orgProps && <OrgUsage c={c} fail={fail} go={go} />}
       {at === 'log' && orgProps && <OrgLog c={c} fail={fail} />}
       {at === 'public' && orgProps && <OrgPublicSettings {...orgProps} />}
-      {at === 'more' && (
-        <>
-          <PageHead eyebrow="Management / More" title="More tools" sub={`Everything else you need to run ${c.name}.`} />
-          <div className="cx-pair">
-            <section className="card cx-card">
-              <h2>Communications</h2>
-              <ul className="cx-rows">
-                <Row lead={<Badge text="Announcements" />} title="Announcements" sub="Write to everyone, or to one sport, division or team" onClick={() => open('announcements')} />
-                {may.settings && <Row lead={<Badge text="Public schedule" />} title="Public schedule" sub="A page of game times for parents and players" onClick={() => open('public')} />}
-              </ul>
-            </section>
-            <section className="card cx-card">
-              <h2>Tools</h2>
-              <ul className="cx-rows">
-                <Row lead={<Badge text="Fields gyms" />} title="Fields & gyms" sub="Where your teams play" onClick={() => open('venues')} />
-                <Row lead={<Badge text="Usage" />} title="Usage" sub="How coaches are using Dime Coach" onClick={() => open('usage')} />
-                <Row lead={<Badge text="Activity log" />} title="Activity log" sub="Changes made by the people who run this" onClick={() => open('log')} />
-                <Row lead={<Badge text="Settings" />} title="Settings" sub="Name, picture, what can be shared, and who sees what" onClick={() => open('settings')} />
-              </ul>
-            </section>
-          </div>
-        </>
-      )}
       {at === 'library' && (
         <Library
           c={c}
@@ -524,7 +522,7 @@ export default function CommunityPage() {
                     </span>
                     {p.email && <span className="muted small">{p.email}</span>}
                     {/* The creator hands out jobs one by one. Anyone with at least one is an admin. */}
-                    {c.role === 'creator' && p.role !== 'creator' && p.status === 'active' && (
+                    {!isOrg && c.role === 'creator' && p.role !== 'creator' && p.status === 'active' && (
                       <span className="cm-powers" role="group" aria-label={`What ${p.name} may do`}>
                         {powers.map(([key, label, hint]) => (
                           <button
@@ -541,7 +539,7 @@ export default function CommunityPage() {
                         ))}
                       </span>
                     )}
-                    {c.role !== 'creator' && p.role === 'admin' && (
+                    {!isOrg && c.role !== 'creator' && p.role === 'admin' && (
                       <span className="muted small">
                         Can:{' '}
                         {powers.filter(([key]) => p.perms[key])
@@ -567,7 +565,16 @@ export default function CommunityPage() {
               ))}
             </ul>
           </div>
-          {c.role === 'creator' && (
+          {isOrg && managing && (
+            <p className="muted small">
+              Who is an admin, and who looks after one program or one division, is set under{' '}
+              <button type="button" className="link" onClick={() => open('settings')}>
+                Settings
+              </button>
+              .
+            </p>
+          )}
+          {!isOrg && c.role === 'creator' && (
             <div className="card cm-power-key">
               <h2>What admins can do</h2>
               <p className="muted small">Turn on any of these for a person above and they become an admin with just those jobs. Only you can delete the community or change who is an admin.</p>
@@ -589,9 +596,12 @@ export default function CommunityPage() {
         <>
           {may.settings ? (
             <>
+              {managing && <PageHead eyebrow="Settings" title="Settings" sub="Who can do what, your plan, and how the community part works." />}
+              {orgProps && managing && may.people && <OrgRolesCard c={c} org={orgProps.org} act={orgProps.act} run={run} meId={app.user.id} />}
+              {orgProps && managing && <OrgPortalCard c={c} org={orgProps.org} act={orgProps.act} />}
+              {orgProps && managing && <OrgPlanCard org={orgProps.org} />}
               <Settings c={c} run={run} />
               {orgProps && <OrgLibrarySettings {...orgProps} />}
-              {orgProps && <OrgPublicSettings {...orgProps} />}
             </>
           ) : (
             <div className="card">
@@ -658,10 +668,10 @@ export default function CommunityPage() {
       )}
 
       {sharing === 'choose' && (
-        <Modal title={`Share with ${c.name}`} onClose={() => setSharing(null)}>
+        <Modal title={shareLeague ? 'Share with this division’s coaches' : `Share with ${c.name}`} onClose={() => (setSharing(null), setShareLeague(0))}>
           <p className="muted small">What would you like to share?</p>
           <div className="cm-choose">
-            {kinds.map((k) => (
+            {(shareLeague ? KINDS : kinds).map((k) => (
               <button key={k} type="button" onClick={() => setSharing(k)}>
                 <Svg d={ICON[k]} size={26} />
                 {cap(KIND_WORDS[k].one)}
@@ -678,7 +688,7 @@ export default function CommunityPage() {
           shared={attachTo ? [] : (shares || []).filter((s) => s.mine && s.kind === sharing)}
           needsApproval={c.require_approval && !may.approve}
           onShare={(itemId, title) => {
-            if (!attachTo) return actShares(() => api.share(c.id, sharing, itemId));
+            if (!attachTo) return actShares(() => api.share(c.id, sharing, itemId, shareLeague || undefined), shareLeague ? `Shared. The division's coaches have been told it is in the library.` : '');
             // Chosen for a message being written: it is only handed over. Sharing happens when the message is sent.
             attachTo.done({ kind: sharing, item_id: itemId, title });
             setAttachTo(null);
@@ -687,6 +697,7 @@ export default function CommunityPage() {
           onClose={() => {
             setAttachTo(null);
             setSharing(null);
+            setShareLeague(0);
           }}
         />
       )}

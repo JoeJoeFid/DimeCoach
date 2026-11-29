@@ -147,11 +147,11 @@ export function htmlFor(text, subject = '') {
 }
 
 /** Hands one message to Resend. Throws with Resend's own explanation when it is refused. */
-async function viaResend({ to, subject, text }) {
+async function viaResend({ to, subject, text, replyTo }) {
   const r = await fetch(RESEND_URL, {
     method: 'POST',
     headers: { Authorization: `Bearer ${apiKey()}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: from(), to: [to], subject, text, html: htmlFor(text, subject) }),
+    body: JSON.stringify({ from: from(), to: [to], subject, text, html: htmlFor(text, subject), ...(replyTo ? { reply_to: replyTo } : {}) }),
     signal: AbortSignal.timeout(15000),
   });
   if (r.ok) return;
@@ -164,8 +164,9 @@ async function viaResend({ to, subject, text }) {
  * the outcome (a confirmation link, say) can ignore the promise, and a failure is logged here.
  * `secret` is a code inside the text that must not be kept in the outbox. `automatic` marks an
  * email that sent itself, which is nobody's doing even when a person's request set it off.
+ * `replyTo` is the address a reply goes to, where that is not the address it is sent from.
  */
-export async function sendMail({ to, subject, text, secret = '', automatic = false }) {
+export async function sendMail({ to, subject, text, secret = '', automatic = false, replyTo = '' }) {
   const kind = transport();
   // A link that signs someone in or changes a password is sent, but not written down here.
   const kept = secret ? text.split(secret).join('[code not kept]') : text;
@@ -177,7 +178,7 @@ export async function sendMail({ to, subject, text, secret = '', automatic = fal
     return { ok: true };
   }
   try {
-    await viaResend({ to, subject, text });
+    await viaResend({ to, subject, text, replyTo });
     markSent(id);
     return { ok: true };
   } catch (e) {

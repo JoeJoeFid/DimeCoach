@@ -26,6 +26,20 @@ const addColumn = (table, column, ddl) => {
 addColumn('teams', 'family_json', "TEXT NOT NULL DEFAULT ''");
 // A few random letters that stand for the team in the address of its page, so the address gives away nothing about how many teams there are.
 addColumn('teams', 'family_code', "TEXT NOT NULL DEFAULT ''");
+// A phone number a guardian keeps for themselves on a team's list.
+addColumn('team_contacts', 'phone', "TEXT NOT NULL DEFAULT ''");
+// Whether a player can make something on the schedule, as a guardian said. `key` is the schedule's own
+// name for the thing: 'p' and a practice or game plan's id, or 'e' and a calendar event's.
+db.exec(`
+CREATE TABLE IF NOT EXISTS availability (
+  team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+  player_id INTEGER NOT NULL,
+  key TEXT NOT NULL,
+  status TEXT NOT NULL,               -- 'in' | 'out'
+  note TEXT NOT NULL DEFAULT '', user_id INTEGER, at TEXT NOT NULL,
+  PRIMARY KEY (team_id, player_id, key)
+);
+`);
 db.exec(`
 CREATE TABLE IF NOT EXISTS team_posts (
   id INTEGER PRIMARY KEY,
@@ -45,13 +59,41 @@ export const FAMILY_KINDS = ['parent', 'family', 'friend'];
 // 'games' and 'practices' say how much of the schedule is told: when and where games are, and what a practice covers.
 // 'film' is the Filmroom: the game videos, clips and cuts a coach has put on the team's page.
 // 'live' is watching a game's live video, and 'broadcast' sending it; 'pbp' is following a game play by play while it is scored.
-export const FAMILY_SECTIONS = ['schedule', 'games', 'practices', 'live', 'broadcast', 'pbp', 'news', 'board', 'homework', 'playbook', 'drills', 'resources', 'film', 'roster'];
+// 'availability' is saying whether their own player can make a practice or a game; 'contact' is changing their own name and phone number.
+export const FAMILY_SECTIONS = ['schedule', 'games', 'practices', 'live', 'broadcast', 'pbp', 'news', 'board', 'homework', 'playbook', 'drills', 'resources', 'film', 'roster', 'availability', 'contact'];
 // A parent sees most things, family a little, and a friend the schedule, until a coach says otherwise.
 const DEFAULTS = {
-  parent: { schedule: true, games: true, practices: false, live: true, broadcast: false, pbp: true, news: true, board: true, homework: true, playbook: true, drills: true, resources: true, film: true, roster: true },
-  family: { schedule: true, games: true, practices: false, live: true, broadcast: false, pbp: true, news: true, board: false, homework: false, playbook: false, drills: false, resources: true, film: false, roster: false },
-  friend: { schedule: true, games: true, practices: false, live: true, broadcast: false, pbp: true, news: false, board: false, homework: false, playbook: false, drills: false, resources: false, film: false, roster: false },
+  parent: { schedule: true, games: true, practices: false, live: true, broadcast: false, pbp: true, news: true, board: true, homework: true, playbook: true, drills: true, resources: true, film: true, roster: true, availability: true, contact: true },
+  family: { schedule: true, games: true, practices: false, live: true, broadcast: false, pbp: true, news: true, board: false, homework: false, playbook: false, drills: false, resources: true, film: false, roster: false, availability: false, contact: false },
+  friend: { schedule: true, games: true, practices: false, live: true, broadcast: false, pbp: true, news: false, board: false, homework: false, playbook: false, drills: false, resources: false, film: false, roster: false, availability: false, contact: false },
 };
+/**
+ * How much families can do, as an organization sets it for all its teams at once. Each level is the
+ * parts above, on or off, for each kind of person:
+ *   'messages'     nothing to sign in for: families hear from the team by email
+ *   'view'         they sign in to see their team, its schedule and scores, and what was sent
+ *   'interactive'  all of that, and they take part: the message board, homework and what is shared,
+ *                  saying whether their player can come, and keeping their own details up to date
+ */
+export const PORTAL_LEVELS = ['messages', 'view', 'interactive'];
+const LEVEL_ON = {
+  messages: { parent: [], family: [], friend: [] },
+  view: { parent: ['schedule', 'games', 'pbp', 'live', 'news', 'roster'], family: ['schedule', 'games', 'pbp', 'live', 'news'], friend: ['schedule', 'games'] },
+  interactive: { parent: ['schedule', 'games', 'pbp', 'live', 'news', 'roster', 'board', 'homework', 'resources', 'playbook', 'drills', 'film', 'availability', 'contact'], family: ['schedule', 'games', 'pbp', 'live', 'news', 'resources'], friend: ['schedule', 'games'] },
+};
+/** The parts a level opens, in the shape a team keeps them. */
+export const levelAccess = (level) => Object.fromEntries(FAMILY_KINDS.map((k) => [k, Object.fromEntries(FAMILY_SECTIONS.map((sec) => [sec, (LEVEL_ON[level] ?? LEVEL_ON.view)[k].includes(sec)]))]));
+/**
+ * Sets an organization's teams to a level. With `onlyNew`, only teams nobody has set anything for
+ * yet: the ones just made. What a team has picked out to share (plays, drills, resources) is kept.
+ */
+export function applyPortalLevel(communityId, level, onlyNew = false) {
+  if (!PORTAL_LEVELS.includes(level)) return 0;
+  const teams = all(`SELECT * FROM teams WHERE community_id=?${onlyNew ? " AND COALESCE(family_json, '') IN ('', '{}')" : ''}`, communityId);
+  for (const t of teams) run('UPDATE teams SET family_json=? WHERE id=?', JSON.stringify({ ...settingsOf(t), access: levelAccess(level) }), t.id);
+  return teams.length;
+}
+
 const str = (v, max = 200) => String(v ?? '').slice(0, max);
 const parse = (s, fallback) => {
   try {
@@ -175,6 +217,11 @@ function follow(userId, ref) {
   const kind = FAMILY_KINDS.includes(c.kind) ? c.kind : 'friend';
   return { team, kind, players, settings: settingsOf(team), can: settingsOf(team).access[kind] };
 }
+/** A guardian's own line on a team's list: what they can change about themselves. */
+const myContact = (userId, teamId) => {
+  const c = get('SELECT name, email, phone FROM team_contacts WHERE user_id=? AND team_id=? ORDER BY id LIMIT 1', userId, teamId);
+  return c ? { name: c.name, email: c.email, phone: c.phone || '' } : null;
+};
 const coachesOf = (team) => {
   const staff = all('SELECT u.name, s.title FROM team_staff s JOIN users u ON u.id=s.user_id WHERE s.team_id=? ORDER BY u.name COLLATE NOCASE', team.id);
   // A team in a coach's own workspace is coached by whoever the workspace belongs to.
@@ -206,7 +253,7 @@ function scheduleOf(team, can) {
     team.id, from,
   ).map((p) => ({
     key: `p${p.id}`, kind: p.is_game ? 'game' : 'practice', title: p.title || 'Practice', date: p.date, start_time: p.start_time || '', end_time: '', location: p.location || '',
-    plan: p.id, filled: p.items > 0 || (!!p.is_game && String(p.game_json || '').length > 2), event: false,
+    plan: p.id, filled: p.items > 0 || (!!p.is_game && String(p.game_json || '').length > 2), event: false, alt: '',
   }));
   const filledFirst = [...list].sort((x, y) => Number(y.filled) - Number(x.filled));
   for (const ev of all('SELECT * FROM events WHERE team_id=? AND gone=0 AND date>=? ORDER BY date, start_time, id', team.id, from)) {
@@ -217,13 +264,14 @@ function scheduleOf(team, can) {
       (ev.kind !== 'game' ? filledFirst.find((e) => e.date === ev.date && !e.event) : undefined);
     if (planned) {
       planned.event = true;
+      planned.alt = `e${ev.id}`;
       // What the practice leaves unsaid, the calendar fills in.
       planned.end_time = ev.end_time || '';
       planned.location ||= ev.location || '';
     } else
       list.push({
         key: `e${ev.id}`, kind: ev.kind, title: short || (ev.kind === 'game' ? 'Game' : ev.kind === 'practice' ? 'Practice' : 'Event'),
-        date: ev.date, start_time: ev.start_time || '', end_time: ev.end_time || '', location: ev.location || '', plan: 0, filled: true, event: true,
+        date: ev.date, start_time: ev.start_time || '', end_time: ev.end_time || '', location: ev.location || '', plan: 0, filled: true, event: true, alt: '',
       });
   }
   return list
@@ -233,7 +281,7 @@ function scheduleOf(team, can) {
     .map(({ plan, filled: _filled, event: _event, ...d }) => ({ ...d, plan }))
     .map((d) => {
       // Without the details, a game is only a game on its day.
-      if (d.kind === 'game' && !can.games) return { key: d.key, kind: d.kind, title: 'Game', date: d.date, start_time: '', end_time: '', location: '', summary: null };
+      if (d.kind === 'game' && !can.games) return { key: d.key, alt: d.alt, kind: d.kind, title: 'Game', date: d.date, start_time: '', end_time: '', location: '', summary: null };
       const { plan, ...day } = d;
       // A game someone is scoring, or has scored, comes with its score.
       return { ...day, summary: plan && day.kind === 'practice' && can.practices ? practiceSummary(plan) : null, score: plan && day.kind === 'game' ? scoreOfPlan(plan) : null };
@@ -311,8 +359,10 @@ export function mountFamily(app) {
     if (!f) return;
     const { team, can, settings } = f;
     res.json({
-      team: { id: team.id, slug: slugOf(team), name: team.name, sport: sportOf(team), season: team.season || '', organization: team.community_id ? get('SELECT name FROM communities WHERE id=?', team.community_id)?.name || '' : '', coaches: coachesOf(team) },
-      me: { kind: f.kind, players: f.players.map((p) => p.name) },
+      team: { id: team.id, slug: slugOf(team), name: team.name, sport: sportOf(team), season: team.season || '', logo: team.logo || '', organization: team.community_id ? get('SELECT name FROM communities WHERE id=?', team.community_id)?.name || '' : '', coaches: coachesOf(team) },
+      me: { kind: f.kind, players: f.players.map((p) => p.name), ...(can.contact ? { contact: myContact(req.user.id, team.id) } : {}) },
+      // What they have said about whether each of their players can come, by the schedule's name for the thing.
+      availability: can.schedule && can.availability ? { players: f.players.map((p) => ({ id: p.id, name: p.name })), marks: all('SELECT player_id, key, status, note FROM availability WHERE team_id=? AND player_id IN (' + (f.players.map((p) => p.id).join(',') || 'NULL') + ')', team.id) } : null,
       // How many videos from the Filmroom have been shared with this person.
       film: filmFor(req.user.id, team.id).length,
       // Live video: whether this person may watch or broadcast, and whether something is going out now.
@@ -326,6 +376,12 @@ export function mountFamily(app) {
       // A game being scored right now, for those who are told about games: the score and how far along it is.
       live_game: can.schedule && can.games && can.pbp ? liveBrief(liveGame(team)) : null,
       can,
+      // The games it has finished, for its record of wins and losses, where they are told about games.
+      record: can.schedule && can.games
+        ? all("SELECT s.plan_id, s.us, s.them, p.title, p.date, p.game_json FROM scoresheets s JOIN plans p ON p.id=s.plan_id WHERE s.team_id=? AND s.scope='team' AND s.status='final' ORDER BY p.date, s.id", team.id).map((g) => ({
+            plan_id: g.plan_id, date: g.date, opponent: String(parse(g.game_json, {}).opponent || ''), title: g.title, us: g.us, them: g.them,
+          }))
+        : [],
       schedule: can.schedule ? scheduleOf(team, can) : [],
       news: can.news ? postsOf(team.id, 'news', req.user.id, f.kind) : [],
       board: can.board ? postsOf(team.id, 'board', req.user.id) : [],
@@ -357,6 +413,52 @@ export function mountFamily(app) {
     const brief = liveBrief(sheet);
     const state = parse(sheet.state_json, {});
     res.json({ game: brief, plays: livePlays(parse(sheet.events_json, []), { nameOf, oppName: brief.opponent, oppPlayers: Array.isArray(state.opp_players) ? state.opp_players : [] }) });
+  });
+  // A guardian says whether one of their own players can make a practice or a game still to come. An empty status takes it back.
+  app.put('/api/family/teams/:id/availability', (req, res) => {
+    const f = enter(req, res);
+    if (!f) return;
+    if (!f.can.schedule || !f.can.availability) return res.status(403).json({ error: 'Saying who can come is not open to you on this team.' });
+    const player = f.players.find((p) => p.id === Number(req.body.player_id));
+    if (!player) return res.status(400).json({ error: 'Choose one of your own players.' });
+    const key = String(req.body.key || '');
+    const thing = /^p\d+$/.test(key)
+      ? get("SELECT date FROM plans WHERE id=? AND team_id=? AND kind='practice' AND is_template=0", Number(key.slice(1)), f.team.id)
+      : /^e\d+$/.test(key)
+        ? get('SELECT date FROM events WHERE id=? AND team_id=?', Number(key.slice(1)), f.team.id)
+        : null;
+    if (!thing) return res.status(404).json({ error: 'That is not on the schedule any more.' });
+    if (thing.date < isoDay(new Date())) return res.status(400).json({ error: 'That day has passed.' });
+    const status = req.body.status === 'in' || req.body.status === 'out' ? req.body.status : '';
+    if (!status) run('DELETE FROM availability WHERE team_id=? AND player_id=? AND key=?', f.team.id, player.id, key);
+    else
+      run(
+        'INSERT INTO availability (team_id, player_id, key, status, note, user_id, at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(team_id, player_id, key) DO UPDATE SET status=excluded.status, note=excluded.note, user_id=excluded.user_id, at=excluded.at',
+        f.team.id, player.id, key, status, str(req.body.note, 200).trim(), req.user.id, nowIso(),
+      );
+    res.json({ marks: all('SELECT player_id, key, status, note FROM availability WHERE team_id=? AND player_id IN (' + f.players.map((p) => p.id).join(',') + ')', f.team.id) });
+  });
+  // A guardian changes their own name and phone number. Their name on the coach's roster and on the organization's list follows, where the same email address is there.
+  app.put('/api/family/teams/:id/contact', (req, res) => {
+    const f = enter(req, res);
+    if (!f) return;
+    if (!f.can.contact) return res.status(403).json({ error: 'Changing your details is not open to you on this team. Ask the coach to change them.' });
+    const name = str(req.body.name, 120).trim();
+    const phone = str(req.body.phone, 40).trim();
+    if (!name) return res.status(400).json({ error: 'Type your name.' });
+    const mine = all('SELECT * FROM team_contacts WHERE team_id=? AND user_id=?', f.team.id, req.user.id);
+    for (const c of mine) {
+      run('UPDATE team_contacts SET name=?, phone=? WHERE id=?', name, phone, c.id);
+      const email = String(c.email || '').toLowerCase();
+      if (!email) continue;
+      // The roster keeps no phone numbers for parents: the number stays on this list, where the guardian put it themselves.
+      for (const p of f.players) run('UPDATE players SET parent_name=? WHERE id=? AND lower(parent_email)=?', name, p.id, email);
+      if (f.team.community_id) {
+        run('UPDATE org_signups SET parent_name=?, parent_phone=? WHERE community_id=? AND lower(parent_email)=?', name, phone, f.team.community_id, email);
+        run('UPDATE org_signups SET parent2_name=?, parent2_phone=? WHERE community_id=? AND lower(parent2_email)=?', name, phone, f.team.community_id, email);
+      }
+    }
+    res.json({ contact: myContact(req.user.id, f.team.id) });
   });
   app.post('/api/family/teams/:id/board', (req, res) => {
     const f = enter(req, res);
@@ -427,6 +529,18 @@ export function mountFamilyCoach(app) {
   app.get('/api/teams/:id/family', (req, res) => {
     const team = enter(req, res);
     if (team) res.json(out(req, team));
+  });
+  // What guardians have said about who can come to what is still ahead, for the team's coaches.
+  app.get('/api/teams/:id/availability', (req, res) => {
+    const team = enter(req, res);
+    if (!team) return;
+    const players = new Map(all('SELECT id, name FROM players WHERE team_id=? AND active=1', team.id).map((p) => [p.id, p.name]));
+    res.json({
+      players: players.size,
+      marks: all('SELECT a.player_id, a.key, a.status, a.note, a.at, u.name AS by FROM availability a LEFT JOIN users u ON u.id=a.user_id WHERE a.team_id=? ORDER BY a.at', team.id)
+        .filter((m) => players.has(m.player_id))
+        .map((m) => ({ key: m.key, player_id: m.player_id, player: players.get(m.player_id), status: m.status, note: m.note, by: m.by || '', at: m.at })),
+    });
   });
   app.put('/api/teams/:id/family', (req, res) => {
     const team = enter(req, res);

@@ -12,6 +12,8 @@ import { poke } from './live.js';
 import { coachesOfTeam, followersOfTeam } from './inbox.js';
 import { isSystemAdmin } from './auth.js';
 import { statsFromCsv } from './statsCsv.js';
+import { teamAllows } from './tiers.js';
+import { reportFromPad } from './orgScores.js';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS scoresheets (
@@ -52,7 +54,9 @@ if (!all('PRAGMA table_info(teams)').some((c) => c.name === 'shot_efficiency_cha
 // What each team tracks while it scores a game, as JSON. Empty until the team changes something.
 if (!all('PRAGMA table_info(teams)').some((c) => c.name === 'scoring_json')) db.exec("ALTER TABLE teams ADD COLUMN scoring_json TEXT DEFAULT ''");
 const scoringOf = (team) => cleanScoring(parse(team?.scoring_json || '', {}));
-const mayImport = (user, teamId) => isSystemAdmin(user) || !!get('SELECT stat_import FROM teams WHERE id=?', teamId)?.stat_import;
+const mayImport = (user, teamId) => isSystemAdmin(user) || teamAllows(teamId, 'stats');
+// The team's own switch, or the plan of the organization it belongs to.
+const shotChart = (team) => shotChartAllowed(team) || (!!team && teamAllows(team.id, 'shots'));
 
 /** The plays as sent, with anything unexpected dropped. */
 function cleanEvents(list) {
@@ -267,6 +271,8 @@ export function mountGames(app) {
       const game = parse(plan.game_json, {});
       game.result = { went_well: '', work_on: '', ...(game.result || {}), us: String(us), them: String(them) };
       run('UPDATE plans SET game_json=? WHERE id=?', JSON.stringify(game), plan.id);
+      // Where this is a game between two of an organization's teams, the final is this team's report of it.
+      if (!old || old.status !== 'final' || old.us !== us || old.them !== them) reportFromPad(plan, us, them, req.user.id);
     }
     // Everyone around the team hears that the score moved: other coaches, and the people following along.
     const team = get('SELECT * FROM teams WHERE id=?', plan.team_id);
@@ -294,7 +300,7 @@ export function mountGames(app) {
       team.id,
       until,
     ).map((p) => ({ plan_id: p.id, title: p.title, date: p.date, start_time: p.start_time || '', opponent: parse(p.game_json, {}).opponent || '' }));
-    res.json({ games, shared, unscored, scoring: scoringOf(team), shot_efficiency: shotChartAllowed(team) });
+    res.json({ games, shared, unscored, scoring: scoringOf(team), shot_efficiency: shotChart(team) });
   });
   // What the team tracks while scoring. Anyone coaching the team reads it; changing it needs "manage this team".
   app.get('/api/teams/:id/scoring', (req, res) => {
@@ -314,7 +320,7 @@ export function mountGames(app) {
   app.get('/api/teams/:id/shot-efficiency', (req, res) => {
     const team = get('SELECT * FROM teams WHERE id=? AND owner_id=?', Number(req.params.id), req.ownerId);
     if (!team) return res.status(404).json({ error: 'Not found' });
-    if (!shotChartAllowed(team)) return res.status(403).json({ error: 'The shot volume and efficiency chart is not turned on for this team.' });
+    if (!shotChart(team)) return res.status(403).json({ error: 'The shot volume and efficiency chart is not turned on for this team.' });
     res.json({
       games: all("SELECT plan_id, events_json FROM scoresheets WHERE team_id=? AND scope='team' AND plan_id IS NOT NULL", team.id).map((s) => ({ plan_id: s.plan_id, ...shotCounts(parse(s.events_json, [])) })),
     });

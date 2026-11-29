@@ -24665,3 +24665,931 @@ body {
     text-align: center;
   }
 }
+
+/* ---------- System admin: tiers, and what a tier turns on for a team ---------- */
+.tier-table th:not(:first-child),
+.tier-table td:not(:first-child) {
+  text-align: center;
+}
+.tier-table input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+}
+.tier-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.tier-add .input {
+  flex: 1 1 200px;
+  max-width: 320px;
+}
+/* A switch the organization's tier has turned on: ticked, greyed, and saying where from. */
+.sv-teams .check:has(input:disabled) {
+  opacity: 0.75;
+  cursor: default;
+}
+.sv-teams .sv-from {
+  flex-basis: 100%;
+}
+
+/* ---------- An organization's settings: who can do what, and its plan ---------- */
+.org-roles td {
+  vertical-align: top;
+}
+.org-role-person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+.org-role-forms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 18px 28px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.org-role-form {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  justify-items: start;
+}
+.org-role-form h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.org-role-form .field,
+.org-role-form .input {
+  width: 100%;
+}
+.org-plan-list {
+  list-style: none;
+  margin: 10px 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 6px 24px;
+}
+.org-plan-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+/* A bar of many tabs, as an organization has: closer together, and words alone where the page is not wide enough for signs as well. */
+.toptabs.dense button {
+  gap: 7px;
+  padding: 0 15px;
+  font-size: 0.97rem;
+}
+@media (min-width: 901px) and (max-width: 1560px) and (pointer: fine) {
+  .toptabs.dense .toptabs-sign {
+    display: none;
+  }
+}
+@media (min-width: 901px) and (max-width: 1180px) and (pointer: fine) {
+  .toptabs.dense button {
+    padding: 0 10px;
+    font-size: 0.93rem;
+  }
+}
+
+/* ---------- Setting up a new program: four steps ---------- */
+.wz {
+  max-width: 1040px;
+}
+.wz-steps {
+  list-style: none;
+  margin: 0 0 18px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.wz-steps button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.wz-steps button:disabled {
+  cursor: default;
+}
+.wz-steps strong {
+  font-size: 0.95rem;
+}
+.wz-steps span {
+  font-size: 0.82rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wz-steps li.on button {
+  border-color: var(--accent-edge);
+  box-shadow: inset 0 0 0 1px var(--accent-edge);
+  color: var(--ink);
+}
+.wz-steps li.done button {
+  border-color: color-mix(in srgb, var(--good) 45%, var(--line));
+  background: var(--ok-soft);
+  color: var(--ink);
+}
+.wz-two {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.wz-card h2,
+.wz-side h2 {
+  margin-top: 0;
+}
+.wz-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px 16px;
+  margin: 12px 0;
+}
+.wz-more {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.wz-kind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+}
+.wz-grid td {
+  vertical-align: middle;
+}
+.wz-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+}
+.wz-cell input[type='checkbox'] {
+  width: 19px;
+  height: 19px;
+}
+.wz-cell .input,
+.wz-custom .wz-n {
+  width: 64px;
+  padding-left: 8px;
+  padding-right: 4px;
+}
+.wz-custom {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.wz-custom-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.wz-custom-row > .input:first-child {
+  flex: 1 1 220px;
+}
+.wz-custom-row select.input {
+  width: auto;
+}
+.wz-counts {
+  display: flex;
+  gap: 26px;
+  margin: 10px 0;
+}
+.wz-counts div {
+  display: grid;
+}
+.wz-counts strong {
+  font-size: 1.9rem;
+  letter-spacing: -0.02em;
+}
+.wz-list {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  line-height: 1.7;
+}
+.wz-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+.wz-choice > span {
+  display: grid;
+  gap: 2px;
+}
+.wz-choice.plain {
+  padding-left: 31px;
+}
+.wz-review {
+  display: grid;
+  gap: 0;
+  margin: 8px 0 12px;
+}
+.wz-review div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.wz-review dt {
+  color: var(--muted);
+}
+.wz-review dd {
+  margin: 0;
+  text-align: right;
+}
+.wz-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 18px;
+}
+@media (max-width: 760px) {
+  .wz-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wz-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* A team's color, as a bar along the top of its tile; and the colors to choose from. */
+.org-team-tile.colored {
+  border-top: 4px solid var(--team);
+}
+.org-swatches {
+  display: grid;
+  grid-template-columns: repeat(8, 36px);
+  gap: 10px;
+  margin: 6px 0 14px;
+}
+.org-swatches button {
+  width: 36px;
+  height: 36px;
+  border: 2px solid var(--line-strong);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.org-swatches button.on {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* ---------- People: what an upload did, the draft of a division's teams, and the upload itself ---------- */
+.pl-imported,
+.pl-draft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+  padding: 11px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.pl-draft {
+  border-color: color-mix(in srgb, var(--warn) 50%, var(--line));
+  background: var(--warn-soft);
+}
+.pl-draft.live {
+  border-color: var(--line);
+  background: var(--surface-2);
+}
+.pl-draft .cx-pill {
+  margin-right: 6px;
+}
+.pl-request {
+  display: block;
+  color: var(--series, var(--ink-2));
+  font-weight: 600;
+}
+.pl-picked-fee {
+  width: auto;
+  min-height: 32px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.pl-col header.colored {
+  padding-top: 8px;
+  border-top: 4px solid var(--team);
+}
+.pl-col-about {
+  margin: -2px 0 8px;
+}
+.pl-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.pl-move {
+  display: grid;
+  gap: 8px;
+}
+.up-map {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 8px 18px;
+}
+.up-map-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+.up-preview ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.up-doubles {
+  list-style: none;
+  margin: 10px 0;
+  padding: 0;
+}
+.up-doubles li {
+  display: grid;
+  gap: 3px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.up-doubles li > .muted {
+  padding-left: 30px;
+}
+/* The grid of columns keeps its own height inside the dialog. */
+.fields.stack:has(> .up-map) {
+  flex-wrap: nowrap;
+}
+.up-map {
+  flex: none;
+  align-content: start;
+}
+
+/* ---------- Registration: the link, what the form asks, how full each division is, and fees ---------- */
+.rg-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 16px;
+}
+.rg-link > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.rg-link strong {
+  overflow-wrap: anywhere;
+}
+.rg-link-acts {
+  display: flex;
+  gap: 8px;
+}
+.rg-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.rg-side {
+  display: grid;
+  gap: 16px;
+}
+.rg-questions {
+  list-style: none;
+  margin: 10px 0 14px;
+  padding: 0;
+}
+.rg-questions li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.rg-questions li > span:first-child {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.rg-questions select.input {
+  width: auto;
+  flex: none;
+}
+.rg-custom-end {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex: none;
+}
+.rg-form-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+}
+.rg-save {
+  display: flex;
+  gap: 8px;
+}
+.rg-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.rg-division {
+  margin: 12px 0;
+}
+.rg-division > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.rg-bar {
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.rg-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--series, var(--ink-2));
+}
+.rg-bar.full span {
+  background: var(--warn);
+}
+.rg-fees {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.rg-fees div {
+  display: grid;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.rg-fees strong {
+  font-size: 1.6rem;
+  letter-spacing: -0.02em;
+}
+.rg-fees .paid {
+  background: var(--ok-soft);
+}
+.rg-fees .unpaid {
+  background: var(--warn-soft);
+}
+.rg-qr {
+  display: grid;
+  place-items: center;
+  margin: 6px 0 12px;
+}
+.rg-qr svg {
+  border-radius: 10px;
+}
+@media (max-width: 860px) {
+  .rg-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* The public form: a tick to agree, and the words agreed to. */
+.su-waiver {
+  max-height: 180px;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  white-space: pre-wrap;
+  font-size: 0.92rem;
+}
+
+.rg-link-acts {
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.rg-closes {
+  display: grid;
+  gap: 3px;
+}
+.rg-closes .input {
+  width: auto;
+}
+/* On the public form a tick sits beside its words, not above them. */
+.su form label.check {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+}
+.su form label.check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+}
+
+/* ---------- Scores and time slots ---------- */
+.ls-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.ls-reports {
+  list-style: none;
+  margin: 10px 0 14px;
+  padding: 0;
+}
+.ls-reports li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.ls-reports li > span {
+  display: grid;
+  gap: 2px;
+}
+.org-slots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 4px;
+}
+.field[hidden] {
+  display: none;
+}
+
+/* ---------- Messages: who, what, and the count to check before sending ---------- */
+.mg {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.mg-card {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+.mg-card h2 {
+  margin: 0;
+}
+.mg-roles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.mg-label {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.mg-all {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 650;
+}
+.mg-program {
+  display: grid;
+  gap: 7px;
+}
+.mg-program > div {
+  display: grid;
+  gap: 5px;
+}
+.mg-division {
+  font-weight: 650;
+}
+.mg-team {
+  padding-left: 14px;
+}
+.mg-narrow {
+  justify-self: start;
+}
+.mg-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.mg-chips .chip {
+  cursor: pointer;
+}
+.mg-count {
+  display: grid;
+  gap: 2px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.mg-count strong {
+  font-size: 2.1rem;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.mg-send {
+  width: 100%;
+  justify-content: center;
+}
+.mg-later {
+  display: flex;
+  gap: 8px;
+}
+.mg-later .input {
+  flex: 1;
+  min-width: 0;
+}
+.mg-test {
+  justify-self: center;
+}
+.mg-sent {
+  margin-top: 16px;
+}
+.mg-sent ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.mg-sent li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+}
+.mg-sent li strong {
+  flex: 1 1 220px;
+}
+.mg-sent li > .muted:nth-child(2) {
+  flex: 1 1 200px;
+}
+.mg-sent-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.rg-unpaid {
+  margin-top: 12px;
+}
+@media (max-width: 1100px) {
+  .mg {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- Plans: what is locked, a coach's account, and how much families can do ---------- */
+.lock-mark {
+  margin-left: auto;
+  opacity: 0.6;
+}
+.locked {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  max-width: 620px;
+  margin: 40px auto;
+  padding: 28px;
+}
+.locked h1 {
+  margin: 4px 0 0;
+  font-size: 1.5rem;
+}
+.locked p {
+  margin: 0;
+}
+.locked-sign {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+.org-coach-notes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.org-locked {
+  display: grid;
+  gap: 5px;
+  align-content: start;
+}
+.org-headless {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.org-levels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.org-levels button {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  padding: 14px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.org-levels button.on {
+  border-color: var(--accent-edge);
+  box-shadow: inset 0 0 0 1px var(--accent-edge);
+  background: var(--surface-2);
+}
+
+/* ---------- Who can come: a guardian's In and Out, and the coach's count ---------- */
+.fam-avail {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.fam-avail-one {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.fam-avail .seg button {
+  min-width: 46px;
+}
+.fam-avail .seg button.on.in {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.fam-avail .seg button.on.out {
+  background: var(--warn-soft);
+  color: var(--ink);
+}
+.ps-answers {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+}
+.ps-answers li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.ps-answers li > span:last-child {
+  display: grid;
+  gap: 1px;
+}
+
+.ps-main .fam-avail {
+  margin-top: 6px;
+}
+/* On the row for today or what is next, which is filled with the accent: a dark pill, so the choices still read. */
+.ps-row.next .fam-avail .seg {
+  background: var(--accent-ink);
+}
+.ps-row.next .fam-avail .seg button:not(.on) {
+  color: var(--accent);
+}
+.ps-row.next .fam-avail .seg button.on.out {
+  background: #f2c066;
+  color: #1c1303;
+}
+
+/* ---------- What is shared with a division's coaches ---------- */
+.org-division .org-shared {
+  grid-column: 1 / -1;
+}
+.org-shared-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+.org-shared-head h2 {
+  margin: 0 0 2px;
+}
+.org-shared-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.org-shared-list button {
+  display: grid;
+  gap: 3px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.org-shared-kind {
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Home's figures: four across where there is room, two by two where there is not. */
+.ov-meters {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+/* The shared things sit under the division and what it needs, across the whole page. */
+.org-division .org-shared {
+  order: 3;
+}
+.ov-meters {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+/* ---------- A subscription: its dates, and what has happened to it ---------- */
+.sub-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.sub-h {
+  margin: 18px 0 6px;
+  font-size: 1rem;
+}
+.sub-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sub-history li {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.sub-history li > span:last-child {
+  display: grid;
+  gap: 1px;
+}
+
+/* The heading of a team's page for families: the coach's own, with what the visitor can do beside it. */
+.fam-head {
+  align-items: flex-end;
+  margin-bottom: 18px;
+}
+.fam-head-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

@@ -8,6 +8,7 @@ import RegistrationCard from '../components/RegistrationCard';
 import SportIcon from '../components/SportIcon';
 import AccessibilityCard, { PlayImportCard, SavedVideoCard } from '../components/AccessibilityCard';
 import CommunityPlans from '../components/CommunityPlans';
+import { CoachPlanModal, TiersCard } from '../components/Tiers';
 import EmailLog from '../components/EmailLog';
 import EmailRules from '../components/EmailRules';
 import EmailSamples from '../components/EmailSamples';
@@ -104,6 +105,7 @@ export default function SystemAdmin() {
   const [viewing, setViewing] = useState<SystemUser | null>(null);
   /** The person being given a new password. */
   const [passwordFor, setPasswordFor] = useState<SystemUser | null>(null);
+  const [planFor, setPlanFor] = useState<SystemUser | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   /** Cap boxes being typed in, by user id. Absent means the box shows the saved value. */
@@ -189,7 +191,6 @@ export default function SystemAdmin() {
     run(() => api.systemSetDefaults({ default_cap_mb: value }), `The default storage is now ${fmtSpace(value * MB)}.`);
   };
   /** Plan import runs Claude on the computer hosting Dime Coach, so it is granted person by person. */
-  const setPaid = (u: SystemUser, on: boolean) => run(() => api.adminUpdateUser(u.id, { paid: on }), on ? `${u.name} is marked as paid, and can coach.` : `${u.name} is no longer marked as paid.`);
   const setImport = (u: SystemUser, on: boolean) => run(() => api.adminUpdateUser(u.id, { can_import: on }), on ? `${u.name} can now import plans.` : `${u.name} can no longer import plans.`);
   const setStatus = async (u: SystemUser, status: 'active' | 'disabled') => {
     if (status === 'disabled') {
@@ -461,7 +462,12 @@ export default function SystemAdmin() {
                           <span className="muted small">{u.email}</span>
                           <span className="badges">
                             {u.is_system_admin && <span className="kind system">System admin</span>}
-                            {u.paid && <span className="kind paid">Paid</span>}
+                            {u.paid && (
+                              <span className="kind paid" title={u.paid_until ? `Paid until ${u.paid_until}` : undefined}>
+                                {u.plan ? `Paid · ${u.plan.name}` : 'Paid'}
+                                {u.paid_until ? ` · to ${u.paid_until.slice(0, 7)}` : ''}
+                              </span>
+                            )}
                             {u.can_import && <span className="kind">Plan import</span>}
                             {u.id === me.id && <span className="kind">You</span>}
                             {/* Everything they are, each with where: a coach of one team can be a parent on another. */}
@@ -518,7 +524,7 @@ export default function SystemAdmin() {
                             { label: 'Details', onSelect: () => setViewing(u) },
                             ...(u.status === 'invited' && canEmail ? [{ label: 'Send invitation again', onSelect: () => resendInvite(u) }] : []),
                             ...(u.id !== me.id && u.status !== 'invited' ? [{ label: 'Set password', onSelect: () => setPasswordFor(u) }] : []),
-                            { label: u.paid ? 'Remove paid status' : 'Mark as paid', onSelect: () => setPaid(u, !u.paid) },
+                            { label: 'Subscription and payments', onSelect: () => setPlanFor(u) },
                             ...(u.follower ? [] : [{ label: u.can_import ? 'Stop plan import' : 'Allow plan import', onSelect: () => setImport(u, !u.can_import) }]),
                             ...(!u.is_system_admin && u.status !== 'pending' && u.status !== 'invited'
                               ? [{ label: u.status === 'active' ? 'Turn off account' : 'Turn on account', onSelect: () => setStatus(u, u.status === 'active' ? 'disabled' : 'active') }]
@@ -606,6 +612,7 @@ export default function SystemAdmin() {
           <h2 className="sys-section" id="organizations">
             Organizations
           </h2>
+          <TiersCard />
           <CommunityPlans />
 
             </>
@@ -688,6 +695,17 @@ export default function SystemAdmin() {
         </>
       )}
       {viewing && <ActivityModal person={viewing} onClose={() => setViewing(null)} />}
+      {planFor && (
+        <CoachPlanModal
+          person={planFor}
+          onClose={() => setPlanFor(null)}
+          onSaved={(said) => {
+            setPlanFor(null);
+            // Nothing more to send: this loads the list again and says what was done.
+            run(async () => {}, said);
+          }}
+        />
+      )}
       {passwordFor && (
         <PasswordModal
           person={passwordFor}

@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom';
-import { SIGNED_OUT_EVENT, api, listenLive, type AccountRole, type AuthStatus, type Bootstrap, type User } from './api';
+import { SIGNED_OUT_EVENT, api, listenLive, type AccountRole, type AuthStatus, type Bootstrap, type FeatureKey, type User } from './api';
 import type { Sport, Tag, Team, TeamPerm } from './types';
 import { sportKind } from './sports';
 import { DialogHost } from './components/dialogs';
@@ -11,6 +11,8 @@ import { ThemeToggle } from './theme';
 import Tour from './components/Tour';
 import TeamPicker from './components/TeamPicker';
 import BottomNav, { BottomRow } from './components/BottomNav';
+import { LockMark, Locked } from './components/Locked';
+import { MySubscription } from './components/Tiers';
 import { Join, PasswordForm, Setup, SignedOut, WatchLink, Welcome } from './pages/Auth';
 import SystemAdmin from './pages/SystemAdmin';
 import Communities from './pages/Communities';
@@ -151,6 +153,9 @@ const NAV_GROUPS: { title: string; /** For its button in the bar across the bott
     ],
   },
 ];
+
+/** The pages a plan may not include, by where they are. */
+const LOCKABLE: Record<string, FeatureKey> = { '/playbook': 'playbook', '/filmroom': 'filmroom', '/stats': 'stats' };
 
 /** Decides which world the visitor is in: first-run setup, signed out, or the app. */
 export default function App() {
@@ -533,6 +538,8 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
     );
   }
 
+  /** Whether the coach's plan includes something. An account from before plans has everything. */
+  const has = (f: FeatureKey) => user.features?.[f] !== false;
   const routes = (
     <Routes>
       <Route path="/teams" element={<Teams />} />
@@ -553,21 +560,21 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
           <Route path="/homework" element={<Plans kind="homework" />} />
           <Route path="/plans/:id" element={<PlanEditor />} />
           <Route path="/plans/:id/score" element={<ScoreGame />} />
-          <Route path="/stats" element={<Stats />} />
+          <Route path="/stats" element={has('stats') ? <Stats /> : <Locked feature="stats" />} />
 
           <Route path="/go/plan/:teamId/:planId" element={<GoToPlan />} />
           <Route path="/go/board/:teamId" element={<GoToBoard />} />
           <Route path="/plans/:id/print" element={<PrintView />} />
           {user.can_import && <Route path="/import" element={<ImportPlans />} />}
           <Route path="/library" element={<Library />} />
-          <Route path="/playbook" element={<Playbook />} />
+          <Route path="/playbook" element={has('playbook') ? <Playbook /> : <Locked feature="playbook" />} />
           <Route path="/resources" element={<Resources />} />
-          <Route path="/filmroom" element={<Filmroom />} />
-          <Route path="/filmroom/video/:id" element={<FilmEditor />} />
-          <Route path="/filmroom/new" element={<FilmReel />} />
-          <Route path="/filmroom/reel/:id" element={<FilmReel />} />
-          <Route path="/plays/:id" element={<PlayEditor />} />
-          <Route path="/plays/:id/print" element={<PlayPrint />} />
+          <Route path="/filmroom" element={has('filmroom') ? <Filmroom /> : <Locked feature="filmroom" />} />
+          <Route path="/filmroom/video/:id" element={has('filmroom') ? <FilmEditor /> : <Locked feature="filmroom" />} />
+          <Route path="/filmroom/new" element={has('filmroom') ? <FilmReel /> : <Locked feature="filmroom" />} />
+          <Route path="/filmroom/reel/:id" element={has('filmroom') ? <FilmReel /> : <Locked feature="filmroom" />} />
+          <Route path="/plays/:id" element={has('playbook') ? <PlayEditor /> : <Locked feature="playbook" />} />
+          <Route path="/plays/:id/print" element={has('playbook') ? <PlayPrint /> : <Locked feature="playbook" />} />
           <Route path="/tags" element={<Tags />} />
           <Route path="/messages" element={<Messages />} />
           <Route path="/chat" element={<ChatPage />} />
@@ -586,6 +593,7 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
         <path d={n.icon} />
       </svg>
       {n.label}
+      {LOCKABLE[n.to] && !has(LOCKABLE[n.to]) && <LockMark />}
       {n.to === '/messages' && communityUnread > 0 && (
         <span className="nav-badge" title={`${communityUnread} unread message${communityUnread === 1 ? '' : 's'}`}>
           {communityUnread > 9 ? '9+' : communityUnread}
@@ -990,6 +998,12 @@ function Account({ onChanged }: { onChanged: () => void }) {
           </div>
         </div>
         <div className="account-col">
+          {!user.follower && (
+            <div className="card account-card">
+              <h2>Subscription</h2>
+              <MySubscription />
+            </div>
+          )}
           <div className="card account-card">
             <h2>Messages</h2>
             <MessageSettings user={user} onChanged={onChanged} />

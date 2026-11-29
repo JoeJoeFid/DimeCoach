@@ -1,8 +1,9 @@
-// A season's sign-up form, for parents. Anyone with the link can open it, signed in or not.
+// A program's sign-up form, for parents. Anyone with the link can open it, signed in or not.
+// It asks what the organization chose to ask (server/orgForm.js).
 // It shows nothing about anyone else: only the organization's name and the divisions to choose from.
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { api, GENDER_WORD, type PublicSignup } from '../api';
+import { api, GENDER_WORD, type PublicSignup, type PublicSignupSent } from '../api';
 
 const initials = (name: string) =>
   name
@@ -11,7 +12,8 @@ const initials = (name: string) =>
     .map((w) => w[0])
     .join('')
     .toUpperCase();
-const EMPTY = { name: '', grade: '', league_id: 0, parent_name: '', parent_email: '', parent_phone: '', parent2_name: '', parent2_email: '', parent2_phone: '', notes: '', website: '' };
+const EMPTY: PublicSignupSent = { name: '', grade: '', league_id: 0, parent_name: '', parent_email: '', parent_phone: '', parent2_name: '', parent2_email: '', parent2_phone: '', notes: '', requests: '', school: '', uniform_size: '', volunteer: false, waiver: false, custom: {}, website: '' };
+type TextKey = 'name' | 'grade' | 'parent_name' | 'parent_email' | 'parent_phone' | 'parent2_name' | 'parent2_email' | 'parent2_phone' | 'notes' | 'requests' | 'school' | 'uniform_size' | 'website';
 
 export default function SignUpForm() {
   const { code = '' } = useParams();
@@ -23,6 +25,8 @@ export default function SignUpForm() {
   /** The names of the players sent so far from this page. */
   const [sent, setSent] = useState<string[]>([]);
   const [done, setDone] = useState(false);
+  /** Whether the last player sent went on a waitlist. */
+  const [waitlisted, setWaitlisted] = useState(false);
   /** Whether the fields for a second parent are showing. */
   const [second, setSecond] = useState(false);
   useEffect(() => {
@@ -34,7 +38,7 @@ export default function SignUpForm() {
       })
       .catch((e) => setError((e as Error).message));
   }, [code]);
-  const set = (k: keyof typeof EMPTY) => (e: { target: { value: string } }) => setB((old) => ({ ...old, [k]: e.target.value }));
+  const set = (k: TextKey) => (e: { target: { value: string } }) => setB((old) => ({ ...old, [k]: e.target.value }));
 
   if (error)
     return (
@@ -53,7 +57,8 @@ export default function SignUpForm() {
     e.preventDefault();
     setBusy(true);
     try {
-      await api.sendPublicSignup(code, second ? b : { ...b, parent2_name: '', parent2_email: '', parent2_phone: '' });
+      const r = await api.sendPublicSignup(code, second ? b : { ...b, parent2_name: '', parent2_email: '', parent2_phone: '' });
+      setWaitlisted(r.waitlist);
       setSent((list) => [...list, b.name.trim()]);
       setDone(true);
       setProblem('');
@@ -62,6 +67,11 @@ export default function SignUpForm() {
     }
     setBusy(false);
   };
+  const q = form.form.questions;
+  const asks = (k: string) => q[k] !== 'off';
+  const must = (k: string) => q[k] === 'required';
+  const opt = (k: string) => (must(k) ? '' : ' (optional)');
+  const division = form.divisions.find((d) => d.id === b.league_id);
   return (
     <div className="pub" style={form.color ? ({ '--pub': form.color } as React.CSSProperties) : undefined}>
       <header className="pub-head">
@@ -85,9 +95,11 @@ export default function SignUpForm() {
           </div>
         ) : done ? (
           <div className="card">
-            <h2>{sent[sent.length - 1]} is signed up</h2>
+            <h2>{waitlisted ? `${sent[sent.length - 1]} is on the waitlist` : `${sent[sent.length - 1]} is signed up`}</h2>
             <p className="muted">
-              {form.org} has the details, and will be in touch about teams for {form.season}.
+              {waitlisted
+                ? `That division is full for ${form.season}, so ${form.org} has put them on its waitlist and will be in touch if a place opens.`
+                : `${form.org} has the details, and will be in touch about teams for ${form.season}.`}
             </p>
             {sent.length > 1 && <p className="muted small">Signed up from here so far: {sent.join(', ')}.</p>}
             <button
@@ -95,7 +107,7 @@ export default function SignUpForm() {
               className="btn"
               onClick={() => {
                 // A brother or sister: the parent's details stay filled in.
-                setB((old) => ({ ...old, name: '', grade: '', league_id: 0, notes: '' }));
+                setB((old) => ({ ...old, name: '', grade: '', league_id: 0, notes: '', requests: '', school: '', uniform_size: '', custom: {} }));
                 setDone(false);
               }}
             >
@@ -109,10 +121,12 @@ export default function SignUpForm() {
               <span className="field-label">Player's name</span>
               <input className="input" required maxLength={80} autoComplete="off" value={b.name} onChange={set('name')} />
             </label>
-            <label>
-              <span className="field-label">Age or grade</span>
-              <input className="input" maxLength={40} value={b.grade} onChange={set('grade')} placeholder="5th grade" />
-            </label>
+            {asks('grade') && (
+              <label>
+                <span className="field-label">Age or grade{opt('grade')}</span>
+                <input className="input" required={must('grade')} maxLength={40} value={b.grade} onChange={set('grade')} placeholder="5th grade" />
+              </label>
+            )}
             {form.divisions.length > 0 && (
               <label>
                 <span className="field-label">Division</span>
@@ -120,12 +134,56 @@ export default function SignUpForm() {
                   <option value={0}>Not sure</option>
                   {form.divisions.map((d) => (
                     <option key={d.id} value={d.id}>
-                      {[d.sport, d.name, GENDER_WORD[d.gender], d.age_group].filter(Boolean).join(' · ')}
+                      {[d.sport, d.name, GENDER_WORD[d.gender], d.age_group, d.full ? 'full, waitlist only' : ''].filter(Boolean).join(' · ')}
                     </option>
                   ))}
                 </select>
               </label>
             )}
+            {division?.full && <p className="muted small">{division.name} is full. You can still sign up: the player goes on its waitlist, and {form.org} will be in touch if a place opens.</p>}
+            {asks('school') && (
+              <label>
+                <span className="field-label">School{opt('school')}</span>
+                <input className="input" required={must('school')} maxLength={80} value={b.school} onChange={set('school')} />
+              </label>
+            )}
+            {asks('uniform_size') && (
+              <label>
+                <span className="field-label">Uniform size{opt('uniform_size')}</span>
+                <select className="input" required={must('uniform_size')} value={b.uniform_size} onChange={set('uniform_size')}>
+                  <option value="">Choose a size</option>
+                  {form.sizes.map((x) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {asks('request') && (
+              <label>
+                <span className="field-label">A teammate or coach they would like to be with{opt('request')}</span>
+                <input className="input" required={must('request')} maxLength={200} value={b.requests} onChange={set('requests')} />
+              </label>
+            )}
+            {form.form.custom.map((cq) => (
+              <label key={cq.id}>
+                <span className="field-label">
+                  {cq.label}
+                  {cq.required ? '' : ' (optional)'}
+                </span>
+                {cq.kind === 'text' ? (
+                  <input className="input" required={cq.required} maxLength={500} value={String(b.custom[cq.id] ?? '')} onChange={(e) => setB((old) => ({ ...old, custom: { ...old.custom, [cq.id]: e.target.value } }))} />
+                ) : (
+                  <select className="input" required={cq.required} value={String(b.custom[cq.id] ?? '')} onChange={(e) => setB((old) => ({ ...old, custom: { ...old.custom, [cq.id]: e.target.value } }))}>
+                    <option value="">Choose</option>
+                    {(cq.kind === 'yesno' ? ['yes', 'no'] : cq.choices).map((x) => (
+                      <option key={x} value={x}>
+                        {cq.kind === 'yesno' ? (x === 'yes' ? 'Yes' : 'No') : x}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </label>
+            ))}
             <h2>A parent or guardian</h2>
             <label>
               <span className="field-label">Your name</span>
@@ -135,11 +193,19 @@ export default function SignUpForm() {
               <span className="field-label">Email address</span>
               <input className="input" type="email" required maxLength={200} autoComplete="email" value={b.parent_email} onChange={set('parent_email')} />
             </label>
-            <label>
-              <span className="field-label">Phone number (optional)</span>
-              <input className="input" type="tel" maxLength={40} autoComplete="tel" value={b.parent_phone} onChange={set('parent_phone')} />
-            </label>
-            {second ? (
+            {asks('phone') && (
+              <label>
+                <span className="field-label">Phone number{opt('phone')}</span>
+                <input className="input" type="tel" required={must('phone')} maxLength={40} autoComplete="tel" value={b.parent_phone} onChange={set('parent_phone')} />
+              </label>
+            )}
+            {asks('volunteer') && (
+              <label className="check">
+                <input type="checkbox" checked={b.volunteer} onChange={(e) => setB((old) => ({ ...old, volunteer: e.target.checked }))} />
+                <span>I am willing to coach or help out</span>
+              </label>
+            )}
+            {!asks('second_guardian') ? null : second ? (
               <>
                 <div className="su-second">
                   <h2>A second parent or guardian</h2>
@@ -165,10 +231,22 @@ export default function SignUpForm() {
                 + Add a second parent or guardian
               </button>
             )}
-            <label>
-              <span className="field-label">Anything the coach should know (optional)</span>
-              <textarea className="input" rows={3} maxLength={1000} value={b.notes} onChange={set('notes')} />
-            </label>
+            {asks('notes') && (
+              <label>
+                <span className="field-label">Anything the coach should know (optional)</span>
+                <textarea className="input" rows={3} maxLength={1000} value={b.notes} onChange={set('notes')} />
+              </label>
+            )}
+            {asks('waiver') && (
+              <>
+                <h2>Waiver and code of conduct</h2>
+                <div className="su-waiver">{form.form.waiver_text}</div>
+                <label className="check">
+                  <input type="checkbox" required checked={b.waiver} onChange={(e) => setB((old) => ({ ...old, waiver: e.target.checked }))} />
+                  <span>I have read this and agree, as the player's parent or guardian</span>
+                </label>
+              </>
+            )}
             {/* Left empty by people, who never see it. */}
             <input className="su-trap" tabIndex={-1} autoComplete="off" aria-hidden="true" value={b.website} onChange={set('website')} />
             {problem && <p className="error">{problem}</p>}

@@ -18,13 +18,20 @@
 // and until when. Nothing here takes payment.
 import crypto from 'node:crypto';
 import { all, db, get, run, tx } from './db.js';
-import { can, enter, membership, permsOf, titleOf as shareTitle } from './communities.js';
+import { can, enter, everyPower, membership, permsOf, titleOf as shareTitle } from './communities.js';
+import { SCOPED_ROLES, clearRolesOn, covers, coversTeam, giveRole, nodeOfRequest, rolesOut, scopedRoles, takeRole } from './orgRoles.js';
 import { isSystemAdmin } from './auth.js';
 import { publicBase } from './invites.js';
 import { mailerStatus, sendMail } from './mailer.js';
 import { notify } from './notices.js';
 import { createWorkspace, seedSport } from './seed.js';
 import { mountSignups, mountSignupsPublic, seasonHasSignups, waitingCount } from './orgSignups.js';
+import { FEATURES, chosenTier, tierById } from './tiers.js';
+import { QUESTIONS, UNIFORM_SIZES, cleanForm } from './orgForm.js';
+import { clearReports, initScores, reportScore, reportsOf } from './orgScores.js';
+import { coachClashes, openings } from './orgSchedule.js';
+import { initMessages, mountMessages } from './orgMessages.js';
+import { PORTAL_LEVELS, applyPortalLevel } from './family.js';
 
 function addColumn(table, column, ddl) {
   const has = db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
@@ -44,10 +51,14 @@ addColumn('communities', 'public_slug', "TEXT DEFAULT ''");
 addColumn('communities', 'public_on', 'INTEGER DEFAULT 0');
 // Who sees which sport's drills, plays and practices: 'all' is everything for everyone, 'sport' keeps a coach to the sports they coach.
 addColumn('communities', 'library_scope', "TEXT DEFAULT 'all'");
+// How much families can do across all its teams: 'messages', 'view' or 'interactive' (server/family.js), or '' where it has not said.
+addColumn('communities', 'portal_level', "TEXT DEFAULT ''");
 // A member who coaches for the organization, and so uses one of its seats.
 addColumn('community_members', 'coach', 'INTEGER DEFAULT 0');
 // How many times other coaches took a copy of something shared.
 addColumn('community_shares', 'copies', 'INTEGER DEFAULT 0');
+// The division whose coaches something was shared with in particular.
+addColumn('community_shares', 'league_id', 'INTEGER');
 addColumn('teams', 'community_id', 'INTEGER');
 addColumn('teams', 'league_id', 'INTEGER');
 // Who made a drill, play or plan. Only filled in inside an organization's workspace, where many people work.
@@ -143,15 +154,77 @@ CREATE TABLE IF NOT EXISTS org_sports (
 );
 CREATE INDEX IF NOT EXISTS idx_org_sports ON org_sports(season_id);
 `);
+// A program's own sign-up form (server/orgSignups.js): whether it is open, the code in its link, the
+// last day it takes sign-ups ('' for no end), and what it asks (server/orgForm.js).
+addColumn('org_sports', 'signup_open', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('org_sports', 'signup_code', "TEXT NOT NULL DEFAULT ''");
+addColumn('org_sports', 'signup_closes', "TEXT NOT NULL DEFAULT ''");
+addColumn('org_sports', 'form_json', "TEXT NOT NULL DEFAULT '{}'");
+const newCode = () => crypto.randomBytes(9).toString('base64url');
+// Every program has its link from the start, so it can be shared before the form is opened.
+for (const sp of all("SELECT id FROM org_sports WHERE signup_code=''")) run('UPDATE org_sports SET signup_code=? WHERE id=?', newCode(), sp.id);
 /** The sport as the season spells it. It is added to the season the first time a division plays it. */
 function seasonSport(communityId, seasonId, name) {
   const hit = get('SELECT name FROM org_sports WHERE season_id=? AND lower(name)=lower(?)', seasonId, name);
   if (hit) return hit.name;
-  run('INSERT INTO org_sports (community_id, season_id, name) VALUES (?,?,?)', communityId, seasonId, name);
+  run('INSERT INTO org_sports (community_id, season_id, name, signup_code) VALUES (?,?,?,?)', communityId, seasonId, name, newCode());
   return name;
 }
 // Divisions from before sports were a step of their own.
 for (const l of all('SELECT DISTINCT community_id, season_id, sport FROM org_leagues')) seasonSport(l.community_id, l.season_id, l.sport);
+
+// A sport in a season is a program: "Winter 2027 Basketball". When it runs, and where it stands:
+// 'setup' while it is being put together, 'active' once it runs, 'archived' when it is over.
+addColumn('org_sports', 'starts_on', "TEXT NOT NULL DEFAULT ''");
+addColumn('org_sports', 'ends_on', "TEXT NOT NULL DEFAULT ''");
+addColumn('org_sports', 'status', "TEXT NOT NULL DEFAULT 'active'");
+// A division: how its players are grouped ('grade' | 'age' | 'custom'), a level within that (A, B, Rec) where the
+// organization has them, how many players it has room for (0 for no limit), and whether standings are kept.
+addColumn('org_leagues', 'group_kind', "TEXT NOT NULL DEFAULT ''");
+addColumn('org_leagues', 'level', "TEXT NOT NULL DEFAULT ''");
+addColumn('org_leagues', 'capacity', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('org_leagues', 'standings', 'INTEGER NOT NULL DEFAULT 1');
+// When its teams were published to coaches. Until then, who is on which team is a draft only its managers see (server/orgSignups.js).
+addColumn('org_leagues', 'published_at', "TEXT NOT NULL DEFAULT ''");
+// A team's color, as '#rrggbb' or '', and its level, for clubs that field A, B and C teams.
+addColumn('teams', 'color', "TEXT DEFAULT ''");
+addColumn('teams', 'level', "TEXT DEFAULT ''");
+// An opponent from outside the organization, by name, for when club and travel teams arrive. Not used yet.
+addColumn('org_games', 'away_name', "TEXT NOT NULL DEFAULT ''");
+
+/** The names empty teams are given, with the color each is drawn in. */
+export const TEAM_COLORS = [
+  ['Red', '#d64545'], ['Blue', '#3b82f6'], ['Gold', '#d9a514'], ['Green', '#2f9e5b'], ['Black', '#3a3d42'], ['White', '#e8e8e4'], ['Purple', '#8b5cf6'], ['Orange', '#f08a24'],
+  ['Navy', '#27408b'], ['Maroon', '#8a2b3c'], ['Teal', '#149c9c'], ['Silver', '#a3a8ad'], ['Pink', '#e667a6'], ['Sky', '#5cb8f2'], ['Lime', '#9bd524'], ['Gray', '#6b7280'],
+];
+/** The color a team gets from its name alone: one called "Red" is red. '' for any other name. */
+const colorNamed = (name) => TEAM_COLORS.find(([n]) => n.toLowerCase() === String(name).trim().toLowerCase())?.[1] ?? '';
+// Done once: teams of organizations that were already named after a color take that color.
+if (!get("SELECT 1 AS ok FROM system_settings WHERE key='org_team_colors'")) {
+  for (const t of all("SELECT id, name FROM teams WHERE community_id IS NOT NULL AND COALESCE(color, '')=''")) if (colorNamed(t.name)) run('UPDATE teams SET color=? WHERE id=?', colorNamed(t.name), t.id);
+  run("INSERT INTO system_settings (key, value) VALUES ('org_team_colors', '1')");
+}
+const isColor = (v) => /^#[0-9a-f]{6}$/i.test(String(v ?? ''));
+const PROGRAM_STATES = ['setup', 'active', 'archived'];
+
+// Done once, when an admin of an organization came to be someone who can do everything in it.
+if (!get("SELECT 1 AS ok FROM system_settings WHERE key='org_admins_do_everything'")) {
+  run("UPDATE community_members SET perms_json=? WHERE role='admin' AND community_id IN (SELECT id FROM communities WHERE plan='organization')", everyPower());
+  run("INSERT INTO system_settings (key, value) VALUES ('org_admins_do_everything', '1')");
+}
+
+// When a field or gym is the organization's to use: a day of the week (0 is Sunday), from a time to a time.
+db.exec(`
+CREATE TABLE IF NOT EXISTS org_venue_slots (
+  id INTEGER PRIMARY KEY,
+  community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+  venue_id INTEGER NOT NULL REFERENCES org_venues(id) ON DELETE CASCADE,
+  day INTEGER NOT NULL, start_time TEXT NOT NULL, end_time TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_org_venue_slots ON org_venue_slots(venue_id);
+`);
+initScores();
+initMessages();
 
 const INVITE_DAYS = 14;
 const str = (v, max = 200) => String(v ?? '').slice(0, max);
@@ -170,6 +243,13 @@ const today = () => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? ''));
+/** This week, Monday to Sunday, as two dates. */
+const thisWeek = () => {
+  const d = new Date();
+  const iso = (x) => `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`;
+  const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+  return [iso(monday), iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6))];
+};
 const isTime = (v) => /^\d{2}:\d{2}$/.test(String(v ?? ''));
 const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && e.length <= 254;
 const lastId = (r) => Number(r.lastInsertRowid);
@@ -179,9 +259,13 @@ export const isOrg = (c) => !!c && c.plan === 'organization';
 export const lapsed = (c) => isOrg(c) && !!c.plan_expires && c.plan_expires < today();
 const lapsedMessage = (c) => `The organization plan for ${c.name} ended on ${c.plan_expires}. Everything is still here to read, but nothing can be changed until the plan is renewed.`;
 
+// A coach who pays for Dime Coach themselves coaches for the organization on their own account, and
+// uses none of its seats. A seat is for a coach the organization brings in, and for each invitation
+// it has out to one, who will have no account of their own when they come.
 export const seatsUsed = (communityId) =>
-  get('SELECT (SELECT COUNT(*) FROM community_members WHERE community_id=? AND coach=1) + (SELECT COUNT(*) FROM org_invites WHERE community_id=? AND coach=1) AS n', communityId, communityId).n;
-const seatFree = (c) => seatsUsed(c.id) < (c.seats || 0);
+  get('SELECT (SELECT COUNT(*) FROM community_members m JOIN users u ON u.id=m.user_id WHERE m.community_id=? AND m.coach=1 AND COALESCE(u.paid, 0)=0) + (SELECT COUNT(*) FROM org_invites WHERE community_id=? AND coach=1) AS n', communityId, communityId).n;
+/** Whether someone can be made a coach: there is a seat for them, or they need none. */
+const seatFree = (c, userId = 0) => seatsUsed(c.id) < (c.seats || 0) || (!!userId && !!get('SELECT paid FROM users WHERE id=?', userId)?.paid);
 const noSeat = (c) => `All ${c.seats || 0} coach seats of ${c.name} are in use. Free one by removing a coach or cancelling an invitation, or ask for more seats.`;
 
 /** What every member is told about the plan a community is on. */
@@ -189,7 +273,8 @@ export function orgSummary(c) {
   if (!isOrg(c)) return { plan: 'group', org: null };
   return {
     plan: 'organization',
-    org: { seats: c.seats || 0, seats_used: seatsUsed(c.id), expires: c.plan_expires || '', lapsed: lapsed(c), brand_color: c.brand_color || '', public_on: !!c.public_on, public_slug: c.public_slug || '', library_scope: c.library_scope === 'sport' ? 'sport' : 'all' },
+    // The plan it is on, and what that includes. With none chosen nothing is held back.
+    org: { portal_level: PORTAL_LEVELS.includes(c.portal_level) ? c.portal_level : '', tier: tierById(c.tier_id), features: FEATURES.map(({ key, label }) => ({ key, label, on: tierById(c.tier_id)?.features[key] ?? true })), seats: c.seats || 0, seats_used: seatsUsed(c.id), expires: c.plan_expires || '', lapsed: lapsed(c), brand_color: c.brand_color || '', public_on: !!c.public_on, public_slug: c.public_slug || '', library_scope: c.library_scope === 'sport' ? 'sport' : 'all' },
   };
 }
 
@@ -231,8 +316,11 @@ export function orgOfTeam(teamId) {
 export function orgAccess(user, teamId) {
   const team = get('SELECT community_id FROM teams WHERE id=?', Number(teamId));
   const m = team?.community_id ? membership(team.community_id, user.id) : null;
-  if (!m || !can(m, 'leagues')) return null;
-  const rosters = can(m, 'rosters');
+  if (!m || m.status !== 'active') return null;
+  // An admin, or someone whose role on the team's program or division reaches it (server/orgRoles.js).
+  const reach = (power) => can(m, power) || coversTeam(team.community_id, user.id, power, teamId);
+  if (!reach('leagues')) return null;
+  const rosters = reach('rosters');
   return { title: 'Organization admin', perms: { plans: true, drills: true, plays: true, resources: true, schedule: true, manage: true, roster: rosters, contacts: rosters } };
 }
 /**
@@ -503,6 +591,11 @@ function gamesOut(c, where = '', ...params) {
   const live = all("SELECT id, date, start_time, duration_min, home_team_id, away_team_id, venue_id FROM org_games WHERE community_id=? AND status IN ('scheduled', 'final')", c.id);
   const byDate = new Map();
   for (const g of live) byDate.set(g.date, [...(byDate.get(g.date) ?? []), g]);
+  // Coaches with two of their teams playing at once.
+  const coaches = new Map();
+  for (const r of all('SELECT s.team_id, s.user_id, u.name FROM team_staff s JOIN teams t ON t.id=s.team_id JOIN users u ON u.id=s.user_id WHERE t.community_id=?', c.id)) coaches.set(r.team_id, [...(coaches.get(r.team_id) ?? []), r]);
+  const torn = coachClashes(live, coaches);
+  const now = today();
   return games.map((g) => {
     const warnings = [];
     if (g.status === 'scheduled' || g.status === 'final')
@@ -517,10 +610,22 @@ function gamesOut(c, where = '', ...params) {
       home_team_id: g.home_team_id, away_team_id: g.away_team_id, home: g.home ?? 'Removed team', away: g.away ?? 'Removed team',
       venue_id: g.venue_id ?? null, venue: g.venue ?? '', status: g.status, home_score: g.home_score, away_score: g.away_score, notes: g.notes,
       warnings: [...new Set(warnings)],
+      // What needs fixing about it: nowhere to play, a field or team booked twice, a coach in two places, two scores that disagree.
+      flags: [
+        ...(g.status === 'scheduled' && g.date >= now && !g.venue_id ? ['no_venue'] : []),
+        ...(g.status === 'scheduled' && warnings.length ? ['double'] : []),
+        ...(g.status === 'scheduled' && g.date >= now && torn.has(g.id) ? ['coach'] : []),
+        ...(g.score_state === 'disputed' ? ['disputed'] : []),
+      ],
+      torn: torn.get(g.id) ?? [],
+      score_state: g.score_state || '',
+      reports: g.score_state === 'reported' || g.score_state === 'disputed' ? reportsOf(g.id) : [],
     };
   });
 }
 function standingsOf(c, leagueId) {
+  // A division that keeps no standings has none to show, to its managers or on the public page.
+  if (get('SELECT standings FROM org_leagues WHERE id=? AND community_id=?', leagueId, c.id)?.standings === 0) return [];
   const rows = new Map(all('SELECT id, name FROM teams WHERE community_id=? AND league_id=? ORDER BY name COLLATE NOCASE', c.id, leagueId).map((t) => [t.id, { team_id: t.id, team: t.name, played: 0, won: 0, lost: 0, tied: 0, points_for: 0, points_against: 0 }]));
   for (const g of all("SELECT * FROM org_games WHERE community_id=? AND league_id=? AND status='final' AND home_score IS NOT NULL AND away_score IS NOT NULL", c.id, leagueId)) {
     for (const [mine, theirs, us, them] of [[g.home_team_id, g.away_team_id, g.home_score, g.away_score], [g.away_team_id, g.home_team_id, g.away_score, g.home_score]]) {
@@ -599,10 +704,16 @@ function complianceState(row) {
 export function mountOrgs(app) {
   /** Loads an organization and the caller's place in it. Answers the request itself when it cannot go ahead. */
   function orgEnter(req, res, { perm = '', admin = false, write = false } = {}) {
-    const at = enter(req, res, perm ? { perm } : {});
+    const at = enter(req, res);
     if (!at) return null;
     if (!isOrg(at.c)) {
       res.status(400).json({ error: 'This is only for communities on the organization plan.' });
+      return null;
+    }
+    // A power is held by an admin over the whole organization, or by someone whose role on a program
+    // or a division reaches what this request is aimed at (server/orgRoles.js).
+    if (perm && !can(at.m, perm) && !covers(scopedRoles(at.c.id, req.user.id), perm, nodeOfRequest(req, at.c.id))) {
+      res.status(403).json({ error: 'You have not been given permission to do that in this organization.' });
       return null;
     }
     if (admin && at.m.role === 'member') {
@@ -623,37 +734,58 @@ export function mountOrgs(app) {
     const c = fresh(c0);
     const p = permsOf(m);
     const teams = all(
-      `SELECT t.id, t.name, t.league_id, (SELECT name FROM sports WHERE id=t.sport_id) AS sport, (SELECT COUNT(*) FROM players WHERE team_id=t.id AND active=1) AS players
+      `SELECT t.id, t.name, t.league_id, t.color, t.level, (SELECT name FROM sports WHERE id=t.sport_id) AS sport, (SELECT COUNT(*) FROM players WHERE team_id=t.id AND active=1) AS players,
+              (SELECT COUNT(*) FROM plans WHERE team_id=t.id AND COALESCE(is_template, 0)=0 AND COALESCE(is_game, 0)=0 AND kind='practice' AND date BETWEEN ? AND ?) AS plans_week
          FROM teams t WHERE t.community_id=? ORDER BY t.name COLLATE NOCASE`,
-      c.id,
-    ).map((t) => {
+      ...thisWeek(), c.id,
+    ).map(({ plans_week, ...t }) => {
       const coaches = coachesOf(t.id);
-      return { ...t, coaches, mine: coaches.some((s) => s.user_id === m.user_id), can_open: p.leagues || coaches.some((s) => s.user_id === m.user_id) };
+      // Whether its coach has a practice planned for this week, Monday to Sunday.
+      return { ...t, color: t.color || '', level: t.level || '', plan_week: plans_week > 0, coaches, mine: coaches.some((s) => s.user_id === m.user_id), can_open: p.leagues || coaches.some((s) => s.user_id === m.user_id) };
     });
     const out = {
       ...orgSummary(c),
       can: p,
       seasons: all('SELECT id, name, archived FROM org_seasons WHERE community_id=? ORDER BY archived, id DESC', c.id).map((s) => ({ ...s, archived: !!s.archived })),
-      sports: all('SELECT id, season_id, name FROM org_sports WHERE community_id=? ORDER BY name COLLATE NOCASE', c.id),
-      leagues: all('SELECT id, season_id, name, sport, age_group, gender FROM org_leagues WHERE community_id=? ORDER BY name COLLATE NOCASE', c.id),
+      sports: all('SELECT sp.*, s.archived FROM org_sports sp JOIN org_seasons s ON s.id=sp.season_id WHERE sp.community_id=? ORDER BY sp.name COLLATE NOCASE', c.id).map((sp) => ({
+        id: sp.id, season_id: sp.season_id, name: sp.name, starts_on: sp.starts_on, ends_on: sp.ends_on, status: sp.status,
+        // Its sign-up form. `open` is whether a family opening the link today can sign up.
+        registration: {
+          on: !!sp.signup_open, open: !!sp.signup_open && !sp.archived && sp.status !== 'archived' && !lapsed(c) && (!sp.signup_closes || sp.signup_closes >= today()),
+          code: sp.signup_code, closes_on: sp.signup_closes, form: cleanForm(parse(sp.form_json, {})),
+        },
+      })),
+      form_questions: QUESTIONS.map(({ key, label, about, states }) => ({ key, label, about, states: states ?? ['off', 'optional', 'required'] })),
+      uniform_sizes: UNIFORM_SIZES,
+      leagues: all('SELECT id, season_id, name, sport, age_group, gender, group_kind, level, capacity, standings, published_at, coach_scores FROM org_leagues WHERE community_id=? ORDER BY name COLLATE NOCASE', c.id).map(({ published_at, ...l }) => ({ ...l, standings: !!l.standings, published: !!published_at, coach_scores: !!l.coach_scores })),
+      team_colors: TEAM_COLORS.map(([name, color]) => ({ name, color })),
       teams,
-      venues: all('SELECT id, name, address FROM org_venues WHERE community_id=? ORDER BY name COLLATE NOCASE', c.id),
+      venues: all('SELECT id, name, address FROM org_venues WHERE community_id=? ORDER BY name COLLATE NOCASE', c.id).map((v) => ({ ...v, slots: all('SELECT id, day, start_time, end_time FROM org_venue_slots WHERE venue_id=? ORDER BY day, start_time', v.id) })),
       requirements: [],
       people: [],
       invites: [],
+      roles: [],
+      role_kinds: [],
+      // The parts of the tree this person looks after without being an admin.
+      my_roles: scopedRoles(c.id, m.user_id),
       // Players signed up for a season still running who are not on a team yet.
       waiting: p.leagues ? waitingCount(c.id) : 0,
     };
     // The list of people, their seats and their paperwork is for those who manage people or leagues.
     if (!p.people && !p.leagues) return out;
+    // Who looks after one program or one division, and the roles there are to give.
+    out.roles = rolesOut(c.id);
+    out.role_kinds = Object.entries(SCOPED_ROLES).map(([key, r]) => ({ key, label: r.label, scope: r.scope }));
     out.requirements = all('SELECT id, name FROM org_requirements WHERE community_id=? ORDER BY id', c.id);
     const done = all('SELECT x.* FROM org_compliance x JOIN org_requirements r ON r.id=x.requirement_id WHERE r.community_id=?', c.id);
     out.people = all(
-      `SELECT u.id, u.name, u.email, u.last_action_at, u.last_login_at, cm.role, cm.coach FROM community_members cm JOIN users u ON u.id=cm.user_id
+      `SELECT u.id, u.name, u.email, u.paid, u.last_action_at, u.last_login_at, cm.role, cm.coach FROM community_members cm JOIN users u ON u.id=cm.user_id
         WHERE cm.community_id=? AND cm.status='active' ORDER BY u.name COLLATE NOCASE`,
       c.id,
     ).map((u) => ({
       id: u.id, name: u.name, email: p.people ? u.email : undefined, role: u.role, coach: !!u.coach,
+      // Coaches on an account of their own, which uses no seat; otherwise on one of the organization's.
+      own: !!u.paid,
       last_active_at: p.people ? u.last_action_at || u.last_login_at || null : undefined,
       teams: teams.filter((t) => t.coaches.some((s) => s.user_id === u.id)).map((t) => ({ id: t.id, name: t.name, title: t.coaches.find((s) => s.user_id === u.id).title })),
       compliance: p.people
@@ -674,6 +806,29 @@ export function mountOrgs(app) {
   app.get('/api/communities/:id/org', (req, res) => {
     const at = orgEnter(req, res);
     if (at) send(res, at);
+  });
+
+  // --- Roles on one program or one division: given and taken back by admins ---------
+  app.post('/api/communities/:id/org/roles', (req, res) => {
+    const at = orgEnter(req, res, { admin: true, write: true });
+    if (!at) return;
+    if (!can(at.m, 'people')) return res.status(403).json({ error: 'You have not been given permission to do that in this organization.' });
+    const problem = giveRole(at.c.id, { userId: req.body.user_id, role: str(req.body.role, 40), scopeId: req.body.scope_id, by: req.user.id });
+    if (problem) return res.status(400).json({ error: problem });
+    const given = rolesOut(at.c.id).find((r) => r.user_id === Number(req.body.user_id) && r.scope_id === Number(req.body.scope_id) && r.role === req.body.role);
+    if (given) audit(at.c, req, `Made ${given.name} ${given.label.toLowerCase()} of ${given.place}`);
+    send(res, at);
+  });
+  app.delete('/api/communities/:id/org/roles/:roleId', (req, res) => {
+    const at = orgEnter(req, res, { admin: true, write: true });
+    if (!at) return;
+    if (!can(at.m, 'people')) return res.status(403).json({ error: 'You have not been given permission to do that in this organization.' });
+    const had = rolesOut(at.c.id).find((r) => r.id === Number(req.params.roleId));
+    if (had) {
+      takeRole(at.c.id, had.id);
+      audit(at.c, req, `${had.name} is no longer ${had.label.toLowerCase()} of ${had.place}`);
+    }
+    send(res, at);
   });
 
   /** How the organization is being used, in totals: for its admins. Nothing here says what any one person did. */
@@ -738,7 +893,7 @@ export function mountOrgs(app) {
     if (user?.status === 'active') {
       const m = membership(c.id, user.id);
       if (m?.status === 'active' && (!coach || m.coach) && !team) return { ok: false, error: `${user.name} is already in ${c.name}.` };
-      if (coach && !m?.coach && !seatFree(c)) return { ok: false, error: noSeat(c) };
+      if (coach && !m?.coach && !seatFree(c, user.id)) return { ok: false, error: noSeat(c) };
       if (m) run("UPDATE community_members SET status='active', coach=MAX(coach, ?) WHERE community_id=? AND user_id=?", coach ? 1 : 0, c.id, user.id);
       else run("INSERT INTO community_members (community_id, user_id, role, status, invited_by, coach) VALUES (?,?,'member','active',?,?)", c.id, user.id, req.user.id, coach ? 1 : 0);
       if (team && coach) assign(c, team, user.id, title, req.user.id);
@@ -809,7 +964,7 @@ export function mountOrgs(app) {
     if (!target || target.status !== 'active') return res.status(404).json({ error: 'Not found' });
     const who = get('SELECT name FROM users WHERE id=?', target.user_id)?.name ?? 'Someone';
     if (req.body.coach === true && !target.coach) {
-      if (!seatFree(at.c)) return res.status(400).json({ error: noSeat(at.c) });
+      if (!seatFree(at.c, target.user_id)) return res.status(400).json({ error: noSeat(at.c) });
       run('UPDATE community_members SET coach=1 WHERE community_id=? AND user_id=?', at.c.id, target.user_id);
       audit(at.c, req, `Gave ${who} a coach seat`);
     } else if (req.body.coach === false && target.coach) {
@@ -931,9 +1086,9 @@ export function mountOrgs(app) {
       let teams = 0;
       for (const sp of all('SELECT name FROM org_sports WHERE season_id=?', s.id)) seasonSport(at.c.id, seasonId, sp.name);
       for (const l of all('SELECT * FROM org_leagues WHERE season_id=?', s.id)) {
-        const leagueId = lastId(run('INSERT INTO org_leagues (community_id, season_id, name, sport, age_group, gender) VALUES (?,?,?,?,?,?)', at.c.id, seasonId, l.name, l.sport, l.age_group, l.gender));
+        const leagueId = lastId(run('INSERT INTO org_leagues (community_id, season_id, name, sport, age_group, gender, group_kind, level, capacity, standings) VALUES (?,?,?,?,?,?,?,?,?,?)', at.c.id, seasonId, l.name, l.sport, l.age_group, l.gender, l.group_kind, l.level, l.capacity, l.standings));
         for (const t of all('SELECT * FROM teams WHERE community_id=? AND league_id=?', at.c.id, l.id)) {
-          const teamId = lastId(run('INSERT INTO teams (owner_id, sport_id, name, season, notes, community_id, league_id) VALUES (?,?,?,?,?,?,?)', t.owner_id, t.sport_id, t.name, name, '', at.c.id, leagueId));
+          const teamId = lastId(run('INSERT INTO teams (owner_id, sport_id, name, season, notes, community_id, league_id, color, level) VALUES (?,?,?,?,?,?,?,?,?)', t.owner_id, t.sport_id, t.name, name, '', at.c.id, leagueId, t.color || '', t.level || ''));
           if (req.body.keep_coaches)
             run('INSERT INTO team_staff (team_id, user_id, title, perms_json, added_by) SELECT ?, user_id, title, perms_json, ? FROM team_staff WHERE team_id=?', teamId, req.user.id, t.id);
           teams++;
@@ -959,6 +1114,69 @@ export function mountOrgs(app) {
     audit(at.c, req, `Added ${name} to ${s.name}`);
     send(res, at);
   });
+  app.put('/api/communities/:id/org/sports/:sportId', (req, res) => {
+    const at = orgEnter(req, res, { perm: 'leagues', write: true });
+    if (!at) return;
+    const sp = get('SELECT * FROM org_sports WHERE id=? AND community_id=?', Number(req.params.sportId), at.c.id);
+    if (!sp) return res.status(404).json({ error: 'Not found' });
+    const b = req.body;
+    const day = (v, was) => (v === undefined ? was : isDate(v) ? v : '');
+    const starts = day(b.starts_on, sp.starts_on);
+    const ends = day(b.ends_on, sp.ends_on);
+    if (starts && ends && ends < starts) return res.status(400).json({ error: 'The last day comes before the first.' });
+    run('UPDATE org_sports SET starts_on=?, ends_on=?, status=? WHERE id=?', starts, ends, PROGRAM_STATES.includes(b.status) ? b.status : sp.status, sp.id);
+    send(res, at);
+  });
+  /**
+   * A new program, from the four steps of setting one up: a sport in a season (the season is made
+   * when it is new), its divisions, and empty teams in each, named after colors. All of it or none.
+   */
+  app.post('/api/communities/:id/org/programs', (req, res) => {
+    const at = orgEnter(req, res, { perm: 'leagues', admin: true, write: true });
+    if (!at) return;
+    const b = req.body;
+    const sport = str(b.sport, 40).trim();
+    if (!sport) return res.status(400).json({ error: 'Choose the sport.' });
+    const old = b.season_id ? get('SELECT * FROM org_seasons WHERE id=? AND community_id=?', Number(b.season_id), at.c.id) : null;
+    const seasonName = old ? old.name : str(b.season_name, 60).trim();
+    if (!seasonName) return res.status(400).json({ error: 'Name the season, such as "Winter 2027".' });
+    if (old && get('SELECT 1 AS ok FROM org_sports WHERE season_id=? AND lower(name)=lower(?)', old.id, sport)) return res.status(400).json({ error: `${old.name} already has ${sport}. Open it under Programs to add divisions.` });
+    const starts = isDate(b.starts_on) ? b.starts_on : '';
+    const ends = isDate(b.ends_on) ? b.ends_on : '';
+    if (starts && ends && ends < starts) return res.status(400).json({ error: 'The last day comes before the first.' });
+    const kind = ['grade', 'age', 'custom'].includes(b.group_kind) ? b.group_kind : 'custom';
+    const divisions = (Array.isArray(b.divisions) ? b.divisions : []).slice(0, 80).map((d) => ({
+      name: str(d?.name, 60).trim(), gender: gender(d?.gender), age_group: str(d?.age_group, 40).trim(), level: str(d?.level, 20).trim(),
+      teams: Math.max(0, Math.min(TEAM_COLORS.length, Math.round(Number(d?.teams)) || 0)), capacity: Math.max(0, Math.min(5000, Math.round(Number(d?.capacity)) || 0)),
+    })).filter((d) => d.name);
+    if (!divisions.length) return res.status(400).json({ error: 'Choose at least one division.' });
+    const seen = new Set();
+    for (const d of divisions) {
+      if (seen.has(d.name.toLowerCase())) return res.status(400).json({ error: `Two divisions are called "${d.name}". Give each its own name.` });
+      seen.add(d.name.toLowerCase());
+    }
+    let made;
+    tx(() => {
+      const seasonId = old ? old.id : lastId(run('INSERT INTO org_seasons (community_id, name) VALUES (?,?)', at.c.id, seasonName));
+      const spelled = seasonSport(at.c.id, seasonId, sport);
+      const program = get('SELECT id FROM org_sports WHERE season_id=? AND lower(name)=lower(?)', seasonId, spelled);
+      run("UPDATE org_sports SET starts_on=?, ends_on=?, status='setup' WHERE id=?", starts, ends, program.id);
+      const ownerId = ensureWorkspace(at.c);
+      const sportId = sportFor(ownerId, spelled);
+      let teams = 0;
+      for (const d of divisions) {
+        const leagueId = lastId(run('INSERT INTO org_leagues (community_id, season_id, name, sport, age_group, gender, group_kind, level, capacity) VALUES (?,?,?,?,?,?,?,?,?)', at.c.id, seasonId, d.name, spelled, d.age_group, d.gender, kind, d.level, d.capacity));
+        for (const [name, color] of TEAM_COLORS.slice(0, d.teams)) {
+          run('INSERT INTO teams (owner_id, sport_id, name, season, notes, community_id, league_id, color, level) VALUES (?,?,?,?,?,?,?,?,?)', ownerId, sportId, name, seasonName, '', at.c.id, leagueId, color, d.level);
+          teams++;
+        }
+      }
+      made = { season_id: seasonId, sport_id: program.id, divisions: divisions.length, teams };
+    });
+    applyPortalLevel(at.c.id, at.c.portal_level, true);
+    audit(at.c, req, `Set up ${seasonName} ${sport}: ${divisions.length} ${divisions.length === 1 ? 'division' : 'divisions'} and ${made.teams} ${made.teams === 1 ? 'team' : 'teams'}`);
+    res.json({ ...orgOut(at.c, at.m), made });
+  });
   app.delete('/api/communities/:id/org/sports/:sportId', (req, res) => {
     const at = orgEnter(req, res, { perm: 'leagues', write: true });
     if (!at) return;
@@ -966,6 +1184,7 @@ export function mountOrgs(app) {
     if (!sp) return res.status(404).json({ error: 'Not found' });
     if (get('SELECT 1 AS ok FROM org_leagues WHERE season_id=? AND lower(sport)=lower(?)', sp.season_id, sp.name)) return res.status(400).json({ error: `${sp.name} still has divisions in ${sp.season}. Remove them first.` });
     run('DELETE FROM org_sports WHERE id=?', sp.id);
+    clearRolesOn(at.c.id, 'program', sp.id);
     audit(at.c, req, `Took ${sp.name} out of ${sp.season}`);
     send(res, at);
   });
@@ -990,7 +1209,16 @@ export function mountOrgs(app) {
     const l = get('SELECT * FROM org_leagues WHERE id=? AND community_id=?', Number(req.params.leagueId), at.c.id);
     if (!l) return res.status(404).json({ error: 'Not found' });
     // The sport stays as it was: the teams' drills and categories are that sport's.
-    run('UPDATE org_leagues SET name=?, age_group=?, gender=? WHERE id=?', str(req.body.name, 60).trim() || l.name, req.body.age_group === undefined ? l.age_group : str(req.body.age_group, 40).trim(), req.body.gender === undefined ? l.gender : gender(req.body.gender), l.id);
+    const b = req.body;
+    if (typeof b.coach_scores === 'boolean' && b.coach_scores !== !!l.coach_scores) {
+      run('UPDATE org_leagues SET coach_scores=? WHERE id=?', b.coach_scores ? 1 : 0, l.id);
+      audit(at.c, req, b.coach_scores ? `Coaches may submit scores in ${l.name}` : `Coaches no longer submit scores in ${l.name}`);
+    }
+    run('UPDATE org_leagues SET name=?, age_group=?, gender=?, level=?, capacity=?, standings=? WHERE id=?',
+      str(b.name, 60).trim() || l.name, b.age_group === undefined ? l.age_group : str(b.age_group, 40).trim(), b.gender === undefined ? l.gender : gender(b.gender),
+      b.level === undefined ? l.level : str(b.level, 20).trim(), b.capacity === undefined ? l.capacity : Math.max(0, Math.min(5000, Math.round(Number(b.capacity)) || 0)),
+      typeof b.standings === 'boolean' ? (b.standings ? 1 : 0) : l.standings, l.id);
+    if (typeof b.standings === 'boolean' && b.standings !== !!l.standings) audit(at.c, req, `Turned standings ${b.standings ? 'on' : 'off'} for ${l.name}`);
     send(res, at);
   });
   app.delete('/api/communities/:id/org/leagues/:leagueId', (req, res) => {
@@ -1001,6 +1229,7 @@ export function mountOrgs(app) {
     if (get('SELECT 1 AS ok FROM teams WHERE community_id=? AND league_id=?', at.c.id, l.id)) return res.status(400).json({ error: 'This division still has teams in it. Remove or move them first.' });
     for (const g of all('SELECT id FROM org_games WHERE league_id=?', l.id)) run('DELETE FROM events WHERE uid=?', `league-${g.id}`);
     run('DELETE FROM org_leagues WHERE id=?', l.id);
+    clearRolesOn(at.c.id, 'division', l.id);
     audit(at.c, req, `Deleted the division "${l.name}"`);
     send(res, at);
   });
@@ -1011,6 +1240,25 @@ export function mountOrgs(app) {
     const name = str(req.body.name, 80).trim();
     if (!name) return res.status(400).json({ error: 'Name the field or gym, such as "Lincoln Park, Field 2".' });
     run('INSERT INTO org_venues (community_id, name, address) VALUES (?,?,?)', at.c.id, name, str(req.body.address, 200).trim());
+    send(res, at);
+  });
+  app.post('/api/communities/:id/org/venues/:venueId/slots', (req, res) => {
+    const at = orgEnter(req, res, { perm: 'leagues', write: true });
+    if (!at) return;
+    const v = get('SELECT id FROM org_venues WHERE id=? AND community_id=?', Number(req.params.venueId), at.c.id);
+    if (!v) return res.status(404).json({ error: 'Not found' });
+    const day = Number(req.body.day);
+    if (!(Number.isInteger(day) && day >= 0 && day <= 6)) return res.status(400).json({ error: 'Choose the day of the week.' });
+    if (!isTime(req.body.start_time) || !isTime(req.body.end_time)) return res.status(400).json({ error: 'Give the time it is yours from, and the time it is yours until.' });
+    if (req.body.end_time <= req.body.start_time) return res.status(400).json({ error: 'The end comes before the start.' });
+    if (get('SELECT COUNT(*) AS n FROM org_venue_slots WHERE venue_id=?', v.id).n >= 30) return res.status(400).json({ error: 'That is 30 times for one place already. Remove one first.' });
+    run('INSERT INTO org_venue_slots (community_id, venue_id, day, start_time, end_time) VALUES (?,?,?,?,?)', at.c.id, v.id, day, req.body.start_time, req.body.end_time);
+    send(res, at);
+  });
+  app.delete('/api/communities/:id/org/venues/:venueId/slots/:slotId', (req, res) => {
+    const at = orgEnter(req, res, { perm: 'leagues', write: true });
+    if (!at) return;
+    run('DELETE FROM org_venue_slots WHERE id=? AND venue_id=? AND community_id=?', Number(req.params.slotId), Number(req.params.venueId), at.c.id);
     send(res, at);
   });
   app.delete('/api/communities/:id/org/venues/:venueId', (req, res) => {
@@ -1038,8 +1286,9 @@ export function mountOrgs(app) {
     tx(() => {
       const ownerId = ensureWorkspace(at.c);
       const sportId = sportFor(ownerId, l.sport);
-      for (const name of names) run('INSERT INTO teams (owner_id, sport_id, name, season, notes, community_id, league_id) VALUES (?,?,?,?,?,?,?)', ownerId, sportId, name, l.season, '', at.c.id, l.id);
+      for (const name of names) run('INSERT INTO teams (owner_id, sport_id, name, season, notes, community_id, league_id, color, level) VALUES (?,?,?,?,?,?,?,?,?)', ownerId, sportId, name, l.season, '', at.c.id, l.id, colorNamed(name), l.level || '');
     });
+    applyPortalLevel(at.c.id, at.c.portal_level, true);
     audit(at.c, req, `Added ${names.length === 1 ? `the team "${names[0]}"` : `${names.length} teams`} to ${l.name}`);
     send(res, at);
   });
@@ -1049,7 +1298,8 @@ export function mountOrgs(app) {
     const t = orgTeam(at.c, req.params.teamId);
     if (!t) return res.status(404).json({ error: 'Not found' });
     const name = str(req.body.name, 80).trim() || t.name;
-    run('UPDATE teams SET name=? WHERE id=?', name, t.id);
+    const color = req.body.color === undefined ? t.color || '' : isColor(req.body.color) ? String(req.body.color).toLowerCase() : '';
+    run('UPDATE teams SET name=?, color=? WHERE id=?', name, color, t.id);
     if (name !== t.name) {
       audit(at.c, req, `Renamed the team "${t.name}" to "${name}"`);
       for (const g of all('SELECT id FROM org_games WHERE home_team_id=? OR away_team_id=?', t.id, t.id)) pushGame(at.c, g.id);
@@ -1085,7 +1335,7 @@ export function mountOrgs(app) {
     if (!t || !target || target.status !== 'active') return res.status(404).json({ error: 'Not found' });
     // Coaching a team takes a seat, if the person does not have one yet.
     if (!target.coach) {
-      if (!seatFree(at.c)) return res.status(400).json({ error: noSeat(at.c) });
+      if (!seatFree(at.c, target.user_id)) return res.status(400).json({ error: noSeat(at.c) });
       run('UPDATE community_members SET coach=1 WHERE community_id=? AND user_id=?', at.c.id, target.user_id);
     }
     const title = titleOf(req.body.title);
@@ -1158,7 +1408,7 @@ export function mountOrgs(app) {
     const g = gameFrom(at.c, req.body);
     if (g.error) return res.status(400).json({ error: g.error });
     const gameId = lastId(
-      run('INSERT INTO org_games (community_id, league_id, date, start_time, duration_min, home_team_id, away_team_id, venue_id, status, home_score, away_score, notes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', at.c.id, g.league_id, g.date, g.start, g.duration, g.home, g.away, g.venue, g.status, g.home_score, g.away_score, g.notes),
+      run('INSERT INTO org_games (community_id, league_id, date, start_time, duration_min, home_team_id, away_team_id, venue_id, status, home_score, away_score, notes, score_state) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)', at.c.id, g.league_id, g.date, g.start, g.duration, g.home, g.away, g.venue, g.status, g.home_score, g.away_score, g.notes, g.status === 'final' && g.home_score !== null && g.away_score !== null ? 'official' : ''),
     );
     pushGame(at.c, gameId);
     const row = get(`${GAME_SELECT} WHERE g.id=?`, gameId);
@@ -1173,7 +1423,17 @@ export function mountOrgs(app) {
     if (!old) return res.status(404).json({ error: 'Not found' });
     const g = gameFrom(at.c, req.body, old);
     if (g.error) return res.status(400).json({ error: g.error });
-    run('UPDATE org_games SET league_id=?, date=?, start_time=?, duration_min=?, home_team_id=?, away_team_id=?, venue_id=?, status=?, home_score=?, away_score=?, notes=? WHERE id=?', g.league_id, g.date, g.start, g.duration, g.home, g.away, g.venue, g.status, g.home_score, g.away_score, g.notes, old.id);
+    // A score entered here is the division's own, and stands over anything the coaches said. A game
+    // that is no longer final has no score, and what was said about it is forgotten.
+    const scored = g.status === 'final' && g.home_score !== null && g.away_score !== null;
+    const entered = req.body.home_score !== undefined || req.body.away_score !== undefined || (req.body.status === 'final' && old.status !== 'final');
+    const state = scored ? (entered ? 'official' : old.score_state || 'official') : old.score_state === 'disputed' && g.status === 'scheduled' ? 'disputed' : '';
+    if (!scored && state === '') clearReports(old.id);
+    if (!scored) {
+      g.home_score = null;
+      g.away_score = null;
+    }
+    run('UPDATE org_games SET league_id=?, date=?, start_time=?, duration_min=?, home_team_id=?, away_team_id=?, venue_id=?, status=?, home_score=?, away_score=?, notes=?, score_state=? WHERE id=?', g.league_id, g.date, g.start, g.duration, g.home, g.away, g.venue, g.status, g.home_score, g.away_score, g.notes, state, old.id);
     pushGame(at.c, old.id);
     const row = get(`${GAME_SELECT} WHERE g.id=?`, old.id);
     const moved = old.date !== row.date || old.start_time !== row.start_time || (old.venue_id ?? null) !== (row.venue_id ?? null);
@@ -1187,6 +1447,20 @@ export function mountOrgs(app) {
       audit(at.c, req, `Recorded ${row.home} ${row.home_score ?? '-'}, ${row.away} ${row.away_score ?? '-'}`);
     }
     res.json(gamesAnswer(at.c));
+  });
+  // A coach of one of the two teams says what the score was (server/orgScores.js).
+  app.post('/api/communities/:id/org/games/:gameId/report', (req, res) => {
+    const at = orgEnter(req, res, { write: true });
+    if (!at) return;
+    const g = get('SELECT * FROM org_games WHERE id=? AND community_id=?', Number(req.params.gameId), at.c.id);
+    if (!g) return res.status(404).json({ error: 'Not found' });
+    const mine = all('SELECT team_id FROM team_staff WHERE user_id=? AND team_id IN (?,?)', req.user.id, g.home_team_id, g.away_team_id).map((r) => r.team_id);
+    // Someone who coaches both teams speaks for the one they were asked about, or the home team.
+    const teamId = mine.includes(Number(req.body.team_id)) ? Number(req.body.team_id) : mine[0];
+    if (!teamId) return res.status(403).json({ error: 'Scores are submitted by the coaches of the two teams.' });
+    const r = reportScore({ gameId: g.id, teamId, userId: req.user.id, home: req.body.home, away: req.body.away });
+    if (r.error) return res.status(400).json({ error: r.error });
+    res.json({ ok: true, state: r.state });
   });
   app.delete('/api/communities/:id/org/games/:gameId', (req, res) => {
     const at = orgEnter(req, res, { perm: 'leagues', write: true });
@@ -1215,7 +1489,7 @@ export function mountOrgs(app) {
     if (teams.length < 2) return res.status(400).json({ error: 'A division needs at least two teams before it can have a schedule.' });
     if (!isDate(b.start_date)) return res.status(400).json({ error: 'Choose the date of the first games.' });
     const times = (Array.isArray(b.times) ? b.times : []).filter(isTime).slice(0, 12);
-    if (!times.length) return res.status(400).json({ error: 'Give at least one start time.' });
+    if (!b.use_slots && !times.length) return res.status(400).json({ error: 'Give at least one start time.' });
     const venues = (Array.isArray(b.venue_ids) ? b.venue_ids : []).map((v) => get('SELECT id FROM org_venues WHERE id=? AND community_id=?', Number(v), at.c.id)?.id).filter(Boolean);
     const every = Math.max(1, Math.min(60, Math.round(Number(b.every_days)) || 7));
     const duration = Math.max(10, Math.min(600, Math.round(Number(b.duration_min)) || 60));
@@ -1232,10 +1506,19 @@ export function mountOrgs(app) {
       let n = 0;
       rounds.forEach((pairs, r) => {
         const date = addDays(b.start_date, r * every);
+        // Fitting into the fields' open hours: each game takes the earliest time still free that day, on the
+        // places chosen (or any, with none chosen). A game there is no room for gets no time or place, and is flagged.
+        let free = [];
+        if (b.use_slots) {
+          const day = new Date(`${date}T12:00:00`).getDay();
+          const slots = all('SELECT venue_id, start_time, end_time FROM org_venue_slots WHERE community_id=? AND day=?', at.c.id, day).filter((x) => !venues.length || venues.includes(x.venue_id));
+          free = openings(slots, duration, all("SELECT venue_id, start_time FROM org_games WHERE community_id=? AND date=? AND status IN ('scheduled', 'final') AND venue_id IS NOT NULL", at.c.id, date));
+        }
         pairs.forEach(([home, away], k) => {
           const slot = Math.floor(k / Math.max(1, venues.length));
-          const start = slot < times.length ? times[slot] : addMinutes(times[times.length - 1], duration * (slot - times.length + 1));
-          const gameId = lastId(run('INSERT INTO org_games (community_id, league_id, date, start_time, duration_min, home_team_id, away_team_id, venue_id) VALUES (?,?,?,?,?,?,?,?)', at.c.id, l.id, date, start, duration, home, away, venues.length ? venues[k % venues.length] : null));
+          const place = b.use_slots ? (free[k] ?? { venue_id: null, start_time: '' }) : { venue_id: venues.length ? venues[k % venues.length] : null, start_time: slot < times.length ? times[slot] : addMinutes(times[times.length - 1], duration * (slot - times.length + 1)) };
+          const start = place.start_time;
+          const gameId = lastId(run('INSERT INTO org_games (community_id, league_id, date, start_time, duration_min, home_team_id, away_team_id, venue_id) VALUES (?,?,?,?,?,?,?,?)', at.c.id, l.id, date, start, duration, home, away, place.venue_id));
           pushGame(at.c, gameId);
           n++;
         });
@@ -1371,6 +1654,18 @@ export function mountOrgs(app) {
     send(res, at);
   });
 
+  // How much families can do, for every team at once. Choosing a level sets each team to it; a coach can still open or close a part for their own team after.
+  app.put('/api/communities/:id/org/portal', (req, res) => {
+    const at = orgEnter(req, res, { perm: 'settings', write: true });
+    if (!at) return;
+    const level = PORTAL_LEVELS.includes(req.body.level) ? req.body.level : '';
+    if (!level) return res.status(400).json({ error: 'Choose a level.' });
+    run('UPDATE communities SET portal_level=? WHERE id=?', level, at.c.id);
+    const n = applyPortalLevel(at.c.id, level);
+    audit(at.c, req, `Set what families can do to "${level === 'messages' ? 'messages only' : level}" for ${n} ${n === 1 ? 'team' : 'teams'}`);
+    send(res, at);
+  });
+
   // --- For the system administrator: which communities are organizations ---------------
   const systemOnly = (req, res, next) => (isSystemAdmin(req.user) ? next() : res.status(403).json({ error: 'Only the system administrator can do this.' }));
   const plansOut = () =>
@@ -1378,9 +1673,10 @@ export function mountOrgs(app) {
       id: c.id, name: c.name, creator: c.creator || '', creator_email: c.creator_email || '',
       members: get("SELECT COUNT(*) AS n FROM community_members WHERE community_id=? AND status='active'", c.id).n,
       teams: get('SELECT COUNT(*) AS n FROM teams WHERE community_id=?', c.id).n,
-      plan: isOrg(c) ? 'organization' : 'group', seats: c.seats || 0, seats_used: seatsUsed(c.id), expires: c.plan_expires || '', lapsed: lapsed(c),
+      plan: isOrg(c) ? 'organization' : 'group', tier: isOrg(c) ? tierById(c.tier_id) : null, seats: c.seats || 0, seats_used: seatsUsed(c.id), expires: c.plan_expires || '', lapsed: lapsed(c),
     }));
   mountSignups(app, { orgEnter, audit, orgOut });
+  mountMessages(app, { orgEnter, audit });
 
   app.get('/api/system/communities', systemOnly, (_req, res) => res.json(plansOut()));
   app.put('/api/system/communities/:id', systemOnly, (req, res) => {
@@ -1393,16 +1689,20 @@ export function mountOrgs(app) {
       return res.status(400).json({ error: 'This organization has teams. Set an end date to make it read-only, or have its teams removed first.' });
     const seats = b.seats === undefined ? c.seats || 0 : Math.max(0, Math.min(100000, Math.round(Number(b.seats)) || 0));
     const expires = b.expires === undefined ? c.plan_expires || '' : isDate(b.expires) ? b.expires : '';
+    // Which plan its coaches work under: left alone unless one was sent, and none for a plain community.
+    const tier = plan !== 'organization' ? null : b.tier_id === undefined || chosenTier(b.tier_id) === undefined ? c.tier_id ?? null : chosenTier(b.tier_id);
     tx(() => {
-      run('UPDATE communities SET plan=?, seats=?, plan_expires=? WHERE id=?', plan, seats, expires, c.id);
-      if (plan === 'organization') ensureWorkspace(c);
-      else run('UPDATE community_members SET coach=0 WHERE community_id=?', c.id);
+      run('UPDATE communities SET plan=?, seats=?, plan_expires=?, tier_id=? WHERE id=?', plan, seats, expires, tier, c.id);
+      if (plan === 'organization') {
+        ensureWorkspace(c);
+        if (!isOrg(c)) run("UPDATE community_members SET perms_json=? WHERE community_id=? AND role='admin'", everyPower(), c.id);
+      } else run('UPDATE community_members SET coach=0 WHERE community_id=?', c.id);
     });
     if (plan === 'organization' && !isOrg(c)) {
       run('INSERT INTO org_audit (community_id, user_id, user_name, text, at) VALUES (?,?,?,?,?)', c.id, req.user.id, req.user.name, `Put ${c.name} on the organization plan with ${seats} coach seats`, nowIso());
       notify(c.created_by, { kind: 'community', link: `/communities/${c.id}?tab=teams`, title: `${c.name} is now an organization`, body: `It has ${seats} coach seats. You can invite coaches, set up divisions and teams, build schedules and send announcements.` });
-    } else if (isOrg(c) && (seats !== (c.seats || 0) || expires !== (c.plan_expires || '')))
-      run('INSERT INTO org_audit (community_id, user_id, user_name, text, at) VALUES (?,?,?,?,?)', c.id, req.user.id, req.user.name, `Changed the plan: ${seats} coach seats${expires ? `, ending ${expires}` : ', no end date'}`, nowIso());
+    } else if (isOrg(c) && (seats !== (c.seats || 0) || expires !== (c.plan_expires || '') || (tier ?? null) !== (c.tier_id ?? null)))
+      run('INSERT INTO org_audit (community_id, user_id, user_name, text, at) VALUES (?,?,?,?,?)', c.id, req.user.id, req.user.name, `Changed the plan: ${tierById(tier)?.name ? `${tierById(tier).name}, ` : ''}${seats} coach seats${expires ? `, ending ${expires}` : ', no end date'}`, nowIso());
     res.json(plansOut());
   });
 }

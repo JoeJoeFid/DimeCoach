@@ -52,6 +52,8 @@ export function permsOf(m) {
   return Object.fromEntries(COMMUNITY_PERMS.map((p) => [p, saved[p] === undefined ? GIVEN_WITH_ADMIN(p) : !!saved[p]]));
 }
 export const can = (m, perm) => permsOf(m)[perm];
+/** Every power, as it is saved for an admin of an organization, who can do everything. */
+export const everyPower = () => JSON.stringify(Object.fromEntries(COMMUNITY_PERMS.map((p) => [p, true])));
 
 /** Loads the community and the caller's place in it. Answers the request itself when they have none. */
 export function enter(req, res, { perm = '', creator = false } = {}) {
@@ -125,6 +127,8 @@ function shareOut(s, userId) {
   return {
     id: s.id, community_id: s.community_id, community_name: s.community_name, kind: s.kind, status: s.status,
     title: titleOf(s.kind, row), summary: summaryOf(s.kind, row), by: s.by_name, by_id: s.user_id, mine: s.user_id === userId, shared_at: s.created_at,
+    // In an organization: the division whose coaches it was shared with in particular, or 0.
+    league_id: s.league_id || 0,
     art: artOf(s.kind, row),
     // For finding what fits a coach's sport, and for showing what coaches found useful.
     sport: sportNameOf(s, row), copies: s.copies || 0,
@@ -406,15 +410,23 @@ export function mountCommunities(app) {
     res.json({ ok: true });
   });
   app.put('/api/communities/:id/members/:userId', (req, res) => {
-    const at = enter(req, res, { creator: true });
+    const at = enter(req, res);
     if (!at) return;
+    // In an organization an admin can do everything, which includes making a colleague an admin too.
+    // Taking that away again, like everything here in a plain community, is for whoever created it.
+    const org = at.c.plan === 'organization';
+    if (at.m.role !== 'creator' && !(org && isAdminRole(at.m))) return res.status(403).json({ error: 'Only the person who created this community can do that.' });
     const target = membership(at.c.id, Number(req.params.userId));
     if (!target || target.status !== 'active') return res.status(404).json({ error: 'Not found' });
     if (target.role === 'creator') return res.status(400).json({ error: 'The creator stays the creator.' });
+    if (at.m.role !== 'creator' && target.role === 'admin') return res.status(403).json({ error: `Only the owner of ${at.c.name} can change what another admin may do.` });
     // Either a role ("admin" gives every power, "member" none), or the powers one by one.
     // Someone with at least one power is an admin; with none, a member.
     let perms;
-    if (req.body.perms && typeof req.body.perms === 'object') perms = Object.fromEntries(COMMUNITY_PERMS.map((p) => [p, req.body.perms[p] === undefined ? permsOf(target)[p] : !!req.body.perms[p]]));
+    if (org) {
+      if (req.body.role !== 'admin' && req.body.role !== 'member') return res.status(400).json({ error: 'Choose admin or member. In an organization an admin can do everything.' });
+      perms = Object.fromEntries(COMMUNITY_PERMS.map((p) => [p, req.body.role === 'admin']));
+    } else if (req.body.perms && typeof req.body.perms === 'object') perms = Object.fromEntries(COMMUNITY_PERMS.map((p) => [p, req.body.perms[p] === undefined ? permsOf(target)[p] : !!req.body.perms[p]]));
     else if (req.body.role === 'admin' || req.body.role === 'member') perms = Object.fromEntries(COMMUNITY_PERMS.map((p) => [p, req.body.role === 'admin' && GIVEN_WITH_ADMIN(p)]));
     else return res.status(400).json({ error: 'Choose admin or member.' });
     const role = COMMUNITY_PERMS.some((p) => perms[p]) ? 'admin' : 'member';
@@ -542,7 +554,7 @@ export function mountCommunities(app) {
   /** Everything in one community's library the caller may see: approved things, their own, and for admins what is waiting. */
   const sharesOut = (c, m) =>
     all(`${SHARE_SELECT} WHERE s.community_id=? ORDER BY s.id DESC`, c.id)
-      .filter((s) => c[KIND_FLAG[s.kind]] && (s.status === 'approved' || s.user_id === m.user_id || can(m, 'approve')))
+      .filter((s) => (c[KIND_FLAG[s.kind]] || s.league_id) && (s.status === 'approved' || s.user_id === m.user_id || can(m, 'approve')))
       .filter(sportFilter(c, m.user_id))
       .map((s) => shareOut(s, m.user_id))
       .filter(Boolean);
@@ -555,7 +567,9 @@ export function mountCommunities(app) {
     if (!at) return;
     const kind = req.body.kind;
     if (!KINDS.includes(kind)) return res.status(400).json({ error: 'Unknown kind of thing to share.' });
-    if (!at.c[KIND_FLAG[kind]]) return res.status(400).json({ error: `This community does not share ${kind === 'plan' ? 'practice plans' : `${kind}s`}.` });
+    // Someone who runs an organization can share with one division's coaches whether or not its members share that kind among themselves.
+    const league = req.body.league_id && at.c.plan === 'organization' && can(at.m, 'leagues') ? get('SELECT id, name FROM org_leagues WHERE id=? AND community_id=?', Number(req.body.league_id), at.c.id) : null;
+    if (!league && !at.c[KIND_FLAG[kind]]) return res.status(400).json({ error: `This community does not share ${kind === 'plan' ? 'practice plans' : `${kind}s`}.` });
     const row = get(`SELECT * FROM ${TABLE[kind]} WHERE id=? AND owner_id=?`, Number(req.body.item_id), req.ownerId);
     if (!row || (kind === 'plan' && row.is_template)) return res.status(404).json({ error: 'Not found' });
     // Admins' own shares, and every share in a community that does not ask for approval, show at once.
@@ -564,6 +578,15 @@ export function mountCommunities(app) {
       'INSERT INTO community_shares (community_id, user_id, owner_id, kind, item_id, status) VALUES (?,?,?,?,?,?) ON CONFLICT(community_id, kind, item_id, owner_id) DO NOTHING',
       at.c.id, req.user.id, req.ownerId, kind, row.id, status,
     );
+    // In an organization, someone who runs it can share with one division's coaches in particular: it
+    // is in the library for everyone as usual, and those coaches are told it is there for them.
+    if (league) {
+      const share = get('SELECT id FROM community_shares WHERE community_id=? AND kind=? AND item_id=? AND owner_id=?', at.c.id, kind, row.id, req.ownerId);
+      run("UPDATE community_shares SET league_id=?, status='approved' WHERE id=?", league.id, share.id);
+      const what = kind === 'plan' ? 'practice plan' : kind;
+      for (const u of all('SELECT DISTINCT s.user_id FROM team_staff s JOIN teams t ON t.id=s.team_id WHERE t.league_id=? AND s.user_id<>?', league.id, req.user.id))
+        notify(u.user_id, { kind: 'community', ref: `share-${share.id}`, link: `/communities/${at.c.id}?tab=library&share=${share.id}`, title: `${at.c.name} shared a ${what} with ${league.name} coaches`, body: `"${titleOf(kind, row)}" is in the library for you to copy and use.` });
+    }
     pokeMembers(at.c.id, req.user.id);
     res.json(sharesOut(at.c, at.m));
   });

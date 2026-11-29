@@ -6,10 +6,12 @@ import { all, get, run, tx } from './db.js';
 import { seedIfEmpty, seedSport } from './seed.js';
 import { ImportError, analyzePlan, claudeStatus, manualPrompt, parseDraft } from './ai.js';
 import { CalendarError, fetchCalendar, normalizeCalendarUrl, sharedOpening, validZone, withoutOpening } from './calendar.js';
-import { mountAuth, requireImport } from './auth.js';
+import { mountAuth, requireImport, isSystemAdmin } from './auth.js';
 import { mountCoachLibrary } from './coachLibrary.js';
 import { mountCommunities } from './communities.js';
 import { mountOrgPublic, mountOrgs } from './orgs.js';
+import { featureGate } from './tiers.js';
+import { leagueGameFor } from './orgScores.js';
 import { mountPlanSends, mountPlanSendsPublic } from './planSends.js';
 import { mountItemShares, mountItemSharesPublic } from './itemShares.js';
 import { followingCount, mountFamily, mountFamilyCoach } from './family.js';
@@ -56,6 +58,8 @@ mountOrgPublic(app);
 mountPlanSendsPublic(app);
 mountItemSharesPublic(app);
 mountAuth(app);
+// What a coach's plan does not include is held back here, before any of the routes below.
+app.use(featureGate(isSystemAdmin));
 mountFamily(app);
 mountStaff(app);
 mountFamilyCoach(app);
@@ -270,6 +274,8 @@ function eventOut(ev, opening = teamOpening(ev.team_id)) {
     // The title is shown without the team's name in front. The full one is kept for matching plans made before.
     id: ev.id, kind: ev.kind, title: withoutOpening(ev.title, opening), full_title: ev.title, date: ev.date, start_time: ev.start_time, end_time: ev.end_time, location: ev.location, notes: ev.notes,
     official: String(ev.uid).startsWith('league-') ? 1 : 0, gone: !!ev.gone, calendar_now: now,
+    // A game set by the team's organization: its score so far, and whether this team's coaches can submit one.
+    league: String(ev.uid).startsWith('league-') ? leagueGameFor(Number(String(ev.uid).slice(7)), ev.team_id) : null,
   };
 }
 /** Stops keeping an event as it is here: it takes the team calendar's version, or goes if the calendar dropped it. */

@@ -649,12 +649,12 @@ export function NewTeam({ onClose, onCreated }: { onClose: () => void; onCreated
         <div className="sport-tiles">
           {choices.map((c) => (
             <button key={c} type="button" className="sport-tile" onClick={() => setSportName(c)}>
-              <SportIcon sport={c} size={40} />
+              <SportIcon sport={c} size={40} colored />
               {c}
             </button>
           ))}
           <button type="button" className="sport-tile" onClick={() => setSportName('')}>
-            <SportIcon sport="" size={40} />
+            <SportIcon sport="" size={40} colored />
             Another sport
           </button>
         </div>
@@ -664,7 +664,7 @@ export function NewTeam({ onClose, onCreated }: { onClose: () => void; onCreated
     <Modal title="New team" onClose={onClose}>
       <p className="wizard-step muted small">Step 2 of 2</p>
       <div className="wizard-sport">
-        <SportIcon sport={chosen} size={30} />
+        <SportIcon sport={chosen} size={30} colored />
         <strong>{other ? chosen || 'Another sport' : sportName}</strong>
         <button
           type="button"

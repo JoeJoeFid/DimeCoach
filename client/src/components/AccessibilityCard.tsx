@@ -79,7 +79,7 @@ export function SavedVideoCard({ run }: { run: (fn: () => Promise<unknown>, done
   return (
     <div className="card">
       <h2>Saved game video and stat import</h2>
-      <p className="muted small">Both are turned on team by team. Anyone allowed to can broadcast a game live; keeping the video afterwards takes storage, and saved video is for the team's coaches. Stat import adds "Import stats" to each of the team's games, to bring in the stats another scorekeeping app exports. The shot efficiency chart adds "Volume and efficiency" under Stats, Shooting.</p>
+      <p className="muted small">These are turned on team by team. A team of an organization whose tier includes one of them has it whatever is set here: it shows ticked, with where it comes from. Anyone allowed to can broadcast a game live; keeping the video afterwards takes storage, and saved video is for the team's coaches. Stat import adds "Import stats" to each of the team's games, to bring in the stats another scorekeeping app exports. The shot efficiency chart adds "Volume and efficiency" under Stats, Shooting.</p>
       {teams === null ? (
         <p className="muted small">Loading…</p>
       ) : teams.length === 0 ? (
@@ -92,17 +92,23 @@ export function SavedVideoCard({ run }: { run: (fn: () => Promise<unknown>, done
                 <strong>{t.name}</strong> <span className="muted small">{[t.owner, t.videos ? `${t.videos} saved, ${mb(t.bytes)}` : ''].filter(Boolean).join(' · ')}</span>
               </span>
               <label className="check">
-                <input type="checkbox" checked={t.save} onChange={(e) => run(async () => setTeams(await api.adminSetStreamTeam(t.id, { save: e.target.checked })), e.target.checked ? `${t.name} can now save game video.` : `${t.name} can no longer save game video. What it saved already is kept.`)} />
+                <input type="checkbox" checked={t.save} disabled={!!t.from.save} onChange={(e) => run(async () => setTeams(await api.adminSetStreamTeam(t.id, { save: e.target.checked })), e.target.checked ? `${t.name} can now save game video.` : `${t.name} can no longer save game video. What it saved already is kept.`)} />
                 <span>Save video</span>
               </label>
               <label className="check">
-                <input type="checkbox" checked={t.stats} onChange={(e) => run(async () => setTeams(await api.adminSetStreamTeam(t.id, { stats: e.target.checked })), e.target.checked ? `${t.name} can now import stats.` : `${t.name} can no longer import stats. What it brought in already is kept.`)} />
+                <input type="checkbox" checked={t.stats} disabled={!!t.from.stats} onChange={(e) => run(async () => setTeams(await api.adminSetStreamTeam(t.id, { stats: e.target.checked })), e.target.checked ? `${t.name} can now import stats.` : `${t.name} can no longer import stats. What it brought in already is kept.`)} />
                 <span>Import stats</span>
               </label>
               <label className="check">
-                <input type="checkbox" checked={t.shots} onChange={(e) => run(async () => setTeams(await api.adminSetStreamTeam(t.id, { shots: e.target.checked })), e.target.checked ? `${t.name} now has the shot volume and efficiency chart.` : `${t.name} no longer has the shot volume and efficiency chart.`)} />
+                <input type="checkbox" checked={t.shots} disabled={!!t.from.shots} onChange={(e) => run(async () => setTeams(await api.adminSetStreamTeam(t.id, { shots: e.target.checked })), e.target.checked ? `${t.name} now has the shot volume and efficiency chart.` : `${t.name} no longer has the shot volume and efficiency chart.`)} />
                 <span>Shot efficiency chart</span>
               </label>
+              {/* Where the greyed ticks come from: they are not this team's own to turn off. */}
+              {[...new Set(Object.values(t.from).filter(Boolean))].map((from) => (
+                <span key={from} className="muted small sv-from">
+                  Ticked and greyed: included in {from}.
+                </span>
+              ))}
             </li>
           ))}
         </ul>

@@ -1136,6 +1136,7 @@ export default function GameVideo({ teamId, planId, title = '' }: { teamId: numb
                   <span className="muted">{can.watch ? 'When someone broadcasts it, the video shows here to watch.' : 'Watching live video has not been turned on for you on this team.'}</span>
                   {elsewhere.length > 0 && <span className="muted small">Another of this team's games is being broadcast now: {elsewhere.map((s) => s.title || 'a game').join(', ')}.</span>}
                   {can.broadcast && goLive}
+                  {can.plan_locked && <span className="muted small">Live broadcasting is not on the plan you coach under. Ask whoever runs your organization about it.</span>}
                 </div>
               </div>
             </section>

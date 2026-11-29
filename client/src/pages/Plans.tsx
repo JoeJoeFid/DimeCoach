@@ -6,13 +6,14 @@ import { useApp } from '../App';
 import type { Plan, PlanKind, PlanSummary, ScheduleEvent } from '../types';
 import { fmtClock, fmtDateShort, fmtDuration, fmtSynced, parseClock, planMinutes, todayISO } from '../util';
 import { buildSchedule, withoutDuplicateBlanks, nextEntry, planStateOf, type ScheduleEntry } from '../schedule';
-import { MoreMenu, type MenuItem } from '../components/bits';
+import { Modal, MoreMenu, type MenuItem } from '../components/bits';
 import { confirmDialog } from '../components/dialogs';
 import { deleteLater, useCompletedDeletes, usePendingDeletes } from '../components/toasts';
 import PlanCalendar, { Peek } from '../components/PlanCalendar';
 import { ScheduleShell } from '../components/ScheduleShell';
 import { HomeworkCards } from '../components/Browsers';
 import { CommunityPicker, ShareDialog } from '../components/community';
+import { LeagueScore } from '../components/LeagueScore';
 
 type View = 'list' | 'calendar';
 // Small line drawings used in the rows.
@@ -48,6 +49,9 @@ export default function Plans({ kind }: { kind: PlanKind }) {
   const navigate = useNavigate();
   const [plans, setPlans] = useState<Plan[] | null>(null);
   const [events, setEvents] = useState<ScheduleEvent[]>([]);
+  /** What guardians have said about who can come, and the thing on the schedule whose answers are being read. */
+  const [answers, setAnswers] = useState<Awaited<ReturnType<typeof api.teamAvailability>>['marks']>([]);
+  const [reading, setReading] = useState<{ title: string; marks: typeof answers } | null>(null);
   const [templates, setTemplates] = useState<PlanSummary[]>([]);
   const [error, setError] = useState('');
   const [syncing, setSyncing] = useState(false);
@@ -111,6 +115,7 @@ export default function Plans({ kind }: { kind: PlanKind }) {
       setPlans(p);
       setTemplates(t);
       setEvents(ev);
+      api.teamAvailability(teamId).then((r) => setAnswers(r.marks), () => setAnswers([]));
       setError('');
     } catch (e) {
       setError((e as Error).message);
@@ -351,6 +356,19 @@ export default function Plans({ kind }: { kind: PlanKind }) {
           </span>
         </span>
         <span className="ps-pills">
+          {/* What guardians have said about who can come. */}
+          {(() => {
+            const marks = answers.filter((m) => (p && m.key === `p${p.id}`) || (e.event && m.key === `e${e.event.id}`));
+            if (!marks.length) return null;
+            const ins = marks.filter((m) => m.status === 'in').length;
+            return (
+              <button type="button" className="btn small ps-avail" onClick={() => setReading({ title: p?.title || e.title, marks })} title="What guardians have said about who can come">
+                {ins} in · {marks.length - ins} out
+              </button>
+            );
+          })()}
+          {/* A division game: its score as the division has it, and submitting one. */}
+          {e.event?.league && team && <LeagueScore league={e.event.league} teamId={team.id} onDone={load} />}
           {/* A game scored to the end: won or lost, and the score, before the pill. */}
           {(() => {
             const g = p ? results.get(p.id) : undefined;
@@ -506,6 +524,24 @@ export default function Plans({ kind }: { kind: PlanKind }) {
       </div>
       {error && <p className="error">{error}</p>}
       {summary && <Peek entry={summary.entry} at={summary} today={todayISO()} />}
+      {reading && (
+        <Modal title={`Who can come: ${reading.title}`} onClose={() => setReading(null)}>
+          <ul className="ps-answers">
+            {[...reading.marks]
+              .sort((a, b) => a.status.localeCompare(b.status) || a.player.localeCompare(b.player))
+              .map((m) => (
+                <li key={m.player_id}>
+                  <span className={`kind ${m.status === 'in' ? '' : 'warn'}`}>{m.status === 'in' ? 'In' : 'Out'}</span>
+                  <span>
+                    <strong>{m.player}</strong>
+                    {(m.note || m.by) && <span className="muted small">{[m.note, m.by ? `from ${m.by}` : ''].filter(Boolean).join(' · ')}</span>}
+                  </span>
+                </li>
+              ))}
+          </ul>
+          <p className="muted small">Only players whose guardians have answered are listed.</p>
+        </Modal>
+      )}
       {sharing && <ShareDialog kind="plan" itemId={sharing.id} title={sharing.title || (kind === 'homework' ? 'Homework' : 'Practice')} onClose={() => setSharing(null)} />}
       {fromCommunity && <CommunityPicker kind="plan" onClose={() => setFromCommunity(false)} onAdded={(id) => navigate(`/plans/${id}`)} />}
 

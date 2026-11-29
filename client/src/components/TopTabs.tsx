@@ -46,6 +46,7 @@ const SIGN_OF: Record<string, Sign> = {
   team: 'shield', people: 'users', family: 'heart', access: 'key', schedule: 'calendar', roster: 'users',
   home: 'home', chat: 'chat', messages: 'megaphone', inbox: 'mail', homework: 'pencil', playbook: 'clipboard', drills: 'target', resources: 'folder',
   // A community, and running an organization.
+  'org-home': 'home', programs: 'layers', 'org-messages': 'megaphone', registration: 'clipboard', community: 'chat', settings: 'gear',
   library: 'book', discussions: 'chat', members: 'users', overview: 'grid', seasons: 'layers', players: 'user', coaches: 'shield', more: 'dots',
   // System administration.
   // Messages.
@@ -64,11 +65,12 @@ export const TabSign = ({ sign, size = 20 }: { sign: Sign; size?: number }) => (
  * it has one]. `nav` is for tabs that are places to go, not panels of one page. `isOn` is for a
  * page where a tab also stands for others that are not on the bar. `fold` is for a bar too long
  * for a phone: there, only the chosen tab keeps its words and the rest are their signs alone.
+ * `dense` is for a bar of many tabs: they sit closer, and where the page is not wide they are words alone.
  */
-export function TopTabs<T extends string>({ tabs, value, onChange, label, nav, isOn, fold }: { tabs: [T, ReactNode, number?][]; value: T; onChange: (t: T) => void; label: string; nav?: boolean; isOn?: (t: T) => boolean; fold?: boolean }) {
+export function TopTabs<T extends string>({ tabs, value, onChange, label, nav, isOn, fold, dense }: { tabs: [T, ReactNode, number?][]; value: T; onChange: (t: T) => void; label: string; nav?: boolean; isOn?: (t: T) => boolean; fold?: boolean; dense?: boolean }) {
   const Bar = nav ? 'nav' : 'div';
   return (
-    <Bar className={`toptabs ${fold ? 'fold' : ''}`} role={nav ? undefined : 'tablist'} aria-label={label}>
+    <Bar className={`toptabs ${fold ? 'fold' : ''} ${dense ? 'dense' : ''}`} role={nav ? undefined : 'tablist'} aria-label={label}>
       {tabs.map(([id, text, count]) => {
         const on = isOn ? isOn(id) : value === id;
         const sign = SIGN_OF[id];

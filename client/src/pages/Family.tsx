@@ -7,11 +7,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEve
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { SharedPlay } from '../api';
 import Chat, { useChatUnread } from '../components/Chat';
-import { api, listenLive, type FamilyDay, type FamilyKind, type FamilyResource, type FamilyTeam, type FollowedTeam, type TeamPost, type User } from '../api';
+import { api, listenLive, type AvailabilityMark, type FamilyDay, type FamilyKind, type FamilyResource, type FamilyTeam, type FollowedTeam, type TeamPost, type User } from '../api';
 import { fmtClock, fmtDateShort, parseClock, todayISO } from '../util';
-import { Modal } from '../components/bits';
+import { Field, Modal } from '../components/bits';
 import { SharedPreview } from '../components/community';
 import { BroadcastHead, BroadcastQuiet, PageHead, Row } from '../components/cx';
+import { TeamTitle } from '../components/PageTitle';
 import { DrillBrowser, HomeworkCards, PlayBrowser, ResourceBrowser } from '../components/Browsers';
 import { TopTabs } from '../components/TopTabs';
 import SportIcon from '../components/SportIcon';
@@ -386,6 +387,8 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
   const { teamId: id = '' } = useParams();
   const navigate = useNavigate();
   const [data, setData] = useState<FamilyTeam | null>(null);
+  /** Whether the visitor is changing their own name and phone number. */
+  const [details, setDetails] = useState(false);
   const [error, setError] = useState('');
   const [others, setOthers] = useState(0);
   const [params, setParams] = useSearchParams();
@@ -496,17 +499,27 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
 
   return framed(
     <div className="page cx fam">
-      <PageHead
-        eyebrow={[team.organization, team.sport, team.season].filter(Boolean).join(' · ') || 'Team'}
-        title={team.name}
-        sub={`You are here as ${asWhat(data.me.kind, data.me.players)}.`}
-      >
-        {others > 0 && !frame && (
-          <Link className="btn" to="/portal">
-            Switch team
-          </Link>
-        )}
-      </PageHead>
+      {/* The heading a coach's pages have: the logo, the sport's ball, the team's name, its season and its record. */}
+      <div className="page-head fam-head">
+        <div>
+          <TeamTitle team={team} sport={team.sport} games={data.record} />
+          <p className="muted">
+            {team.organization ? `${team.organization} · ` : ''}You are here as {asWhat(data.me.kind, data.me.players)}.
+          </p>
+        </div>
+        <div className="fam-head-acts">
+          {data.me.contact && (
+            <button type="button" className="btn" onClick={() => setDetails(true)}>
+              Your details
+            </button>
+          )}
+          {others > 0 && !frame && (
+            <Link className="btn" to="/portal">
+              Switch team
+            </Link>
+          )}
+        </div>
+      </div>
       {/* In the frame, the parts of the page are in the menu at the side. */}
       {tabs.length > 1 && !frame && (
         <TopTabs nav tabs={tabs} value={tab} onChange={go} label={`Parts of ${team.name}`} />
@@ -574,7 +587,8 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
         </>
       )}
 
-      {tab === 'schedule' && <Schedule days={data.schedule} today={today} />}
+      {tab === 'schedule' && <Schedule days={data.schedule} today={today} teamId={team.id} availability={data.availability} onMarks={(marks) => setData((d) => (d && d.availability ? { ...d, availability: { ...d.availability, marks } } : d))} />}
+      {details && data.me.contact && <MyDetails teamId={team.id} contact={data.me.contact} onClose={() => setDetails(false)} onSaved={(contact) => setData((d) => (d ? { ...d, me: { ...d.me, contact } } : d))} />}
       {tab === 'film' && <SharedFilms teamId={team.id} openId={Number(params.get('share')) || undefined} />}
       {tab === 'messages' && <Messages teamId={id} data={data} me={frame?.user.name} start={params.get('show') === 'board' || !can.news ? 'board' : 'news'} setBoard={(board) => setData({ ...data, board })} />}
       {tab === 'chat' && frame && <Chat me={frame.user} openId={Number(params.get('chat')) || 0} onOpen={openChat} />}
@@ -945,7 +959,53 @@ const SCHEDULE_VIEW_KEY = 'pp.familyScheduleView';
  * is on, with the same box of view and filters down the left and the same lines, month by month.
  * Nothing here can be changed: a line opens to be read.
  */
-function Schedule({ days, today }: { days: FamilyDay[]; today: string }) {
+/** A guardian's own name and phone number on the team's list. Their email address is how they sign in, and is changed with their account. */
+function MyDetails({ teamId, contact, onClose, onSaved }: { teamId: number; contact: { name: string; email: string; phone: string }; onClose: () => void; onSaved: (c: { name: string; email: string; phone: string }) => void }) {
+  const [name, setName] = useState(contact.name);
+  const [phone, setPhone] = useState(contact.phone);
+  const [problem, setProblem] = useState('');
+  return (
+    <Modal title="Your details" onClose={onClose}>
+      <form
+        className="fields stack"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          try {
+            onSaved((await api.setMyContact(teamId, { name, phone })).contact);
+            onClose();
+          } catch (err) {
+            setProblem((err as Error).message);
+          }
+        }}
+      >
+        {problem && <p className="error">{problem}</p>}
+        <Field label="Your name">
+          <input className="input" required maxLength={120} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label="Phone number (optional)">
+          <input className="input" type="tel" maxLength={40} autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        </Field>
+        <p className="muted small">The coaches see these. Your email address, {contact.email}, is how you sign in.</p>
+        <div className="modal-actions">
+          <button className="btn primary">Save</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function Schedule({ days, today, teamId, availability, onMarks }: { days: FamilyDay[]; today: string; teamId: number; availability: FamilyTeam['availability']; onMarks: (m: AvailabilityMark[]) => void }) {
+  /** What was said about a player for a day, under the day's own name or that of the event it was written for. */
+  const markOf = (d: FamilyDay, playerId: number) => availability?.marks.find((m) => m.player_id === playerId && (m.key === d.key || (!!d.alt && m.key === d.alt)));
+  const say = async (d: FamilyDay, playerId: number, status: 'in' | 'out') => {
+    const now = markOf(d, playerId);
+    try {
+      // Pressing the one already chosen takes it back.
+      onMarks((await api.setAvailability(teamId, { player_id: playerId, key: now?.key ?? d.key, status: now?.status === status ? '' : status })).marks);
+    } catch {
+      /* The page shows what was kept the next time it loads. */
+    }
+  };
   const [view, setView] = useState<ScheduleViewMode>(() => {
     try {
       return localStorage.getItem(SCHEDULE_VIEW_KEY) === 'calendar' ? 'calendar' : 'list';
@@ -1007,6 +1067,26 @@ function Schedule({ days, today }: { days: FamilyDay[]; today: string }) {
               </span>
             )}
           </span>
+          {availability && availability.players.length > 0 && d.date >= today && (
+            <span className="fam-avail" role="group" aria-label="Who can come">
+              {availability.players.map((p) => {
+                const m = markOf(d, p.id);
+                return (
+                  <span key={p.id} className="fam-avail-one">
+                    {availability.players.length > 1 && <span className="muted small">{p.name.split(' ')[0]}</span>}
+                    <span className="seg">
+                      <button type="button" className={m?.status === 'in' ? 'on in' : ''} aria-pressed={m?.status === 'in'} onClick={() => say(d, p.id, 'in')} title={`${p.name} can come`}>
+                        In
+                      </button>
+                      <button type="button" className={m?.status === 'out' ? 'on out' : ''} aria-pressed={m?.status === 'out'} onClick={() => say(d, p.id, 'out')} title={`${p.name} cannot come`}>
+                        Out
+                      </button>
+                    </span>
+                  </span>
+                );
+              })}
+            </span>
+          )}
         </span>
         <span className="ps-pills">
           {/* A game scored to the end: won or lost, and the score. One still being scored says so. */}

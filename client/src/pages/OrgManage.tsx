@@ -6,7 +6,9 @@ import { fmtClock, fmtDateShort, parseClock, todayISO } from '../util';
 import { Modal } from '../components/bits';
 import { promptDialog } from '../components/dialogs';
 import { Alert, Badge, PageHead, Pill, Row, Stat } from '../components/cx';
-import { CopyButton, GameModal, type OrgPanelProps } from './OrgPanels';
+import { CopyButton, GameModal, useReportScope, type OrgPanelProps } from './OrgPanels';
+import { SettleModal } from '../components/LeagueScore';
+import { gameChangeMessage } from './OrgMessages';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const clock = (t: string) => (t ? fmtClock(parseClock(t)) : 'Time not set');
@@ -174,22 +176,24 @@ function Bar({ value, of, warn }: { value: number; of: number; warn?: boolean })
 }
 
 /** Where a manager can be sent from the overview. */
-export type ManageGo = (tab: 'seasons' | 'players' | 'schedule' | 'coaches' | 'announcements', focus?: { leagueId?: number; build?: boolean; view?: 'coaches' | 'invites' | 'requirements' | 'waiting' | 'teams' | 'form' }) => void;
+export type ManageGo = (tab: 'seasons' | 'players' | 'schedule' | 'coaches' | 'announcements' | 'registration', focus?: { leagueId?: number; build?: boolean; view?: 'coaches' | 'invites' | 'requirements' | 'waiting' | 'teams' | 'form' }) => void;
 
 /** The first thing a manager sees: what needs fixing, each with the way to fix it, and the common jobs. */
 export function ManageOverview({ c, org, act, fail, go }: OrgPanelProps & { go: ManageGo }) {
   const [games, setGames] = useState<OrgGames | null>(null);
   const [picking, setPicking] = useState(false);
   const [signups, setSignups] = useState<OrgSignup[] | null>(null);
-  /** Whether the season's sign-up form is open, and the code in its link. */
-  const [form, setForm] = useState<{ open: boolean; code: string } | null>(null);
   /** The day picked on the calendar, or none for what comes next. */
   const [day, setDay] = useState('');
   const season = org.seasons.find((s) => !s.archived) ?? null;
+  // The sign-up forms of the season's programs: whether any is open, and its link when there is just the one.
+  const programs = season ? org.sports.filter((s) => s.season_id === season.id) : [];
+  const openForms = programs.filter((p) => p.registration.open);
+  const form = programs.length ? { open: openForms.length > 0, code: openForms.length === 1 ? openForms[0].registration.code : '' } : null;
   useEffect(() => {
     api.orgGames(c.id).then(setGames).catch(fail);
     // Who signed up is for those who look after divisions.
-    if (season && org.can.leagues) api.orgSignups(c.id, season.id).then((r) => (setSignups(r.signups), setForm(r.season))).catch(fail);
+    if (season && org.can.leagues) api.orgSignups(c.id, season.id).then((r) => setSignups(r.signups)).catch(fail);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [c.id, season?.id, org.waiting]);
   const leagues = season ? org.leagues.filter((l) => l.season_id === season.id) : [];
@@ -199,12 +203,11 @@ export function ManageOverview({ c, org, act, fail, go }: OrgPanelProps & { go: 
   const clashes = (games?.games ?? []).filter((g) => g.date >= today && g.status === 'scheduled' && g.warnings.length > 0);
   const unchecked = org.people.filter((p) => p.coach && p.compliance.some((x) => x.state === 'missing' || x.state === 'expired'));
   const left = Math.max(0, org.org.seats - org.org.seats_used);
-  const issues = (noHead.length ? 1 : 0) + (clashes.length ? 1 : 0) + (unchecked.length ? 1 : 0) + (org.invites.length ? 1 : 0) + (org.waiting ? 1 : 0);
   const leagueName = (id: number | null) => org.leagues.find((l) => l.id === id)?.name ?? '';
 
   const newSeason = async () => {
     const name = await promptDialog({ title: 'Name the season', body: 'Such as "Winter 2026-27". Divisions and teams go inside it.', confirmLabel: 'Start season' });
-    // The new season is the one "Seasons & teams" opens on.
+    // The new season is the one Programs opens on.
     if (name && (await act(() => api.orgAddSeason(c.id, name), `${name} is ready. Add its divisions next.`))) go('seasons');
   };
 
@@ -212,6 +215,17 @@ export function ManageOverview({ c, org, act, fail, go }: OrgPanelProps & { go: 
   const seasonGames = (games?.games ?? []).filter((g) => leagues.some((l) => l.id === g.league_id));
   const counted = seasonGames.filter((g) => g.status !== 'cancelled');
   const finals = seasonGames.filter((g) => g.status === 'final');
+  /** Games whose two coaches reported different scores: the director has to say which is right. */
+  const disputed = seasonGames.filter((g) => g.flags.includes('disputed')).length;
+  // More that needs someone: fees not collected, players on a waitlist, games with nowhere to play or a coach in two places, and teams put together but not published.
+  const unpaid = (signups ?? []).filter((g) => g.fee === 'unpaid').length;
+  const waitlisted = (signups ?? []).filter((g) => g.waitlist).length;
+  const noVenue = seasonGames.filter((g) => g.flags.includes('no_venue'));
+  const torn = seasonGames.filter((g) => g.flags.includes('coach'));
+  const drafts = leagues.filter((l) => !l.published && (signups ?? []).some((g) => g.league_id === l.id && g.team_id));
+  /** Teams whose coach has a practice planned this week. */
+  const planned = teams.filter((t) => t.plan_week).length;
+  const issues = (noHead.length ? 1 : 0) + (clashes.length ? 1 : 0) + (unchecked.length ? 1 : 0) + (org.invites.length ? 1 : 0) + (org.waiting ? 1 : 0) + disputed + (unpaid ? 1 : 0) + (waitlisted ? 1 : 0) + (noVenue.length ? 1 : 0) + (torn.length ? 1 : 0) + (drafts.length ? 1 : 0);
   const upcoming = seasonGames.filter((g) => g.date >= today && g.status === 'scheduled');
   const withHead = teams.length - noHead.length;
   const signed = signups?.length ?? 0;
@@ -238,7 +252,7 @@ export function ManageOverview({ c, org, act, fail, go }: OrgPanelProps & { go: 
 
   return (
     <>
-      <PageHead eyebrow="Management / Overview" title={`Run ${c.name}`} sub={season ? `${season.name} · the season at a glance` : 'Your organization at a glance'} />
+      <PageHead eyebrow="Home" title={`Run ${c.name}`} sub={season ? `${season.name} · the season at a glance` : 'Your organization at a glance'} />
       <div className="ov">
         <div className="ov-main">
           {!season && (
@@ -266,6 +280,7 @@ export function ManageOverview({ c, org, act, fail, go }: OrgPanelProps & { go: 
               <div className="ov-meters">
                 <Meter label="Players on teams" value={onTeams} of={signed} note={signed ? (signed - onTeams ? `${signed - onTeams} waiting for a team` : 'Everyone is on a team') : 'Nobody has signed up yet'} warn={signed - onTeams > 0} onClick={org.can.leagues ? () => go('players') : undefined} />
                 <Meter label="Teams with a head coach" value={withHead} of={teams.length} note={teams.length ? (noHead.length ? `${noHead.length} still ${noHead.length === 1 ? 'needs' : 'need'} one` : 'Every team has one') : 'No teams yet'} warn={noHead.length > 0} onClick={() => go('seasons')} />
+                <Meter label="Teams with a practice this week" value={planned} of={teams.length} note={teams.length ? (planned === teams.length ? 'Every team has one planned' : `${teams.length - planned} with none planned yet`) : 'No teams yet'} onClick={() => go('seasons')} />
                 <Meter label="Games played" value={finals.length} of={counted.length} note={counted.length ? `${plural(upcoming.length, 'game')} still to come` : 'No schedule yet'} onClick={() => go('schedule')} />
               </div>
             </section>
@@ -274,6 +289,27 @@ export function ManageOverview({ c, org, act, fail, go }: OrgPanelProps & { go: 
             <section className="card cx-card">
               <h2>Needs attention</h2>
               <div className="cx-alerts ov-alerts">
+                {disputed > 0 && <Alert title={`${plural(disputed, 'game')} ${disputed === 1 ? 'has' : 'have'} scores that disagree`} sub="The two coaches reported different scores." action="Settle" onAction={() => go('schedule')} />}
+                {drafts.length > 0 && (
+                  <Alert
+                    title={`${plural(drafts.length, 'division')} ${drafts.length === 1 ? 'has' : 'have'} teams that are not published`}
+                    sub={`${drafts.slice(0, 3).map((l) => l.name).join(' · ')}${drafts.length > 3 ? ` · and ${drafts.length - 3} more` : ''}. Coaches see nothing until you publish.`}
+                    action="Open the draft"
+                    onAction={() => go('players', { leagueId: drafts[0].id, view: 'teams' })}
+                  />
+                )}
+                {noVenue.length > 0 && (
+                  <Alert title={`${plural(noVenue.length, 'game')} ${noVenue.length === 1 ? 'has' : 'have'} no place to play`} sub={`${leagueName(noVenue[0].league_id)}, ${fmtDateShort(noVenue[0].date)}${noVenue[0].start_time ? ` at ${clock(noVenue[0].start_time)}` : ''}${noVenue.length > 1 ? `, and ${plural(noVenue.length - 1, 'other')}` : ''}`} action="Fix schedule" onAction={() => go('schedule')} />
+                )}
+                {torn.length > 0 && (
+                  <Alert title={`${plural(torn.length, 'game')} where a coach has two teams playing at once`} sub={`${[...new Set(torn.flatMap((g) => g.torn))].slice(0, 3).join(' · ')}`} action="Fix schedule" onAction={() => go('schedule')} />
+                )}
+                {waitlisted > 0 && (
+                  <Alert title={`${plural(waitlisted, 'player')} ${waitlisted === 1 ? 'is' : 'are'} on a waitlist`} sub="Signed up after their division was full." action="See players" onAction={() => go('players')} />
+                )}
+                {unpaid > 0 && (
+                  <Alert title={`${plural(unpaid, 'registration')} ${unpaid === 1 ? 'is' : 'are'} marked unpaid`} sub="Fees are tracked by hand. Mark each as you collect." action="Review" onAction={() => go('registration')} />
+                )}
                 {org.waiting > 0 && (
                   <Alert title={`${plural(org.waiting, 'player')} ${org.waiting === 1 ? 'is' : 'are'} waiting for a team`} sub="Signed up, and not on a roster yet." action="Put on teams" onAction={() => go('players', { view: 'waiting' })} />
                 )}
@@ -479,13 +515,13 @@ export function ManageOverview({ c, org, act, fail, go }: OrgPanelProps & { go: 
                   {form.open ? 'Open' : 'Closed'}
                 </span>
                 <strong>
-                  Sign-ups for {season.name} are {form.open ? 'open' : 'closed'}.
+                  {form.open && openForms.length < programs.length ? `Sign-ups are open for ${openForms.map((p) => p.name).join(' and ')}.` : `Sign-ups for ${season.name} are ${form.open ? 'open' : 'closed'}.`}
                 </strong>
               </span>
               <small className="muted">{form.open ? `${plural(signups?.length ?? 0, 'player')} signed up so far. Anyone with the link can sign a player up.` : 'Parents cannot sign players up until the form is opened.'}</small>
               <span className="ov-signups-acts">
                 {form.open && form.code && <CopyButton text={`${window.location.origin}/signup/${form.code}`} label="Copy link" />}
-                <button type="button" className="link small" onClick={() => go('players', { view: 'form' })}>
+                <button type="button" className="link small" onClick={() => go('registration')}>
                   {form.open ? 'Sign-up form' : 'Open sign-ups'} →
                 </button>
               </span>
@@ -576,17 +612,21 @@ function ScheduleFor({ org, seasonId: first, onClose, onPick }: { org: OrgPanelP
 }
 
 /** Every game of the organization in one list, narrowed by season, sport, league, team or place. */
-export function OrgSchedule({ c, org, fail, say }: OrgPanelProps) {
+export function OrgSchedule({ c, org, fail, say, scope, onScope, toMessage }: OrgPanelProps) {
   const manage = org.can.leagues && !org.org.lapsed;
   const [games, setGames] = useState<OrgGames | null>(null);
-  const [seasonId, setSeasonId] = useState(() => org.seasons.find((s) => !s.archived)?.id ?? 0);
-  const [sport, setSport] = useState('');
-  const [leagueId, setLeagueId] = useState(0);
+  const [seasonId, setSeasonId] = useState(() => (org.seasons.find((s) => s.id === scope?.seasonId) ?? org.seasons.find((s) => !s.archived))?.id ?? 0);
+  const [sport, setSport] = useState(() => org.sports.find((s) => s.id === scope?.sportId)?.name ?? '');
+  const [leagueId, setLeagueId] = useState(scope?.leagueId ?? 0);
   const [teamId, setTeamId] = useState(0);
+  useReportScope(onScope, seasonId, org.sports.find((s) => s.season_id === seasonId && s.name === sport)?.id ?? 0, leagueId);
   const [venueId, setVenueId] = useState(0);
   const [past, setPast] = useState(false);
   const [editing, setEditing] = useState<{ league: OrgLeague; game: OrgGame | null } | null>(null);
   const [choosing, setChoosing] = useState(false);
+  /** Only the games with something to fix. */
+  const [fixing, setFixing] = useState(false);
+  const [settling, setSettling] = useState<OrgGame | null>(null);
   useEffect(() => {
     api.orgGames(c.id).then(setGames).catch(fail);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -602,10 +642,18 @@ export function OrgSchedule({ c, org, fail, say }: OrgPanelProps) {
     .filter((g) => !teamId || g.home_team_id === teamId || g.away_team_id === teamId)
     .filter((g) => !venueId || g.venue_id === venueId);
   const upcoming = shown.filter((g) => g.date >= today);
-  const list = past ? shown : upcoming;
+  // What needs fixing, wherever it is on the calendar: a disputed score is about a game already played.
+  const flagged = shown.filter((g) => g.flags.length > 0);
+  const count = (f: OrgGame['flags'][number]) => flagged.filter((g) => g.flags.includes(f)).length;
+  const troubles = [
+    count('disputed') ? `${plural(count('disputed'), 'game')} with scores that disagree` : '',
+    count('no_venue') ? `${plural(count('no_venue'), 'game')} with no place to play` : '',
+    count('double') ? `${plural(count('double'), 'game')} booked twice` : '',
+    count('coach') ? `${plural(count('coach'), 'game')} where a coach has two teams playing at once` : '',
+  ].filter(Boolean);
+  const list = fixing && flagged.length ? flagged : past ? shown : upcoming;
   const byDate = new Map<string, OrgGame[]>();
   for (const g of list) byDate.set(g.date, [...(byDate.get(g.date) ?? []), g]);
-  const clash = upcoming.find((g) => g.status === 'scheduled' && g.warnings.length > 0);
   const add = () => {
     const l = leagueId ? league(leagueId) : leagues.length === 1 ? leagues[0] : null;
     if (l) setEditing({ league: l, game: null });
@@ -620,15 +668,21 @@ export function OrgSchedule({ c, org, fail, say }: OrgPanelProps) {
       <Pill tone="warn">Postponed</Pill>
     ) : g.status === 'cancelled' ? (
       <Pill tone="warn">Cancelled</Pill>
-    ) : g.warnings.length ? (
+    ) : g.flags.includes('disputed') ? (
+      <Pill tone="bad">Scores disagree</Pill>
+    ) : g.flags.includes('double') ? (
       <Pill tone="warn">Booked twice</Pill>
+    ) : g.flags.includes('no_venue') ? (
+      <Pill tone="warn">Needs a place</Pill>
+    ) : g.flags.includes('coach') ? (
+      <Pill tone="warn">Coach conflict</Pill>
     ) : (
       <Pill tone="ok">Scheduled</Pill>
     );
 
   return (
     <>
-      <PageHead eyebrow="Management / Schedule" title="Schedule" sub="Games across every season, division and team.">
+      <PageHead eyebrow="Schedule" title="Schedule" sub="Games across every season, division and team.">
         {manage && org.leagues.length > 0 && (
           <button type="button" className="btn primary" onClick={add}>
             + Add game
@@ -685,13 +739,15 @@ export function OrgSchedule({ c, org, fail, say }: OrgPanelProps) {
           </label>
         )}
       </div>
-      {clash && (
-        <Alert
-          title={`Booked twice: ${longDay(clash.date)}${clash.start_time ? ` at ${clock(clash.start_time)}` : ''}`}
-          sub={clash.warnings[0]}
-          action={manage ? 'Change this game' : undefined}
-          onAction={() => league(clash.league_id) && setEditing({ league: league(clash.league_id)!, game: clash })}
-        />
+      {troubles.length > 0 && (
+        <div className="pl-draft" role="status">
+          <span>
+            <strong>{plural(flagged.length, 'game')} to fix.</strong> {troubles.join(', ')}.
+          </span>
+          <button type="button" className="btn small" onClick={() => setFixing(!fixing)}>
+            {fixing ? 'Show every game' : 'Show me'}
+          </button>
+        </div>
       )}
       {games === null ? (
         <p className="muted">Loading…</p>
@@ -715,15 +771,31 @@ export function OrgSchedule({ c, org, fail, say }: OrgPanelProps) {
                       </span>
                     }
                     title={`${g.away} at ${g.home}`}
-                    sub={[l?.sport, l?.name, g.venue || 'Place not set'].filter(Boolean).join(' · ')}
+                    sub={[l?.sport, l?.name, g.venue || 'Place not set', g.flags.includes('coach') ? `${g.torn.join(' and ')} ${g.torn.length === 1 ? 'has' : 'have'} two teams playing at this time` : '', g.flags.includes('double') ? g.warnings[0] : '', g.score_state === 'reported' ? 'score reported by a coach' : ''].filter(Boolean).join(' · ')}
                     end={state(g)}
-                    onClick={manage && l ? () => setEditing({ league: l, game: g }) : undefined}
+                    onClick={manage && l ? () => (g.flags.includes('disputed') ? setSettling(g) : setEditing({ league: l, game: g })) : undefined}
                   />
                 );
               })}
             </ul>
           </section>
         ))
+      )}
+      {settling && (
+        <SettleModal
+          game={settling}
+          onClose={() => setSettling(null)}
+          save={async (home, away) => {
+            try {
+              setGames(await api.orgUpdateGame(c.id, settling.id, { status: 'final', home_score: home, away_score: away }));
+              say(`The score is set: ${settling.home} ${home}, ${settling.away} ${away}.`);
+              return true;
+            } catch (e) {
+              fail(e);
+              return false;
+            }
+          }}
+        />
       )}
       {choosing && (
         <Modal title="Which division is the game in?" onClose={() => setChoosing(false)}>
@@ -751,9 +823,18 @@ export function OrgSchedule({ c, org, fail, say }: OrgPanelProps) {
           onClose={() => setEditing(null)}
           save={async (b) => {
             try {
-              setGames(editing.game ? await api.orgUpdateGame(c.id, editing.game.id, b) : await api.orgAddGame(c.id, { ...b, league_id: editing.league.id }));
-              say(editing.game ? 'The game was saved. Both teams have it on their calendars.' : 'The game was added to both teams’ calendars.');
+              const was = editing.game;
+              setGames(was ? await api.orgUpdateGame(c.id, was.id, b) : await api.orgAddGame(c.id, { ...b, league_id: editing.league.id }));
+              say(was ? 'The game was saved. Both teams have it on their calendars.' : 'The game was added to both teams’ calendars.');
               setEditing(null);
+              // Called off or moved: the message to both teams opens, already written.
+              if (was && toMessage) {
+                const now = { date: b.date ?? was.date, start_time: b.start_time ?? was.start_time, venue: org.venues.find((v) => v.id === (b.venue_id === undefined ? was.venue_id : b.venue_id))?.name ?? '' };
+                const off = b.status && b.status !== was.status && (b.status === 'cancelled' || b.status === 'postponed') ? b.status : null;
+                const moved = now.date !== was.date || now.start_time !== was.start_time || now.venue !== was.venue;
+                if (off) toMessage(gameChangeMessage(was, off, now));
+                else if (moved && (b.status ?? was.status) === 'scheduled') toMessage(gameChangeMessage(was, 'moved', now));
+              }
             } catch (e) {
               fail(e);
             }
@@ -819,7 +900,7 @@ export function OrgUsage({ c, fail, go }: Pick<OrgPanelProps, 'c' | 'fail'> & { 
   const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   return (
     <>
-      <PageHead eyebrow="Management / More / Usage" title={`How ${c.name} is using Dime Coach`} sub="Totals for the whole organization, over the last 30 days." />
+      <PageHead eyebrow="Settings / Usage" title={`How ${c.name} is using Dime Coach`} sub="Totals for the whole organization, over the last 30 days." />
       <div className="cx-stats">
         <Stat value={u.active_week} label={`of ${plural(u.members, 'member')} active this week`} note={change === 0 ? 'Same as last week' : `${change > 0 ? '↑' : '↓'} ${Math.abs(change)} from last week`} />
         <Stat

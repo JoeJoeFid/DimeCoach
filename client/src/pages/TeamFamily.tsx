@@ -76,6 +76,8 @@ function BroadcastPeople({ teamId, open, canEdit }: { teamId: number; open: Fami
 /** What a part gives someone who does not coach, where it is more than looking: the words on its tag, and how the tag is colored. */
 const GIVES: Partial<Record<FamilySection, [string, 'view' | 'write' | 'act']>> = {
   board: ['Read & write', 'write'],
+  availability: ['Can answer', 'act'],
+  contact: ['Can change', 'write'],
   broadcast: ['Can broadcast', 'act'],
   live: ['Watch only', 'view'],
   pbp: ['Watch only', 'view'],
@@ -127,7 +129,11 @@ const ACCESS: { group: string; /** The line drawing beside its name. */ icon: st
     group: 'Team',
     icon: 'M9 11.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM2.500 20c.600-3.300 3.200-5 6.500-5s5.900 1.700 6.500 5M16 4.800a3.500 3.500 0 0 1 0 6.400M18.500 15.500c1.700.700 2.700 2.200 3 4.500',
     about: 'Who is on the team.',
-    rows: [['roster', 'Roster', 'Players’ names and numbers. Never their positions, parents’ details or your notes.']],
+    rows: [
+      ['roster', 'Roster', 'Players’ names and numbers. Never their positions, parents’ details or your notes.'],
+      ['availability', 'Say who can come', 'Marking their own player in or out for a practice or game. You see it beside each one on your schedule. Needs the schedule.'],
+      ['contact', 'Their own details', 'Changing their own name and phone number on your list.'],
+    ],
   },
 ];
 const ROLE: Record<TeamPost['role'], string> = { coach: 'Coach', parent: 'Parent', family: 'Family', friend: 'Friend' };

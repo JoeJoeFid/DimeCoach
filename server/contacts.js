@@ -79,6 +79,43 @@ const sentLately = (userId) => {
   return recent.length;
 };
 
+/**
+ * Emails one person on a team's list that they were added, with the way in. Resolves to { ok, error }.
+ * `user` is who is asking. `unlimited` is for an organization publishing its rosters, which sends to
+ * every family at once and is not held to one coach's hourly limit.
+ */
+export async function inviteFamily({ user, base, team, contact: c, note = '', unlimited = false }) {
+  if (!mailerStatus().configured) return { ok: false, error: 'Email is not set up on this site, so an invitation cannot be sent.' };
+  if (!c.email) return { ok: false, error: 'Add an email address for this person first.' };
+  if (!unlimited && sentLately(user.id) >= LIMIT) return { ok: false, error: 'You have sent a lot of invitations in the last hour. Try again a little later.' };
+  if (!unlimited) sent.set(user.id, [...(sent.get(user.id) || []), Date.now()]);
+  const kids = all('SELECT id, name FROM players WHERE team_id=?', team.id)
+    .filter((p) => parse(c.player_ids_json).includes(p.id))
+    .map((p) => p.name);
+  const as = AS[c.kind] || AS.friend;
+  // Someone with an account already has the team's page as soon as they are on the list. Anyone else gets a link to make one.
+  const account = accountFor(c.email);
+  const token = account ? '' : crypto.randomBytes(32).toString('base64url');
+  if (account) run('UPDATE team_contacts SET user_id=? WHERE id=?', account.id, c.id);
+  else run('UPDATE team_contacts SET token_hash=?, token_expires=? WHERE id=?', sha256(token), new Date(Date.now() + FAMILY_INVITE_DAYS * 86400_000).toISOString(), c.id);
+  const r = await sendMail({
+    to: c.email,
+    subject: `${user.name} added you to ${team.name} on Dime Coach`,
+    text:
+      `Hi${c.name ? ` ${c.name}` : ''},\n\n` +
+      `${user.name} added you to the parents, family and friends of ${team.name}, as ${as}${kids.length ? ` of ${kids.join(' and ')}` : ''}.\n\n` +
+      (note ? `${user.name} wrote:\n${note}\n\n` : '') +
+      `Dime Coach is where the coaches of ${team.name} plan practices and games. The team has a page there for its parents, family and friends, with what the coaches choose to share, such as the schedule and news from them.\n\n` +
+      (account
+        ? `You already have a Dime Coach account for this address. Sign in to open the team's page:\n\n${base}/portal\n\n`
+        : `Make your account to open the team's page:\n\n${base}/join?token=${token}\n\nThe link works for ${FAMILY_INVITE_DAYS} days.\n\n`) +
+      `If you would rather not be on the list, write to ${user.name} at ${user.email}.`,
+    ...(token ? { secret: token } : {}),
+  });
+  if (r.ok) run('UPDATE team_contacts SET invited_at=?, invited_by=? WHERE id=?', new Date().toISOString(), user.id, c.id);
+  return r;
+}
+
 export function mountContacts(app) {
   /** The team, when the caller may see the people around it. Answers the request itself when they may not. */
   const enter = (req, res) => {
@@ -98,7 +135,8 @@ export function mountContacts(app) {
     mail: mailerStatus().configured,
     contacts: all('SELECT * FROM team_contacts WHERE team_id=? ORDER BY name COLLATE NOCASE, id', team.id).map((c) => {
       const known = new Set(playersOf(team).map((p) => p.id));
-      return { id: c.id, name: c.name, email: c.email, kind: c.kind, player_ids: parse(c.player_ids_json).filter((id) => known.has(id)), invited_at: c.invited_at || null, joined: !!c.user_id };
+      // A phone number is there only where the person gave it themselves, from the team's page.
+      return { id: c.id, name: c.name, email: c.email, phone: c.phone || '', kind: c.kind, player_ids: parse(c.player_ids_json).filter((id) => known.has(id)), invited_at: c.invited_at || null, joined: !!c.user_id };
     }),
   });
   /** The fields of a contact as sent, checked. Null, with the request answered, when something is wrong. */
@@ -117,39 +155,7 @@ export function mountContacts(app) {
     const players = [...new Set((Array.isArray(req.body.player_ids) ? req.body.player_ids : []).map(Number))].filter((id) => known.has(id));
     return { name, email, kind: KINDS.includes(req.body.kind) ? req.body.kind : 'parent', players };
   };
-  /** Emails one person that they were added. Resolves to { ok, error }. */
-  async function invite(req, team, c, note) {
-    if (!mailerStatus().configured) return { ok: false, error: 'Email is not set up on this site, so an invitation cannot be sent.' };
-    if (!c.email) return { ok: false, error: 'Add an email address for this person first.' };
-    if (sentLately(req.user.id) >= LIMIT) return { ok: false, error: 'You have sent a lot of invitations in the last hour. Try again a little later.' };
-    sent.set(req.user.id, [...(sent.get(req.user.id) || []), Date.now()]);
-    const kids = playersOf(team)
-      .filter((p) => parse(c.player_ids_json).includes(p.id))
-      .map((p) => p.name);
-    const as = AS[c.kind] || AS.friend;
-    // Someone with an account already has the team's page as soon as they are on the list. Anyone else gets a link to make one.
-    const account = accountFor(c.email);
-    const token = account ? '' : crypto.randomBytes(32).toString('base64url');
-    if (account) run('UPDATE team_contacts SET user_id=? WHERE id=?', account.id, c.id);
-    else run('UPDATE team_contacts SET token_hash=?, token_expires=? WHERE id=?', sha256(token), new Date(Date.now() + FAMILY_INVITE_DAYS * 86400_000).toISOString(), c.id);
-    const base = publicBase(req);
-    const r = await sendMail({
-      to: c.email,
-      subject: `${req.user.name} added you to ${team.name} on Dime Coach`,
-      text:
-        `Hi${c.name ? ` ${c.name}` : ''},\n\n` +
-        `${req.user.name} added you to the parents, family and friends of ${team.name}, as ${as}${kids.length ? ` of ${kids.join(' and ')}` : ''}.\n\n` +
-        (note ? `${req.user.name} wrote:\n${note}\n\n` : '') +
-        `Dime Coach is where the coaches of ${team.name} plan practices and games. The team has a page there for its parents, family and friends, with what the coaches choose to share, such as the schedule and news from them.\n\n` +
-        (account
-          ? `You already have a Dime Coach account for this address. Sign in to open the team's page:\n\n${base}/portal\n\n`
-          : `Make your account to open the team's page:\n\n${base}/join?token=${token}\n\nThe link works for ${FAMILY_INVITE_DAYS} days.\n\n`) +
-        `If you would rather not be on the list, write to ${req.user.name} at ${req.user.email}.`,
-      ...(token ? { secret: token } : {}),
-    });
-    if (r.ok) run('UPDATE team_contacts SET invited_at=?, invited_by=? WHERE id=?', new Date().toISOString(), req.user.id, c.id);
-    return r;
-  }
+  const invite = (req, team, c, note) => inviteFamily({ user: req.user, base: publicBase(req), team, contact: c, note });
 
   app.get('/api/teams/:id/contacts', (req, res) => {
     const team = enter(req, res);

@@ -21,9 +21,11 @@ const LISTED = 8;
  * The team's wins and losses over its finished games, such as "5-3". Pointing at it, or pressing
  * it, opens a short list of the latest results. Nothing is shown until a game has been finished.
  */
-function TeamRecord({ teamId }: { teamId: number }) {
-  const [games, setGames] = useState<RecordGame[]>(known.get(teamId) || []);
+function TeamRecord({ teamId, given }: { teamId: number; /** The games, where the page already has them: nothing is asked for. */ given?: RecordGame[] }) {
+  const [read, setGames] = useState<RecordGame[]>(known.get(teamId) || []);
+  const games = given ?? read;
   useEffect(() => {
+    if (given) return;
     let live = true;
     setGames(known.get(teamId) || []);
     api
@@ -36,7 +38,8 @@ function TeamRecord({ teamId }: { teamId: number }) {
     return () => {
       live = false;
     };
-  }, [teamId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [teamId, !!given]);
   if (games.length === 0) return null;
   const wins = games.filter((g) => g.us > g.them).length;
   const losses = games.filter((g) => g.us < g.them).length;
@@ -79,6 +82,24 @@ function TeamRecord({ teamId }: { teamId: number }) {
 }
 
 /**
+ * The line that names a team at the top of a page about it: its logo if it has one, its sport's
+ * ball in color, its name, largest, then the season and the record of wins and losses. The same
+ * for a coach and for the people who follow the team. With `games` the record is made from those;
+ * without, it is read for the team.
+ */
+export function TeamTitle({ team, sport, games }: { team: { id: number; name: string; season?: string; logo?: string }; sport: string | undefined; games?: RecordGame[] }) {
+  return (
+    <p className="team-title">
+      {team.logo && <img className="team-logo" src={team.logo} alt="" />}
+      <SportIcon sport={sport} size={42} colored />
+      <span>{team.name}</span>
+      {team.season && <span className="team-title-season">{team.season}</span>}
+      <TeamRecord teamId={team.id} given={games} />
+    </p>
+  );
+}
+
+/**
  * The heading of a page about a team: its logo if it has one, its sport's ball, the team's name,
  * largest, then the season and the record of wins and losses; under that, the name of the part
  * of the app being looked at.
@@ -90,15 +111,7 @@ export default function PageTitle({ children, about, beside }: { children: React
   const name = typeof children === 'string' ? children : 'this page';
   return (
     <>
-      {team && (
-        <p className="team-title">
-          {team.logo && <img className="team-logo" src={team.logo} alt="" />}
-          <SportIcon sport={sport?.name} size={42} colored />
-          <span>{team.name}</span>
-          {team.season && <span className="team-title-season">{team.season}</span>}
-          <TeamRecord teamId={team.id} />
-        </p>
-      )}
+      {team && <TeamTitle team={team} sport={sport?.name} />}
       <h1 className="section-name">
         {children}
         {about && (

@@ -2,26 +2,27 @@
 // team they are on. Three screens, one job each: the list, putting players on teams, and the
 // sign-up form parents fill in.
 import { useEffect, useMemo, useState } from 'react';
-import { api, GENDER_WORD, type OrgLeague, type OrgSignup, type OrgSignups, type OrgTeam, type SeedOptions, type SeedPlan, type SignupDraft } from '../api';
+import { api, GENDER_WORD, type ImportResult, type OrgLeague, type OrgSignup, type OrgSignups, type OrgTeam, type SeedOptions, type SeedPlan, type SignupDraft } from '../api';
 import { Field, Modal, MoreMenu, type MenuItem } from '../components/bits';
 import { confirmDialog } from '../components/dialogs';
 import { Crumbs, PageHead, Pill, SubTabs, type Crumb } from '../components/cx';
-import { CopyButton, type OrgPanelProps } from './OrgPanels';
+import { useReportScope, type OrgPanelProps } from './OrgPanels';
+import { DuplicatesModal, FEE_WORD, FeePill, PublishModal, UploadModal } from './OrgPeopleTools';
 
-type View = 'list' | 'teams' | 'form';
-type Show = 'all' | 'waiting' | 'placed';
+type View = 'list' | 'teams';
+type Show = 'all' | 'waiting' | 'placed' | 'waitlist';
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const day = (at: string) => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const divisionLabel = (l: OrgLeague) => [l.name, GENDER_WORD[l.gender]].filter(Boolean).join(' · ');
 
-export function OrgPlayers({ c, org, act, fail, focus }: OrgPanelProps & { focus?: { view?: string; leagueId?: number } | null }) {
+export function OrgPlayers({ c, org, act, fail, say, focus, scope, onScope, toMessage }: OrgPanelProps & { focus?: { view?: string; leagueId?: number } | null }) {
   const manage = org.can.leagues && !org.org.lapsed;
   /** The division this was opened for, when it was opened from one. */
   const from = org.leagues.find((l) => l.id === focus?.leagueId) ?? null;
-  const [seasonId, setSeasonId] = useState(() => from?.season_id ?? (org.seasons.find((s) => !s.archived) ?? org.seasons[0])?.id ?? 0);
-  const [sportId, setSportId] = useState(0);
-  const [leagueId, setLeagueId] = useState(from?.id ?? 0);
-  const [view, setView] = useState<View>(focus?.view === 'teams' ? 'teams' : focus?.view === 'form' ? 'form' : 'list');
+  const [seasonId, setSeasonId] = useState(() => from?.season_id ?? (org.seasons.find((s) => s.id === scope?.seasonId) ?? org.seasons.find((s) => !s.archived) ?? org.seasons[0])?.id ?? 0);
+  const [sportId, setSportId] = useState(from ? 0 : (scope?.sportId ?? 0));
+  const [leagueId, setLeagueId] = useState(from?.id ?? scope?.leagueId ?? 0);
+  const [view, setView] = useState<View>(focus?.view === 'teams' ? 'teams' : 'list');
   const [data, setData] = useState<OrgSignups | null>(null);
   const [q, setQ] = useState('');
   const [show, setShow] = useState<Show>(focus?.view === 'waiting' ? 'waiting' : 'all');
@@ -31,6 +32,14 @@ export function OrgPlayers({ c, org, act, fail, focus }: OrgPanelProps & { focus
   const [placing, setPlacing] = useState<OrgSignup[] | null>(null);
   const [seeding, setSeeding] = useState(false);
   const [drag, setDrag] = useState(0);
+  const [fee, setFee] = useState<'' | OrgSignup['fee']>('');
+  const [source, setSource] = useState<'' | OrgSignup['source']>('');
+  const [uploading, setUploading] = useState(false);
+  /** What the last upload did, shown above the list until it is put away; and whether its held-back rows are being looked at. */
+  const [imported, setImported] = useState<(ImportResult & { file: string }) | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [publishing, setPublishing] = useState(false);
 
   const season = org.seasons.find((s) => s.id === seasonId) ?? null;
   useEffect(() => {
@@ -56,6 +65,7 @@ export function OrgPlayers({ c, org, act, fail, focus }: OrgPanelProps & { focus
   const sportOf = (l: OrgLeague) => seasonSports.find((s) => s.name.toLowerCase() === l.sport.toLowerCase()) ?? null;
   const sport = league ? sportOf(league) : (seasonSports.find((s) => s.id === sportId) ?? null);
   const inSport = sport ? leagues.filter((l) => l.sport.toLowerCase() === sport.name.toLowerCase()) : leagues;
+  useReportScope(onScope, seasonId, sport?.id ?? 0, league?.id ?? 0);
   const teamsOf = (id: number | null) => org.teams.filter((t) => t.league_id === id).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const seasonTeams = org.teams.filter((t) => leagues.some((l) => l.id === t.league_id));
   const teamName = (id: number | null) => org.teams.find((t) => t.id === id)?.name ?? '';
@@ -65,9 +75,10 @@ export function OrgPlayers({ c, org, act, fail, focus }: OrgPanelProps & { focus
   // -1 stands for the players who did not choose a division.
   const inDivision = leagueId === -1 ? all.filter((g) => !g.league_id) : league ? all.filter((g) => g.league_id === league.id) : sport ? all.filter((g) => inSport.some((l) => l.id === g.league_id)) : all;
   const noDivision = all.filter((g) => !g.league_id).length;
-  const waiting = inDivision.filter((g) => !g.team_id);
+  const waiting = inDivision.filter((g) => !g.team_id && !g.waitlist);
+  const waitlisted = inDivision.filter((g) => g.waitlist);
   const term = q.trim().toLowerCase();
-  const shown = inDivision.filter((g) => (show === 'all' || (show === 'waiting' ? !g.team_id : !!g.team_id)) && (!term || `${g.name} ${g.grade} ${g.parent_name} ${g.parent_email} ${g.parent2_name} ${g.parent2_email} ${teamName(g.team_id)}`.toLowerCase().includes(term)));
+  const shown = inDivision.filter((g) => (show === 'all' || (show === 'waitlist' ? g.waitlist : show === 'waiting' ? !g.team_id && !g.waitlist : !!g.team_id)) && (!fee || g.fee === fee) && (!source || g.source === source) && (!term || `${g.name} ${g.grade} ${g.parent_name} ${g.parent_email} ${g.parent2_name} ${g.parent2_email} ${teamName(g.team_id)}`.toLowerCase().includes(term)));
   const pickedRows = all.filter((g) => picked.includes(g.id));
 
   const crumbs: Crumb[] = [
@@ -119,15 +130,17 @@ export function OrgPlayers({ c, org, act, fail, focus }: OrgPanelProps & { focus
   if (!season)
     return (
       <>
-        <PageHead eyebrow="Management / Players" title="Players" sub="Sign-ups, divisions and teams." />
+        <PageHead eyebrow="People / Players" title="Players" sub="Sign-ups, divisions and teams." />
         <div className="card">
-          <p className="muted">Players sign up for a season. Start a season under "Seasons & teams" first.</p>
+          <p className="muted">Players sign up for a season. Start a season under Programs first.</p>
         </div>
       </>
     );
 
   const rowMenu = (g: OrgSignup): MenuItem[] => [
     { label: 'Edit', onSelect: () => setEditing(g) },
+    ...(['paid', 'unpaid', 'waived'] as const).filter((f) => f !== g.fee).map((f) => ({ label: `Mark as ${FEE_WORD[f].toLowerCase()}`, onSelect: () => run(() => api.orgBulkSignups(c.id, { ids: [g.id], fee: f })) })),
+    ...(g.waitlist ? [{ label: 'Take off the waitlist', onSelect: () => run(() => api.orgUpdateSignup(c.id, g.id, { waitlist: false }), `${g.name} is off the waitlist and waiting for a team.`) }] : []),
     { label: g.team_id ? 'Move to another team' : 'Put on a team', onSelect: () => setPlacing([g]) },
     ...(g.team_id ? [{ label: `Take off ${teamName(g.team_id)}`, onSelect: () => run(() => api.orgPlaceSignups(c.id, [g.id], 0), `${g.name} is off the team and waiting again.`) }] : []),
     {
@@ -151,11 +164,10 @@ export function OrgPlayers({ c, org, act, fail, focus }: OrgPanelProps & { focus
   };
   const boardTeams = league ? teamsOf(league.id) : [];
   const autos = league ? all.filter((g) => g.league_id === league.id && g.placed === 'auto').length : 0;
-  const link = data?.season.code ? `${window.location.origin}/signup/${data.season.code}` : '';
 
   return (
     <>
-      <PageHead eyebrow="Management / Players" title="Players" sub="Who signed up, which division they are in, and which team they are on." />
+      <PageHead eyebrow="People / Players" title="Players" sub="Who signed up, which division they are in, and which team they are on." />
       <Crumbs items={crumbs} />
       <SubTabs<View>
         label="Players"
@@ -163,8 +175,7 @@ export function OrgPlayers({ c, org, act, fail, focus }: OrgPanelProps & { focus
         onChange={setView}
         tabs={[
           ['list', 'Sign-ups', all.length],
-          ['teams', 'Put on teams', all.filter((g) => !g.team_id).length],
-          ['form', 'Sign-up form'],
+          ['teams', 'Put on teams', all.filter((g) => !g.team_id && !g.waitlist).length],
         ]}
       />
       {!data && <p className="muted">Loading…</p>}
@@ -176,10 +187,26 @@ export function OrgPlayers({ c, org, act, fail, focus }: OrgPanelProps & { focus
             <select className="input" aria-label="Which players" value={show} onChange={(e) => setShow(e.target.value as Show)}>
               <option value="all">Everyone ({inDivision.length})</option>
               <option value="waiting">Waiting for a team ({waiting.length})</option>
-              <option value="placed">On a team ({inDivision.length - waiting.length})</option>
+              <option value="placed">On a team ({inDivision.length - waiting.length - waitlisted.length})</option>
+              {waitlisted.length > 0 && <option value="waitlist">On the waitlist ({waitlisted.length})</option>}
+            </select>
+            <select className="input" aria-label="Fee" value={fee} onChange={(e) => setFee(e.target.value as typeof fee)}>
+              <option value="">Any fee</option>
+              <option value="unpaid">Unpaid ({inDivision.filter((g) => g.fee === 'unpaid').length})</option>
+              <option value="paid">Paid ({inDivision.filter((g) => g.fee === 'paid').length})</option>
+              <option value="waived">Waived ({inDivision.filter((g) => g.fee === 'waived').length})</option>
+            </select>
+            <select className="input" aria-label="How they were added" value={source} onChange={(e) => setSource(e.target.value as typeof source)}>
+              <option value="">Any source</option>
+              <option value="form">Sign-up form</option>
+              <option value="upload">Spreadsheet</option>
+              <option value="admin">Added by hand</option>
             </select>
             {manage && (
               <span className="pl-bar-end">
+                <button type="button" className="btn" onClick={() => setUploading(true)}>
+                  Upload a spreadsheet
+                </button>
                 <button type="button" className="btn" onClick={() => setSeveral(true)}>
                   Add several
                 </button>
@@ -189,12 +216,55 @@ export function OrgPlayers({ c, org, act, fail, focus }: OrgPanelProps & { focus
               </span>
             )}
           </div>
+          {imported && (
+            <div className="pl-imported" role="status">
+              <span>
+                <strong>Upload finished.</strong> {plural(imported.added, 'player')} added from {imported.file}.
+                {imported.duplicates.length > 0 && ` ${plural(imported.duplicates.length, 'row')} ${imported.duplicates.length === 1 ? 'looks' : 'look'} like players you already have.`}
+                {imported.blank > 0 && ` ${plural(imported.blank, 'row')} had no name and ${imported.blank === 1 ? 'was' : 'were'} skipped.`}
+                {imported.bad_emails > 0 && ` ${plural(imported.bad_emails, 'email address', 'email addresses')} did not look right and ${imported.bad_emails === 1 ? 'was' : 'were'} left out.`}
+                {imported.unmatched.length > 0 && ` No division here is called ${imported.unmatched.map((u) => `"${u}"`).join(', ')}.`}
+              </span>
+              <span className="pl-bar-end">
+                {imported.duplicates.length > 0 && (
+                  <button type="button" className="btn small" onClick={() => setReviewing(true)}>
+                    Review {plural(imported.duplicates.length, 'possible duplicate')}
+                  </button>
+                )}
+                <button type="button" className="btn small ghost" onClick={() => setImported(null)}>
+                  Dismiss
+                </button>
+              </span>
+            </div>
+          )}
           {manage && picked.length > 0 && (
             <div className="pl-picked" role="status">
               <strong>{plural(picked.length, 'player')} chosen</strong>
               <button type="button" className="btn small" onClick={() => setPlacing(pickedRows)}>
                 Put on a team
               </button>
+              <button type="button" className="btn small" onClick={() => setMoving(true)}>
+                Change division
+              </button>
+              {toMessage && data.contacts && (
+                <button type="button" className="btn small" onClick={() => toMessage({ audience: { roles: 'guardians', signup_ids: picked }, note: `For the guardians of the ${plural(picked.length, 'player')} you chose in People.` })}>
+                  Message guardians
+                </button>
+              )}
+              <select
+                className="input pl-picked-fee"
+                aria-label="Mark what the chosen players owe"
+                value=""
+                onChange={(e) => {
+                  const f = e.target.value as OrgSignup['fee'];
+                  if (f) run(() => api.orgBulkSignups(c.id, { ids: picked, fee: f }), `${plural(picked.length, 'player')} marked as ${FEE_WORD[f].toLowerCase()}.`);
+                }}
+              >
+                <option value="">Mark fee as…</option>
+                <option value="paid">Paid</option>
+                <option value="unpaid">Unpaid</option>
+                <option value="waived">Waived</option>
+              </select>
               {pickedRows.some((g) => g.team_id) && (
                 <button type="button" className="btn small" onClick={() => run(() => api.orgPlaceSignups(c.id, picked, 0), 'They are off their teams and waiting again.').then(() => setPicked([]))}>
                   Take off their teams
@@ -227,7 +297,8 @@ export function OrgPlayers({ c, org, act, fail, focus }: OrgPanelProps & { focus
                     <th>Division</th>
                     <th>Team</th>
                     {data.contacts && <th>Parent or guardian</th>}
-                    <th>Signed up</th>
+                    <th>Fee</th>
+                    <th>Added</th>
                     {manage && <th aria-label="More" />}
                   </tr>
                 </thead>
@@ -242,15 +313,24 @@ export function OrgPlayers({ c, org, act, fail, focus }: OrgPanelProps & { focus
                       <td>
                         <strong>{g.name}</strong>
                         {g.grade && <span className="muted small"> · {g.grade}</span>}
+                        {g.rating !== null && <span className="muted small"> · rating {g.rating}</span>}
+                        {g.requests && <div className="small pl-request">{g.requests}</div>}
                         {g.notes && <div className="muted small pl-notes">{g.notes}</div>}
+                        {(g.answers.school || g.answers.uniform_size || g.answers.volunteer || g.answers.custom?.length) && (
+                          <div className="muted small pl-notes">
+                            {[g.answers.school, g.answers.uniform_size, g.answers.volunteer ? 'Family will help' : '', ...(g.answers.custom ?? []).map((a) => `${a.label} ${a.answer}`)].filter(Boolean).join(' · ')}
+                          </div>
+                        )}
                       </td>
                       <td>{leagueName(g.league_id) || <span className="muted">Not chosen</span>}</td>
                       <td>
                         {g.team_id ? (
                           <>
                             {teamName(g.team_id)}
-                            <span className="muted small"> · {g.placed === 'auto' ? 'automatic' : 'by hand'}</span>
+                            <span className="muted small"> · {leagues.find((l) => l.id === g.league_id)?.published ? (g.placed === 'auto' ? 'automatic' : 'by hand') : 'draft'}</span>
                           </>
+                        ) : g.waitlist ? (
+                          <Pill tone="bad">Waitlist</Pill>
                         ) : (
                           <Pill tone="warn">Waiting</Pill>
                         )}
@@ -267,8 +347,11 @@ export function OrgPlayers({ c, org, act, fail, focus }: OrgPanelProps & { focus
                           )}
                         </td>
                       )}
+                      <td>
+                        <FeePill fee={g.fee} />
+                      </td>
                       <td className="muted small">
-                        {day(g.created_at)} · {g.source === 'form' ? 'form' : 'added'}
+                        {day(g.created_at)} · {g.source === 'form' ? 'form' : g.source === 'upload' ? 'spreadsheet' : 'by hand'}
                       </td>
                       {manage && (
                         <td className="pl-more">
@@ -292,6 +375,29 @@ export function OrgPlayers({ c, org, act, fail, focus }: OrgPanelProps & { focus
       )}
       {data && view === 'teams' && league && (
         <>
+          {league.published ? (
+            <div className="pl-draft live" role="status">
+              <span>
+                <Pill tone="ok">Published</Pill> Coaches have these rosters. A change here goes to them at once.
+              </span>
+              {manage && data.contacts && (
+                <button type="button" className="btn small" onClick={() => setPublishing(true)}>
+                  Invite families to the portal
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="pl-draft" role="status">
+              <span>
+                <Pill tone="warn">Draft</Pill> Only the people who run {c.name} see these teams. Nothing reaches coaches or families until you publish.
+              </span>
+              {manage && (
+                <button type="button" className="btn small primary" disabled={inDivision.length === waiting.length} title={inDivision.length === waiting.length ? 'Put players on teams first' : undefined} onClick={() => setPublishing(true)}>
+                  Publish rosters to coaches
+                </button>
+              )}
+            </div>
+          )}
           <div className="pl-board-bar">
             <p className="muted small">
               {plural(waiting.length, 'player')} waiting · {plural(boardTeams.length, 'team')}. {manage && 'Drag a player to a team, or use the "…" beside them.'}
@@ -310,15 +416,15 @@ export function OrgPlayers({ c, org, act, fail, focus }: OrgPanelProps & { focus
                     Undo automatic placing
                   </button>
                 )}
-                <button type="button" className="btn primary" disabled={boardTeams.length === 0 || (waiting.length === 0 && autos === 0)} onClick={() => setSeeding(true)}>
-                  Place automatically
+                <button type="button" className={`btn ${league.published ? 'primary' : ''}`} disabled={boardTeams.length === 0 || (waiting.length === 0 && autos === 0)} onClick={() => setSeeding(true)}>
+                  Balance the rest for me
                 </button>
               </span>
             )}
           </div>
           {boardTeams.length === 0 && (
             <div className="card">
-              <p className="muted">{league.name} has no teams yet. Add its teams under "Seasons & teams", then come back to fill them.</p>
+              <p className="muted">{league.name} has no teams yet. Add its teams under Programs, then come back to fill them.</p>
             </div>
           )}
           <div className="pl-board">
@@ -336,10 +442,16 @@ export function OrgPlayers({ c, org, act, fail, focus }: OrgPanelProps & { focus
                     drop(t?.id ?? 0);
                   }}
                 >
-                  <header>
+                  <header style={t?.color ? ({ '--team': t.color } as React.CSSProperties) : undefined} className={t?.color ? 'colored' : ''}>
                     <h3>{t ? t.name : 'Waiting for a team'}</h3>
                     <span className="pl-count">{kids.length + others}</span>
                   </header>
+                  {t && (
+                    <p className="muted small pl-col-about">
+                      {(t.coaches.find((x) => x.head) ?? t.coaches[0])?.name ?? 'No coach yet'}
+                      {kids.some((g) => g.rating !== null) && ` · average rating ${(kids.reduce((n, g) => n + (g.rating ?? 3), 0) / kids.length).toFixed(1)}`}
+                    </p>
+                  )}
                   {kids.length === 0 && <p className="muted small">{t ? 'Nobody yet.' : 'Everyone in this division is on a team.'}</p>}
                   <ul>
                     {kids.map((g) => (
@@ -347,6 +459,8 @@ export function OrgPlayers({ c, org, act, fail, focus }: OrgPanelProps & { focus
                         <span className="pl-kid">
                           {g.name}
                           {g.grade && <span className="muted small"> · {g.grade}</span>}
+                          {g.rating !== null && <span className="muted small"> · {g.rating}</span>}
+                          {g.requests && <span className="small pl-request">{g.requests}</span>}
                         </span>
                         {g.placed === 'manual' && (
                           <span className="pl-hand" title="Placed by hand. Automatic placing leaves this player where they are.">
@@ -358,45 +472,12 @@ export function OrgPlayers({ c, org, act, fail, focus }: OrgPanelProps & { focus
                     ))}
                   </ul>
                   {others > 0 && <p className="muted small">+ {plural(others, 'player')} the coach added to the roster.</p>}
+                  {!t && waitlisted.length > 0 && <p className="muted small">+ {plural(waitlisted.length, 'player')} on the waitlist, not dealt out. Take them off it from the list of sign-ups to place them.</p>}
                 </section>
               );
             })}
           </div>
         </>
-      )}
-
-      {data && view === 'form' && (
-        <section className="card cx-card pl-form">
-          <h2>Sign-up form for {season.name}</h2>
-          <p className="muted">
-            A page parents open from a link, without an account. It asks for the player's name, their age or grade, the division they want, and a parent's name, email address and phone number. Each one sent lands in the list of sign-ups.
-          </p>
-          <div className="pl-form-row">
-            <div className="seg" role="group" aria-label="Sign-ups">
-              <button type="button" className={data.season.open ? 'on' : ''} aria-pressed={data.season.open} disabled={!manage || season.archived} onClick={() => !data.season.open && run(() => api.orgOpenSignups(c.id, season.id, true))}>
-                Open
-              </button>
-              <button type="button" className={data.season.open ? '' : 'on'} aria-pressed={!data.season.open} disabled={!manage} onClick={() => data.season.open && run(() => api.orgOpenSignups(c.id, season.id, false))}>
-                Closed
-              </button>
-            </div>
-            <span className="muted small">{data.season.open ? 'Anyone with the link can sign a player up.' : link ? 'The link shows that sign-ups are closed.' : 'Open it to get a link to send to parents.'}</span>
-          </div>
-          {season.archived && <p className="muted small">This season is archived, so its form stays closed.</p>}
-          {link && (
-            <div className="res-share-link">
-              <input className="input" readOnly aria-label="Link to the sign-up form" value={link} onFocus={(e) => e.target.select()} />
-              <CopyButton text={link} label="Copy link" />
-              <a className="btn small" href={link} target="_blank" rel="noopener noreferrer">
-                Open
-              </a>
-            </div>
-          )}
-          <p className="muted small">
-            {plural(all.filter((g) => g.source === 'form').length, 'player')} signed up through the form so far.
-            {!data.contacts && ' Parents’ contact details are shown only to admins who may see rosters.'}
-          </p>
-        </section>
       )}
 
       {editing && data && (
@@ -409,6 +490,77 @@ export function OrgPlayers({ c, org, act, fail, focus }: OrgPanelProps & { focus
           save={async (b) => {
             const ok = editing === 'new' ? await run(() => api.orgAddSignup(c.id, season.id, b), `${b.name} was added.`) : await run(() => api.orgUpdateSignup(c.id, editing.id, b));
             if (ok) setEditing(null);
+          }}
+        />
+      )}
+      {uploading && (
+        <UploadModal
+          leagues={leagues}
+          leagueId={leagueId > 0 ? leagueId : null}
+          onClose={() => setUploading(false)}
+          send={async (rows, id, file) => {
+            let got: ImportResult | undefined;
+            const ok = await run(async () => {
+              const r = await api.orgImportSignups(c.id, { season_id: season.id, league_id: id, rows });
+              got = r.imported;
+              return r;
+            });
+            if (ok && got) setImported({ ...got, file });
+            return ok;
+          }}
+        />
+      )}
+      {reviewing && imported && (
+        <DuplicatesModal
+          held={imported.duplicates}
+          onClose={() => {
+            setReviewing(false);
+            setImported({ ...imported, duplicates: [] });
+          }}
+          add={(rows) => run(() => api.orgImportSignups(c.id, { season_id: season.id, league_id: null, rows, force: true }), `${plural(rows.length, 'player')} added.`)}
+        />
+      )}
+      {moving && (
+        <Modal title={`Change the division of ${plural(picked.length, 'player')}`} onClose={() => setMoving(false)}>
+          <p className="muted small">Anyone on a team comes off it, since the team plays in the old division.</p>
+          <div className="pl-move">
+            {leagues.map((l) => (
+              <button
+                key={l.id}
+                type="button"
+                className="btn"
+                onClick={async () => {
+                  if (await run(() => api.orgBulkSignups(c.id, { ids: picked, league_id: l.id }), `${plural(picked.length, 'player')} moved to ${l.name}.`)) {
+                    setMoving(false);
+                    setPicked([]);
+                  }
+                }}
+              >
+                {[l.sport, divisionLabel(l)].join(' · ')}
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {publishing && league && (
+        <PublishModal
+          league={league}
+          placed={inDivision.length - waiting.length}
+          waiting={waiting.length}
+          teams={boardTeams.filter((t) => inDivision.some((g) => g.team_id === t.id)).length}
+          onClose={() => setPublishing(false)}
+          publish={async (invite) => {
+            let did: OrgSignups['published'];
+            const ok = await run(async () => {
+              const r = await api.orgPublish(c.id, league.id, invite);
+              did = r.published;
+              return r;
+            });
+            if (ok && did) {
+              const families = !invite ? '' : !did.mail ? ' No invitations were sent: this site has no email service set up.' : did.invites ? ` ${plural(did.invites, 'invitation')} to families ${did.invites === 1 ? 'is' : 'are'} on the way.` : ' Every family with an email address had been invited already.';
+              say(did.now ? `${league.name} is published: ${plural(did.players, 'player')} on ${plural(did.teams, 'team')}, and their coaches have been told.${families}` : families.trim());
+            }
+            return ok;
           }}
         />
       )}
@@ -472,6 +624,7 @@ function PlayerModal({ player, leagues, leagueId, contacts, save, onClose }: { p
     name: player?.name ?? '', grade: player?.grade ?? '', parent_name: player?.parent_name ?? '', parent_email: player?.parent_email ?? '', parent_phone: player?.parent_phone ?? '', notes: player?.notes ?? '',
     parent2_name: player?.parent2_name ?? '', parent2_email: player?.parent2_email ?? '', parent2_phone: player?.parent2_phone ?? '',
     league_id: player ? player.league_id : leagueId,
+    fee: player?.fee ?? 'unpaid', rating: player?.rating ?? null, requests: player?.requests ?? '',
   });
   const set = (k: keyof SignupDraft) => (e: { target: { value: string } }) => setB((old) => ({ ...old, [k]: e.target.value }));
   const [second, setSecond] = useState(!!(player?.parent2_name || player?.parent2_email || player?.parent2_phone));
@@ -495,6 +648,29 @@ function PlayerModal({ player, leagues, leagueId, contacts, save, onClose }: { p
           <DivisionSelect leagues={leagues} value={b.league_id} onChange={(id) => setB((old) => ({ ...old, league_id: id }))} none="Not chosen yet" />
         </Field>
         {moving && <p className="muted small">Changing the division takes {player?.name} off their team, since it plays in the old one.</p>}
+        <div className="pl-pair">
+          <Field label="Fee">
+            <select className="input" value={b.fee} onChange={(e) => setB((old) => ({ ...old, fee: e.target.value as OrgSignup['fee'] }))}>
+              <option value="unpaid">Unpaid</option>
+              <option value="paid">Paid</option>
+              <option value="waived">Waived</option>
+            </select>
+          </Field>
+          <Field label="Rating (optional)">
+            <select className="input" value={b.rating ?? ''} onChange={(e) => setB((old) => ({ ...old, rating: e.target.value ? Number(e.target.value) : null }))}>
+              <option value="">None</option>
+              {[5, 4, 3, 2, 1].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                  {n === 5 ? ' (strongest)' : n === 1 ? ' (newest to it)' : ''}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <Field label="Request (optional)">
+          <input className="input" maxLength={200} value={b.requests} onChange={set('requests')} placeholder="Sibling on Blue, or asked for Coach Jensen" />
+        </Field>
         {contacts && (
           <>
             <Field label="Parent or guardian (optional)">
@@ -601,7 +777,7 @@ function PlaceModal({ players, leagues, teams, save, onClose }: { players: OrgSi
           </select>
         </Field>
         {crossing && <p className="muted small">That team is in another division, so the division changes with it.</p>}
-        <p className="muted small">They go on the team's roster, where its coach sees them. Placed by hand, they are left where they are by any automatic placing later.</p>
+        <p className="muted small">Once the division's teams are published, they are on the team's roster, where its coach sees them. Placed by hand, they are left where they are by any automatic placing later.</p>
         <div className="modal-actions">
           <button className="btn primary" disabled={!teamId}>
             Put on the team

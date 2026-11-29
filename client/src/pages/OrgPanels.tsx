@@ -2,9 +2,11 @@
 // announcements, requirements, the record of what admins did, and the public page.
 // Each panel is one tab (or part of one) on the community page.
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { api, type CommunityDetail, type Org, type OrgAnnouncement, type OrgAudience, type OrgCheck, type OrgGame, type OrgGames, type OrgLeague, type OrgPerson, type OrgSignup, type OrgSport, type OrgTeam, GENDER_WORD, type LeagueGender } from '../api';
+import { api, type CommunityShare, type CommunityDetail, type Org, type OrgAnnouncement, type OrgAudience, type OrgCheck, type OrgGame, type OrgGames, type OrgLeague, type OrgPerson, type OrgSignup, type OrgSport, type OrgTeam, GENDER_WORD, type LeagueGender } from '../api';
 import { useApp } from '../App';
 import { SPORT_CHOICES } from '../sports';
+import { PROGRAM_STATE, ProgramWizard } from './OrgWizard';
+import { gameChangeMessage, type MessagePrefill } from './OrgMessages';
 import { fmtClock, fmtDateShort, parseClock, todayISO } from '../util';
 import { Field, Modal, MoreMenu, type MenuItem } from '../components/bits';
 import { confirmDialog, promptDialog } from '../components/dialogs';
@@ -18,6 +20,24 @@ export interface OrgPanelProps {
   act: (fn: () => Promise<Org>, done?: string) => Promise<boolean>;
   fail: (e: unknown) => void;
   say: (message: string) => void;
+  /** The part of the tree being looked at. It is the same on every tab: choosing a division on one page keeps it chosen on the next. */
+  scope?: OrgScope;
+  onScope?: (s: OrgScope) => void;
+  /** Opens Messages with a message already started. */
+  toMessage?: (p: MessagePrefill) => void;
+}
+/** A season, a sport in it (a program) and a division in that. 0 stands for all of them at that level. */
+export interface OrgScope {
+  seasonId: number;
+  sportId: number;
+  leagueId: number;
+}
+/** Tells the page above where a panel now is in the tree, whenever that changes. */
+export function useReportScope(onScope: OrgPanelProps['onScope'], seasonId: number, sportId: number, leagueId: number) {
+  useEffect(() => {
+    onScope?.({ seasonId, sportId, leagueId });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seasonId, sportId, leagueId]);
 }
 
 const HEAD = 'Head coach';
@@ -94,6 +114,8 @@ type PeopleView = 'coaches' | 'invites' | 'requirements';
 export function OrgPeople({ c, org, act, say, initialView }: OrgPanelProps & { initialView?: PeopleView }) {
   const [view, setView] = useState<PeopleView>(initialView ?? 'coaches');
   const unchecked = org.people.filter((p) => p.coach && p.compliance.some((x) => x.state === 'missing' || x.state === 'expired')).length;
+  /** Teams in seasons still running that nobody is head coach of. */
+  const headless = org.teams.filter((t) => !t.coaches.some((x) => x.head) && org.leagues.some((l) => l.id === t.league_id && !org.seasons.find((x) => x.id === l.season_id)?.archived));
   const app = useApp();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -144,7 +166,7 @@ export function OrgPeople({ c, org, act, say, initialView }: OrgPanelProps & { i
 
   return (
     <>
-      <PageHead eyebrow="Management / Coaches" title="Coaches & seats" sub="Invite coaches and keep track of what they need to finish.">
+      <PageHead eyebrow="People / Coaches" title="Coaches & seats" sub="Invite coaches and keep track of what they need to finish.">
         <button type="button" className="btn primary" onClick={() => setView('invites')}>
           + Invite coaches
         </button>
@@ -171,7 +193,7 @@ export function OrgPeople({ c, org, act, say, initialView }: OrgPanelProps & { i
           <SeatMeter org={org} />
         </div>
         <p className="muted small">
-          Every coach and assistant you add uses one seat, whether they have joined yet or not. Members who only read and take part in the discussion need no seat. Someone with no Dime Coach account is
+          Every coach and assistant you invite uses one seat, whether they have joined yet or not. A coach who already pays for Dime Coach themselves uses none. Members who only read and take part in the discussion need no seat. Someone with no Dime Coach account is
           sent an email to create one, and lands in {c.name} when they do.
         </p>
         <div className="seg org-how" role="tablist" aria-label="How to add people">
@@ -283,10 +305,39 @@ export function OrgPeople({ c, org, act, say, initialView }: OrgPanelProps & { i
         </div>
       )}
 
+      {view === 'coaches' && (org.org.features.some((f) => !f.on) || headless.length > 0) && (
+        <div className="org-coach-notes">
+          {org.org.features.some((f) => !f.on) && (
+            <section className="card org-locked" aria-label="Not on this plan">
+              <span className="muted small">Not on {org.org.tier ? `the ${org.org.tier.name} tier` : 'this plan'}</span>
+              <strong>
+                {org.org.features
+                  .filter((f) => !f.on)
+                  .map((f) => f.label)
+                  .join(', ')}
+              </strong>
+              <span className="muted small">Coaches on one of your seats see these locked. A coach on an account of their own has whatever that account gives them.</span>
+            </section>
+          )}
+          {headless.length > 0 && (
+            <section className="card org-locked" aria-label="Teams that still need a head coach">
+              <span className="muted small">Teams that still need a head coach</span>
+              <span className="org-headless">
+                {headless.map((t) => (
+                  <span key={t.id} className="chip">
+                    {[org.leagues.find((l) => l.id === t.league_id)?.name, t.name].filter(Boolean).join(' ')}
+                  </span>
+                ))}
+              </span>
+              <span className="muted small">Assign one from the division's page under Programs.</span>
+            </section>
+          )}
+        </div>
+      )}
       {view === 'coaches' && (
       <div className="card org-card">
         <h2>
-          Who coaches what <span className="muted">({org.people.filter((p) => p.coach).length} coaches)</span>
+          Who coaches what <span className="muted">({plural(org.people.filter((p) => p.coach).length, 'coach', 'coaches')})</span>
         </h2>
         <div className="table-scroll">
           <table className="table org-people">
@@ -294,6 +345,7 @@ export function OrgPeople({ c, org, act, say, initialView }: OrgPanelProps & { i
               <tr>
                 <th>Person</th>
                 <th>Seat</th>
+                <th>Account</th>
                 <th>Teams</th>
                 <th>Last active</th>
                 {org.requirements.map((r) => (
@@ -330,6 +382,7 @@ export function OrgPeople({ c, org, act, say, initialView }: OrgPanelProps & { i
                       Coach
                     </button>
                   </td>
+                  <td className="muted">{!p.coach ? '–' : p.own ? 'Own account, no seat used' : 'Organization seat'}</td>
                   <td>{p.teams.length ? p.teams.map((t) => `${t.name}${t.title === HEAD ? ' (head)' : ''}`).join(', ') : <span className="muted">None yet</span>}</td>
                   <td className="muted">{p.last_active_at ? ago(p.last_active_at) : 'Not yet'}</td>
                   {p.compliance.map((k) => (
@@ -446,10 +499,10 @@ function CheckModal({ entry, onClose, save }: { c: CommunityDetail; entry: { per
 // --- Leagues, teams and the schedule --------------------------------------------------
 const STATUS_WORD: Record<OrgGame['status'], string> = { scheduled: '', final: 'Final', postponed: 'Postponed', cancelled: 'Cancelled' };
 
-export function OrgTeams({ c, org, act, fail, say, focus, toPlayers }: OrgPanelProps & { focus?: { leagueId?: number; /** Open straight on building that division's schedule. */ build?: boolean } | null; /** Goes to putting a division's players on teams. */ toPlayers?: (leagueId: number) => void }) {
+export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onScope, toMessage, shares, canShare, onShareTo, onPreview }: OrgPanelProps & { /** What is in the library, to show what was shared with a division. */ shares?: CommunityShare[]; canShare?: boolean; onShareTo?: (leagueId: number) => void; onPreview?: (s: CommunityShare) => void } & { focus?: { leagueId?: number; /** Open straight on building that division's schedule. */ build?: boolean } | null; /** Goes to putting a division's players on teams. */ toPlayers?: (leagueId: number) => void }) {
   const app = useApp();
   const manage = org.can.leagues && !org.org.lapsed;
-  const [seasonId, setSeasonId] = useState(() => org.leagues.find((l) => l.id === focus?.leagueId)?.season_id ?? 0);
+  const [seasonId, setSeasonId] = useState(() => org.leagues.find((l) => l.id === focus?.leagueId)?.season_id ?? scope?.seasonId ?? 0);
   const [games, setGames] = useState<OrgGames | null>(null);
   const [coachFor, setCoachFor] = useState<OrgTeam | null>(null);
   const [editing, setEditing] = useState<{ league: OrgLeague; game: OrgGame | null } | null>(null);
@@ -462,15 +515,19 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers }: OrgPanelP
   /** The sport being looked at. With none, the page is the whole season. */
   const [sportId, setSportId] = useState(() => {
     const l = org.leagues.find((x) => x.id === focus?.leagueId);
-    return (l && org.sports.find((s) => s.season_id === l.season_id && s.name.toLowerCase() === l.sport.toLowerCase())?.id) || 0;
+    return (l && org.sports.find((s) => s.season_id === l.season_id && s.name.toLowerCase() === l.sport.toLowerCase())?.id) || (focus?.leagueId ? 0 : (scope?.sportId ?? 0));
   });
   const [by, setBy] = useState<'sport' | 'all'>('sport');
   /** The sports that are unfolded. Until one is pressed, it is the first. */
   const [unfolded, setUnfolded] = useState<number[] | null>(null);
   const [signups, setSignups] = useState<OrgSignup[] | null>(null);
   const [rolling, setRolling] = useState(false);
+  /** The program whose first and last day are being changed. */
+  const [dating, setDating] = useState<OrgSport | null>(null);
+  /** The four steps of setting up a new program, in place of the page. */
+  const [wizard, setWizard] = useState(false);
   /** The league being looked at in full. With none, the page is the overview of all of them. */
-  const [openId, setOpenId] = useState(focus?.leagueId ?? 0);
+  const [openId, setOpenId] = useState(focus?.leagueId ?? scope?.leagueId ?? 0);
   /** The team being looked at, inside the open league. */
   const [teamId, setTeamId] = useState(0);
   const season = org.seasons.find((s) => s.id === seasonId) ?? org.seasons[0] ?? null;
@@ -488,6 +545,7 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers }: OrgPanelP
     setOpenId(id);
     setTeamId(0);
   };
+  useReportScope(onScope, season?.id ?? 0, sport?.id ?? 0, open?.id ?? 0);
   const leagueTeams = open ? org.teams.filter((t) => t.league_id === open.id) : [];
   const team = leagueTeams.find((t) => t.id === teamId) ?? null;
   /** The open division's teams a manager still has to find a head coach for. */
@@ -710,12 +768,27 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers }: OrgPanelP
             if (name) act(() => api.orgUpdateSeason(c.id, season.id, { name }));
           },
         },
-        { label: 'Start the next season from this one', onSelect: () => setRolling(true) },
         { label: season.archived ? 'Reopen this season' : 'Archive this season', onSelect: () => act(() => api.orgUpdateSeason(c.id, season.id, { archived: !season.archived }), season.archived ? 'The season is open again.' : 'The season was archived. Its teams and results are kept.') },
         ...(leagues.length === 0 ? [{ label: 'Delete this empty season', danger: true, onSelect: () => act(() => api.orgDeleteSeason(c.id, season.id)) }] : []),
       ]
     : [];
 
+  if (wizard)
+    return (
+      <ProgramWizard
+        c={c}
+        org={org}
+        act={act}
+        onClose={() => setWizard(false)}
+        onDone={(made) => {
+          setWizard(false);
+          setSeasonId(made.season_id);
+          setSportId(made.sport_id);
+          setOpenId(0);
+          setTeamId(0);
+        }}
+      />
+    );
   if (!org.seasons.length)
     return (
       <div className="card org-empty">
@@ -726,8 +799,8 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers }: OrgPanelP
               Start with a <strong>season</strong>, such as "Winter 2026-27". Inside it go your <strong>sports</strong>, inside each sport its <strong>divisions</strong> (one for each age group), and inside each division its <strong>teams</strong>. Then
               assign coaches and build the schedule.
             </p>
-            <button type="button" className="btn primary" onClick={newSeason}>
-              <Icon d={ICONS.plus} size={15} /> Start a season
+            <button type="button" className="btn primary" onClick={() => setWizard(true)}>
+              <Icon d={ICONS.plus} size={15} /> New program
             </button>
           </>
         ) : (
@@ -740,34 +813,45 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers }: OrgPanelP
     <>
       <Crumbs items={crumbs} />
       {!open && season && !sport && (
-        <PageHead eyebrow="Seasons & teams / Season" title={season.name} sub={`${plural(seasonSports.length, 'sport')} · ${plural(leagues.length, 'division')} · ${plural(seasonTeams.length, 'team')}${season.archived ? ' · archived' : ''}`}>
+        <PageHead eyebrow="Programs / Season" title={season.name} sub={`${plural(seasonSports.length, 'sport')} · ${plural(leagues.length, 'division')} · ${plural(seasonTeams.length, 'team')}${season.archived ? ' · archived' : ''}`}>
           {manage && (
             <>
-              <button type="button" className="btn primary" onClick={() => setAddLeague('')}>
-                + Add division
+              <button type="button" className="btn primary" onClick={() => setWizard(true)}>
+                New program
               </button>
-              <button type="button" className="btn" onClick={() => setAddSport(true)}>
-                + Add sport
+              <button type="button" className="btn" onClick={() => setRolling(true)}>
+                Copy this season
               </button>
-              <button type="button" className="btn" onClick={newSeason}>
-                New season
-              </button>
-              <MoreMenu items={seasonMenu} label="More for this season" />
+              <MoreMenu items={[{ label: 'Add a division', onSelect: () => setAddLeague('') }, { label: 'Add a sport', onSelect: () => setAddSport(true) }, { label: 'Start an empty season', onSelect: newSeason }, ...seasonMenu]} label="More for this season" />
             </>
           )}
         </PageHead>
       )}
       {!open && season && sport && (
         <PageHead
-          eyebrow="Seasons & teams / Sport"
+          eyebrow="Programs / Sport"
           title={sport.name}
-          sub={`${season.name} · ${plural(inSport.length, 'division')} · ${plural(org.teams.filter((t) => inSport.some((l) => l.id === t.league_id)).length, 'team')}`}
+          sub={
+            <>
+              {season.name} · {plural(inSport.length, 'division')} · {plural(org.teams.filter((t) => inSport.some((l) => l.id === t.league_id)).length, 'team')}
+              {(sport.starts_on || sport.ends_on) && ` · ${sport.starts_on ? fmtDateShort(sport.starts_on) : '…'} to ${sport.ends_on ? fmtDateShort(sport.ends_on) : '…'}`} <Pill tone={sport.status === 'active' ? 'ok' : sport.status === 'setup' ? 'warn' : 'plain'}>{PROGRAM_STATE[sport.status]}</Pill>
+            </>
+          }
         >
           {manage && (
             <>
               <button type="button" className="btn primary" onClick={() => setAddLeague(sport.name)}>
                 + Add division
               </button>
+              <MoreMenu
+                label={`More for ${sport.name}`}
+                items={[
+                  ...(sport.status !== 'active' ? [{ label: 'Mark as active', onSelect: () => act(() => api.orgUpdateProgram(c.id, sport.id, { status: 'active' }), `${season.name} ${sport.name} is active.`) }] : []),
+                  ...(sport.status !== 'setup' ? [{ label: 'Mark as setting up', onSelect: () => act(() => api.orgUpdateProgram(c.id, sport.id, { status: 'setup' })) }] : []),
+                  ...(sport.status !== 'archived' ? [{ label: 'Archive this program', onSelect: () => act(() => api.orgUpdateProgram(c.id, sport.id, { status: 'archived' }), `${season.name} ${sport.name} was archived. Its teams and results are kept.`) }] : []),
+                  { label: 'Change its dates', onSelect: () => setDating(sport) },
+                ]}
+              />
               {inSport.length === 0 && (
                 <MoreMenu
                   items={[
@@ -821,6 +905,7 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers }: OrgPanelP
                     <button type="button" className="sd-sport-head" aria-expanded={on} onClick={() => setUnfolded(on ? shown.filter((id) => id !== sp.id) : [...shown, sp.id])}>
                       <SportIcon sport={sp.name} size={22} />
                       <strong>{sp.name}</strong>
+                      {sp.status !== 'active' && <Pill tone={sp.status === 'setup' ? 'warn' : 'plain'}>{PROGRAM_STATE[sp.status]}</Pill>}
                       <span className="muted small">
                         {plural(mine.length, 'division')}
                         {manage && signups ? ` · ${plural(mine.reduce((n, { f }) => n + f.regs, 0), 'sign-up')}` : ''}
@@ -927,7 +1012,36 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers }: OrgPanelP
             onBuild={() => setBuilding(open)}
             openTeam={(t) => app.openTeam(true, t.id)}
             onTeam={(t) => setTeamId(t.id)}
+            onTold={toMessage}
           />
+          {manage && onShareTo && (
+            <section className="card cx-card org-shared" aria-label="Shared with this division's coaches">
+              <div className="org-shared-head">
+                <div>
+                  <h2>Shared with this division's coaches</h2>
+                  <p className="muted small">Push practice plans, plays and drills so every coach starts from the same page.</p>
+                </div>
+                <button type="button" className="btn" disabled={!canShare} title={canShare ? undefined : 'Turn on sharing of drills, plays or practice plans under Settings first'} onClick={() => onShareTo(open.id)}>
+                  Share something
+                </button>
+              </div>
+              {(shares ?? []).filter((x) => x.league_id === open.id).length === 0 ? (
+                <p className="muted small">Nothing yet. What you share is in the library for every coach, and this division's coaches are told about it.</p>
+              ) : (
+                <div className="org-shared-list">
+                  {(shares ?? [])
+                    .filter((x) => x.league_id === open.id)
+                    .map((x) => (
+                      <button key={x.id} type="button" onClick={() => onPreview?.(x)}>
+                        <span className="org-shared-kind">{x.kind === 'plan' ? 'Practice plan' : x.kind === 'play' ? 'Play' : 'Drill'}</span>
+                        <strong>{x.title}</strong>
+                        <span className="muted small">Shared by {x.by}</span>
+                      </button>
+                    ))}
+                </div>
+              )}
+            </section>
+          )}
           {needHead.length > 0 && (
             <aside className="card org-attention" aria-label="Needs attention">
               <header>
@@ -967,6 +1081,7 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers }: OrgPanelP
       {addLeague !== null && season && <LeagueModal c={c} seasonId={season.id} seasonName={season.name} sport={addLeague} leagues={leagues} teams={org.teams} act={act} onClose={() => setAddLeague(null)} />}
       {addSport && season && <SportModal c={c} seasonId={season.id} seasonName={season.name} have={seasonSports.map((s) => s.name)} act={act} onClose={() => setAddSport(false)} />}
       {teamsFor && <TeamsModal c={c} league={teamsFor} signedUp={(signups ?? []).filter((g) => g.league_id === teamsFor.id).length} act={act} onClose={() => setTeamsFor(null)} />}
+      {dating && <ProgramDatesModal program={dating} onClose={() => setDating(null)} save={async (b) => (await act(() => api.orgUpdateProgram(c.id, dating.id, b), 'The dates were saved.')) && setDating(null)} />}
       {rolling && season && <RolloverModal c={c} season={season} act={act} onClose={() => setRolling(false)} />}
       {coachFor && <CoachModal c={c} org={org} team={org.teams.find((t) => t.id === coachFor.id) ?? coachFor} act={act} onClose={() => setCoachFor(null)} />}
       {editing && (
@@ -1099,6 +1214,7 @@ function TeamPage({
 
 function LeagueCard({
   c,
+  org,
   league,
   manage,
   teams,
@@ -1111,7 +1227,10 @@ function LeagueCard({
   onBuild,
   openTeam,
   onTeam,
+  onTold,
 }: {
+  /** A game was postponed or cancelled: the message to both teams, ready to send. */
+  onTold?: (p: MessagePrefill) => void;
   c: CommunityDetail;
   org: Org;
   league: OrgLeague;
@@ -1131,6 +1250,7 @@ function LeagueCard({
   const [names, setNames] = useState('');
   const [past, setPast] = useState(false);
   const [who, setWho] = useState(false);
+  const [coloring, setColoring] = useState<OrgTeam | null>(null);
   const today = todayISO();
   const upcoming = games.filter((g) => g.date >= today);
   const shown = past ? games : upcoming;
@@ -1155,6 +1275,15 @@ function LeagueCard({
       },
     },
     { label: 'Boys, girls or co-ed', onSelect: () => setWho(true) },
+    {
+      label: 'Set how many players it has room for',
+      onSelect: async () => {
+        const n = await promptDialog({ title: `Spots in ${league.name}`, body: 'Once this many players have signed up, new sign-ups go to a waitlist. Type 0 for no limit.', initial: String(league.capacity || 0), confirmLabel: 'Save' });
+        if (n !== null && /^\d+$/.test(n.trim())) act(() => api.orgUpdateLeague(c.id, league.id, { name: league.name, capacity: Number(n) }));
+      },
+    },
+    { label: league.coach_scores ? 'Stop coaches submitting scores' : 'Let coaches submit scores', onSelect: () => act(() => api.orgUpdateLeague(c.id, league.id, { name: league.name, coach_scores: !league.coach_scores }), league.coach_scores ? `Scores in ${league.name} are entered by the people who run it.` : `Coaches in ${league.name} can submit scores from their schedules.`) },
+    { label: league.standings ? 'Stop keeping standings' : 'Keep standings', onSelect: () => act(() => api.orgUpdateLeague(c.id, league.id, { name: league.name, standings: !league.standings }), league.standings ? `Standings are off for ${league.name}. Scores are still kept.` : `Standings are on for ${league.name}.`) },
     ...(teams.length === 0 ? [{ label: 'Delete this division', danger: true, onSelect: () => act(() => api.orgDeleteLeague(c.id, league.id), 'The division was deleted.') }] : []),
   ];
   const teamMenu = (t: OrgTeam): MenuItem[] => [
@@ -1165,6 +1294,7 @@ function LeagueCard({
         if (name) act(() => api.orgRenameTeam(c.id, t.id, name));
       },
     },
+    { label: 'Change its color', onSelect: () => setColoring(t) },
     {
       label: 'Delete this team',
       danger: true,
@@ -1180,8 +1310,8 @@ function LeagueCard({
   ];
   const gameMenu = (g: OrgGame): MenuItem[] => [
     { label: 'Change the date, time or place', onSelect: () => onGame(g) },
-    ...(g.status !== 'postponed' && g.status !== 'final' ? [{ label: 'Mark as postponed', onSelect: () => actGames(() => api.orgUpdateGame(c.id, g.id, { status: 'postponed' }), 'Marked as postponed. Both coaches were told.') }] : []),
-    ...(g.status !== 'cancelled' && g.status !== 'final' ? [{ label: 'Cancel the game', onSelect: () => actGames(() => api.orgUpdateGame(c.id, g.id, { status: 'cancelled' }), 'The game was cancelled. Both coaches were told.') }] : []),
+    ...(g.status !== 'postponed' && g.status !== 'final' ? [{ label: 'Mark as postponed', onSelect: async () => (await actGames(() => api.orgUpdateGame(c.id, g.id, { status: 'postponed' }), 'Marked as postponed. Both coaches were told.')) && onTold?.(gameChangeMessage(g, 'postponed', g)) }] : []),
+    ...(g.status !== 'cancelled' && g.status !== 'final' ? [{ label: 'Cancel the game', onSelect: async () => (await actGames(() => api.orgUpdateGame(c.id, g.id, { status: 'cancelled' }), 'The game was cancelled. Both coaches were told.')) && onTold?.(gameChangeMessage(g, 'cancelled', g)) }] : []),
     ...(g.status !== 'scheduled' ? [{ label: 'Put it back on the schedule', onSelect: () => actGames(() => api.orgUpdateGame(c.id, g.id, { status: 'scheduled', home_score: null, away_score: null })) }] : []),
     {
       label: 'Delete',
@@ -1198,7 +1328,7 @@ function LeagueCard({
         <div>
           <h2>{league.name}</h2>
           <p className="org-league-sub muted small">
-            <span>{[league.sport, GENDER_WORD[league.gender], league.age_group, plural(teams.length, 'team'), games.length ? plural(games.length, 'game') : ''].filter(Boolean).join(' · ')}</span>
+            <span>{[league.sport, GENDER_WORD[league.gender], league.age_group, plural(teams.length, 'team'), games.length ? plural(games.length, 'game') : '', league.capacity ? `room for ${league.capacity}` : '', league.standings ? '' : 'no standings'].filter(Boolean).join(' · ')}</span>
             <span>{manage ? 'Manage teams, schedule, and standings for this division.' : 'Teams, schedule, and standings for this division.'}</span>
           </p>
         </div>
@@ -1222,7 +1352,7 @@ function LeagueCard({
             {teams.map((t) => {
               const row = standings.find((r) => r.team_id === t.id);
               return (
-                <li key={t.id} className={`org-team-tile ${t.mine ? 'mine' : ''}`}>
+                <li key={t.id} className={`org-team-tile ${t.mine ? 'mine' : ''} ${t.color ? 'colored' : ''}`} style={t.color ? ({ '--team': t.color } as React.CSSProperties) : undefined}>
                   <div className="org-team-head">
                     <button type="button" className="link org-team-name" onClick={() => onTeam(t)} title={`Open ${t.name}: its coaches, games and record`}>
                       {t.name}
@@ -1233,6 +1363,11 @@ function LeagueCard({
                   <span className="muted small">
                     {[manage && plural(t.players, 'player'), row && row.played > 0 && `${row.won} won, ${row.lost} lost${row.tied ? `, ${row.tied} tied` : ''}`].filter(Boolean).join(' · ') || (manage ? '' : 'No games played yet')}
                   </span>
+                  {manage && t.coaches.length > 0 && (
+                    <span className="org-team-plan">
+                      <Pill tone={t.plan_week ? 'ok' : 'plain'}>{t.plan_week ? 'Practice planned this week' : 'No practice planned this week'}</Pill>
+                    </span>
+                  )}
                     <span className="org-coaches">
                       {t.coaches.length === 0 && <span className="org-note warn">No coach yet</span>}
                       {t.coaches.map((s) => (
@@ -1390,6 +1525,29 @@ function LeagueCard({
             {!played && <p className="muted small">Standings fill in as results are recorded on the schedule.</p>}
           </>
         ))}
+      {coloring && (
+        <Modal title={`Color for ${coloring.name}`} onClose={() => setColoring(null)}>
+          <div className="org-swatches" role="group" aria-label="Team color">
+            {org.team_colors.map((k) => (
+              <button
+                key={k.color}
+                type="button"
+                className={coloring.color === k.color ? 'on' : ''}
+                style={{ background: k.color }}
+                title={k.name}
+                aria-label={k.name}
+                aria-pressed={coloring.color === k.color}
+                onClick={async () => (await act(() => api.orgColorTeam(c.id, coloring.id, coloring.name, k.color))) && setColoring(null)}
+              />
+            ))}
+          </div>
+          <div className="modal-actions">
+            <button type="button" className="btn" onClick={async () => (await act(() => api.orgColorTeam(c.id, coloring.id, coloring.name, ''))) && setColoring(null)}>
+              No color
+            </button>
+          </div>
+        </Modal>
+      )}
       {who && (
         <Modal title={`${league.name}: boys, girls or co-ed`} onClose={() => setWho(false)}>
           <div className="fields stack">
@@ -1449,10 +1607,49 @@ export function OrgVenues({ c, org, act }: OrgPanelProps) {
   const manage = org.can.leagues && !org.org.lapsed;
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
+  /** The place a time is being added to. */
+  const [slotFor, setSlotFor] = useState(0);
+  const [day, setDay] = useState(6);
+  const [from, setFrom] = useState('09:00');
+  const [to, setTo] = useState('13:00');
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const clock = (t: string) => fmtClock(parseClock(t));
   return (
     <div className="card org-card">
       <h2>Fields and gyms</h2>
-      <p className="muted small">Where games are played. Putting games in a named place lets Dime Coach point out when two are booked there at the same time.</p>
+      <p className="muted small">Where games are played, and when each place is yours. Putting games in a named place lets Dime Coach point out when two are booked there at the same time, and the times let a schedule be built to fit them.</p>
+      {slotFor > 0 && (
+        <Modal title={`When is ${org.venues.find((v) => v.id === slotFor)?.name ?? 'it'} yours?`} onClose={() => setSlotFor(0)}>
+          <form
+            className="fields stack"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (await act(() => api.orgAddSlot(c.id, slotFor, { day, start_time: from, end_time: to }))) setSlotFor(0);
+            }}
+          >
+            <Field label="Day">
+              <select className="input" value={day} onChange={(e) => setDay(Number(e.target.value))}>
+                {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((d, i) => (
+                  <option key={d} value={i}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <div className="ls-pair">
+              <Field label="From">
+                <input className="input" type="time" required value={from} onChange={(e) => setFrom(e.target.value)} />
+              </Field>
+              <Field label="Until">
+                <input className="input" type="time" required value={to} onChange={(e) => setTo(e.target.value)} />
+              </Field>
+            </div>
+            <div className="modal-actions">
+              <button className="btn primary">Add the time</button>
+            </div>
+          </form>
+        </Modal>
+      )}
       {org.venues.length === 0 && !manage && <p className="muted">{c.name} has not listed its fields and gyms yet.</p>}
       {org.venues.length > 0 && (
         <ul className="org-rows">
@@ -1461,6 +1658,24 @@ export function OrgVenues({ c, org, act }: OrgPanelProps) {
               <div className="org-row-main">
                 <strong>{v.name}</strong>
                 {v.address && <span className="muted small">{v.address}</span>}
+                <span className="org-slots">
+                  {v.slots.length === 0 && <span className="muted small">No times set.</span>}
+                  {v.slots.map((x) => (
+                    <span key={x.id} className="chip">
+                      {DAYS[x.day]} {clock(x.start_time)} to {clock(x.end_time)}
+                      {manage && (
+                        <button type="button" aria-label={`Remove ${DAYS[x.day]} ${clock(x.start_time)} at ${v.name}`} onClick={() => act(() => api.orgDeleteSlot(c.id, v.id, x.id))}>
+                          ✕
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                  {manage && (
+                    <button type="button" className="link small" onClick={() => setSlotFor(v.id)}>
+                      + Add a time
+                    </button>
+                  )}
+                </span>
               </div>
               {manage && (
                 <span className="row-actions">
@@ -1534,6 +1749,33 @@ function SportModal({ c, seasonId, seasonName, have, act, onClose }: { c: Commun
         <p className="muted small">Divisions go inside a sport, one for each age group. The sport decides which drills and categories its teams start with.</p>
         <div className="modal-actions">
           <button className="btn primary">Add sport</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** When a program runs: its first and last day. */
+function ProgramDatesModal({ program, onClose, save }: { program: OrgSport; onClose: () => void; save: (b: { starts_on: string; ends_on: string }) => void }) {
+  const [starts, setStarts] = useState(program.starts_on);
+  const [ends, setEnds] = useState(program.ends_on);
+  return (
+    <Modal title={`Dates for ${program.name}`} onClose={onClose}>
+      <form
+        className="fields stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save({ starts_on: starts, ends_on: ends });
+        }}
+      >
+        <Field label="First day">
+          <input className="input" type="date" value={starts} onChange={(e) => setStarts(e.target.value)} />
+        </Field>
+        <Field label="Last day">
+          <input className="input" type="date" value={ends} onChange={(e) => setEnds(e.target.value)} />
+        </Field>
+        <div className="modal-actions">
+          <button className="btn primary">Save</button>
         </div>
       </form>
     </Modal>
@@ -1815,11 +2057,14 @@ function BuildModal({
   teams: number;
   hasGames: boolean;
   onClose: () => void;
-  build: (b: { start_date: string; every_days: number; times: string[]; venue_ids: number[]; duration_min: number; rounds: number; replace: boolean }) => void;
+  build: (b: { start_date: string; every_days: number; times: string[]; venue_ids: number[]; duration_min: number; rounds: number; replace: boolean; use_slots: boolean }) => void;
 }) {
   const [start, setStart] = useState(todayISO());
   const [every, setEvery] = useState(7);
   const [times, setTimes] = useState(['09:00']);
+  // Where the places have times set, the games can be fitted into them.
+  const hasSlots = org.venues.some((v) => v.slots.length > 0);
+  const [useSlots, setUseSlots] = useState(hasSlots);
   const [venues, setVenues] = useState<number[]>(org.venues.map((v) => v.id));
   const [duration, setDuration] = useState(60);
   const [rounds, setRounds] = useState(1);
@@ -1833,7 +2078,7 @@ function BuildModal({
         className="fields stack"
         onSubmit={(e) => {
           e.preventDefault();
-          build({ start_date: start, every_days: every, times: times.filter(Boolean), venue_ids: venues, duration_min: duration, rounds, replace });
+          build({ start_date: start, every_days: every, times: times.filter(Boolean), venue_ids: venues, duration_min: duration, rounds, replace, use_slots: useSlots });
         }}
       >
         <p className="muted small">Every team plays every other team. You can change or move any game afterwards.</p>
@@ -1854,12 +2099,18 @@ function BuildModal({
             <input className="input" type="number" min={10} max={600} value={duration} onChange={(e) => setDuration(Number(e.target.value))} />
           </Field>
         </div>
-        <div className="field">
+        {hasSlots && (
+          <label className="check">
+            <input type="checkbox" checked={useSlots} onChange={(e) => setUseSlots(e.target.checked)} />
+            <span>Fit the games into the times set for each field and gym. A game there is no room for is left without a time and flagged.</span>
+          </label>
+        )}
+        <div className="field" hidden={useSlots}>
           <span className="field-label">Start times on a game day</span>
           <div className="org-times">
             {times.map((t, i) => (
               <span key={i}>
-                <input className="input" type="time" required aria-label={`Start time ${i + 1}`} value={t} onChange={(e) => setTimes(times.map((x, j) => (j === i ? e.target.value : x)))} />
+                <input className="input" type="time" required={!useSlots} aria-label={`Start time ${i + 1}`} value={t} onChange={(e) => setTimes(times.map((x, j) => (j === i ? e.target.value : x)))} />
                 {times.length > 1 && (
                   <button type="button" className="btn ghost" aria-label={`Remove start time ${i + 1}`} onClick={() => setTimes(times.filter((_, j) => j !== i))}>
                     ✕

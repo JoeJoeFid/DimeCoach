@@ -20,6 +20,8 @@ import { addressAwaited, claimFilmLink, filmLinkByToken } from './filmLinks.js';
 import { isActive, markActive } from './live.js';
 import { recentActivity, trackActivity } from './activity.js';
 import { MAX_CAP_MB, capMbFor, defaultCapMb, parseCapMb, usageOf } from './quota.js';
+import { featuresOf, mountTiers, tierById } from './tiers.js';
+import { changeSubscription, ensurePeriods, mountSubscriptions } from './subscriptions.js';
 
 const COOKIE = 'pp_session';
 const SESSION_DAYS = 30;
@@ -157,13 +159,24 @@ function nameFrom(body) {
   run('INSERT INTO name_hints (name, first, last) VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET first=excluded.first, last=excluded.last', name, first, last);
   return name;
 }
+/** The last day of a paid account's period, giving it one first if it has none yet. */
+const periodOf = (userId) => {
+  ensurePeriods();
+  return get('SELECT paid_until FROM users WHERE id=?', userId)?.paid_until || '';
+};
 const userOut = (u) => ({
   id: u.id, email: u.email, name: u.name, first_name: u.first_name || '', last_name: u.last_name || '', is_admin: !!u.is_admin, can_import: !!u.can_import, is_system_admin: isSystemAdmin(u),
   must_change_password: !!u.must_change_password, prefs: prefsOf(u),
   // An account that follows teams as a parent, family or a friend, and coaches nothing.
   follower: !!u.follower,
-  // May coach: set by the system administrator. It is what lets a follower's account start a team.
+  // Has the whole of Dime Coach in their own right, or what the plan chosen for them includes. Set by the
+  // system administrator for now. It is also what lets a follower's account start a team.
   paid: !!u.paid,
+  // The last day of the period it is paid for, as YYYY-MM-DD, or '' (server/subscriptions.js).
+  paid_until: u.paid ? u.paid_until || periodOf(u.id) : '',
+  plan: tierById(u.plan_id),
+  // What they may use, from being paid and from the organizations they coach for (server/tiers.js).
+  features: featuresOf(u, isSystemAdmin(u)),
 });
 
 // --- Failed sign-in throttle (in memory; resets when the server restarts) ---
@@ -269,7 +282,8 @@ function tooManyResetAsks(key) {
 /** Creates an active user with a workspace of their own. Call inside a transaction. */
 function createUser({ email, name, password, isAdmin = false, canImport = false, mustChange = false, ownerId = null }) {
   const r = run(
-    'INSERT INTO users (email, name, password_hash, is_admin, can_import, status, must_change_password) VALUES (?,?,?,?,?,?,?)',
+    // A new coach is marked as paid. That is taken away again, by whoever called this, for an account that only follows teams and for a coach an organization brought in.
+    'INSERT INTO users (email, name, password_hash, is_admin, can_import, status, must_change_password, paid) VALUES (?,?,?,?,?,?,?,1)',
     email, name, hashPassword(password), isAdmin ? 1 : 0, canImport ? 1 : 0, 'active', mustChange ? 1 : 0,
   );
   const userId = Number(r.lastInsertRowid);
@@ -458,7 +472,7 @@ export function mountAuth(app) {
         run('UPDATE users SET name=?, password_hash=?, confirm_token_hash=?, confirm_expires_at=? WHERE id=?',
           name, hashPassword(str(req.body.password)), sha256(token), expires, existing.id);
       else
-        run("INSERT INTO users (email, name, password_hash, status, confirm_token_hash, confirm_expires_at) VALUES (?,?,?,'pending',?,?)",
+        run("INSERT INTO users (email, name, password_hash, status, confirm_token_hash, confirm_expires_at, paid) VALUES (?,?,?,'pending',?,?,1)",
           email, name, hashPassword(str(req.body.password)), sha256(token), expires);
       const base = process.env.PP_PUBLIC_URL || `${req.protocol}://${req.headers.host}`;
       sendMail({
@@ -560,6 +574,8 @@ export function mountAuth(app) {
   app.post('/api/auth/invite/accept', (req, res) => {
     const inv = inviteByToken(str(req.body.token)) || orgInviteByToken(str(req.body.token)) || familyInviteByToken(str(req.body.token));
     if (!inv) return res.status(400).json({ error: BAD_INVITE });
+    // Brought in by an organization, and by nobody else: the organization's plan is what they work under.
+    const orgOnly = !inviteByToken(str(req.body.token)) && !!orgInviteByToken(str(req.body.token));
     const existing = get('SELECT * FROM users WHERE email=?', inv.email);
     if (existing && !unfinished(existing)) {
       if (existing.status !== 'active') return res.status(403).json({ error: 'This account has been turned off. Contact the administrator.' });
@@ -581,7 +597,8 @@ export function mountAuth(app) {
         id = existing.id;
       } else id = createUser({ email: inv.email, name, password: str(req.body.password) });
       // An account made from a parent's link follows teams. It coaches only if it was also asked to.
-      if (!claimAll(id, inv.email) && inv.family) run('UPDATE users SET follower=1 WHERE id=?', id);
+      if (!claimAll(id, inv.email) && inv.family) run('UPDATE users SET follower=1, paid=0 WHERE id=?', id);
+      else if (orgOnly && !existing) run('UPDATE users SET paid=0 WHERE id=?', id);
       return id;
     });
     startSession(req, res, userId);
@@ -615,7 +632,7 @@ export function mountAuth(app) {
       if (addressAwaited(email)) return res.status(409).json({ error: 'An invitation has been emailed to that address. Make your account from the link in that email, then open this link again.' });
       const id = tx(() => {
         const made = createUser({ email, name, password: str(req.body.password) });
-        run('UPDATE users SET follower=1 WHERE id=?', made);
+        run('UPDATE users SET follower=1, paid=0 WHERE id=?', made);
         return made;
       });
       signups.get(req.ip).push(Date.now());
@@ -744,7 +761,7 @@ export function mountAuth(app) {
     const existing = get('SELECT * FROM users WHERE email=?', email);
     if (existing && existing.status !== 'invited') return res.status(409).json({ error: existing.status === 'pending' ? 'That person has started signing up and has a confirmation email waiting.' : 'Someone already has an account with that email.' });
     // Nobody can sign in with this: the password is random and thrown away.
-    const id = existing ? existing.id : Number(run("INSERT INTO users (email, name, password_hash, can_import, status) VALUES (?,?,?,?,'invited')", email, name, hashPassword(crypto.randomBytes(32).toString('base64url')), req.body.can_import ? 1 : 0).lastInsertRowid);
+    const id = existing ? existing.id : Number(run("INSERT INTO users (email, name, password_hash, can_import, status, paid) VALUES (?,?,?,?,'invited',1)", email, name, hashPassword(crypto.randomBytes(32).toString('base64url')), req.body.can_import ? 1 : 0).lastInsertRowid);
     if (existing) run('UPDATE users SET name=? WHERE id=?', name, id);
     // A message of the administrator's own, to go in the invitation.
     run('UPDATE users SET invite_note=? WHERE id=?', str(req.body.note).slice(0, 2000).trim(), id);
@@ -787,7 +804,8 @@ export function mountAuth(app) {
       if (problem) return res.status(400).json({ error: problem });
     }
     tx(() => {
-      if (typeof b.paid === 'boolean' && isSystemAdmin(req.user)) run('UPDATE users SET paid=? WHERE id=?', b.paid ? 1 : 0, target.id);
+      // Whether the account is paid, and its plan, go through its subscription, which keeps the history.
+      if ((typeof b.paid === 'boolean' || b.plan_id !== undefined) && isSystemAdmin(req.user)) changeSubscription(target, { paid: b.paid, plan_id: b.plan_id }, req.user.id);
       if (typeof b.can_import === 'boolean') {
         run('UPDATE users SET can_import=? WHERE id=?', b.can_import ? 1 : 0, target.id);
         if (b.can_import !== !!target.can_import && target.id !== req.user.id)
@@ -813,6 +831,8 @@ export function mountAuth(app) {
 
   // --- The system administrator: everyone's accounts and upload space -------------
   const systemOnly = (req, res, next) => (isSystemAdmin(req.user) ? next() : res.status(403).json({ error: 'Only the system administrator can do this.' }));
+  mountTiers(app, { systemOnly });
+  mountSubscriptions(app, { systemOnly });
   /** "active": signed in and did something in the last five minutes. "inactive": signed in, nothing lately. "out": not signed in. */
   const presenceOf = (userId) =>
     get('SELECT 1 AS n FROM sessions WHERE user_id=? AND expires_at > ? LIMIT 1', userId, new Date().toISOString()) ? (isActive(userId) ? 'active' : 'inactive') : 'out';

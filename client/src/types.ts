@@ -35,6 +35,21 @@ export interface ScheduleEvent {
   notes: string;
   /** A league game set by the team's organization, not read from a linked calendar. */
   official?: number | boolean;
+  /** For such a game: its two teams, its score as it stands, and whether this team's coaches can submit one. */
+  league?: {
+    id: number;
+    community_id: number;
+    home: string;
+    away: string;
+    at_home: boolean;
+    status: 'scheduled' | 'final' | 'postponed' | 'cancelled';
+    home_score: number | null;
+    away_score: number | null;
+    score_state: '' | 'reported' | 'disputed' | 'official';
+    can_report: boolean;
+    /** What this team has reported: typed in, or the final of a game scored on the pad. */
+    mine: { home: number; away: number; source: 'typed' | 'pad' } | null;
+  } | null;
   /** It was worked on here, and the team calendar has since dropped it. It is kept anyway. */
   gone?: boolean;
   /** It was worked on here, and the team calendar now says something else about it. */
