@@ -15,9 +15,9 @@ const initials = (name: string) =>
 const EMPTY: PublicSignupSent = { name: '', grade: '', league_id: 0, parent_name: '', parent_email: '', parent_phone: '', parent2_name: '', parent2_email: '', parent2_phone: '', notes: '', requests: '', school: '', uniform_size: '', volunteer: false, waiver: false, custom: {}, website: '' };
 type TextKey = 'name' | 'grade' | 'parent_name' | 'parent_email' | 'parent_phone' | 'parent2_name' | 'parent2_email' | 'parent2_phone' | 'notes' | 'requests' | 'school' | 'uniform_size' | 'website';
 
-export default function SignUpForm() {
+export default function SignUpForm({ preview }: { /** The form as it would be, shown to whoever is setting it up: nothing is read from the link, and nothing is sent. */ preview?: PublicSignup } = {}) {
   const { code = '' } = useParams();
-  const [form, setForm] = useState<PublicSignup | null>(null);
+  const [form, setForm] = useState<PublicSignup | null>(preview ?? null);
   const [error, setError] = useState('');
   const [b, setB] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
@@ -30,6 +30,7 @@ export default function SignUpForm() {
   /** Whether the fields for a second parent are showing. */
   const [second, setSecond] = useState(false);
   useEffect(() => {
+    if (preview) return setForm(preview);
     api
       .publicSignup(code)
       .then((f) => {
@@ -37,7 +38,7 @@ export default function SignUpForm() {
         document.title = `Sign up: ${f.org}`;
       })
       .catch((e) => setError((e as Error).message));
-  }, [code]);
+  }, [code, preview]);
   const set = (k: TextKey) => (e: { target: { value: string } }) => setB((old) => ({ ...old, [k]: e.target.value }));
 
   if (error)
@@ -55,6 +56,7 @@ export default function SignUpForm() {
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (preview) return setProblem('This is a preview. Nothing was sent.');
     setBusy(true);
     try {
       const r = await api.sendPublicSignup(code, second ? b : { ...b, parent2_name: '', parent2_email: '', parent2_phone: '' });

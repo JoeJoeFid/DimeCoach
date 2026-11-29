@@ -27,13 +27,13 @@ const STEPS: [string, string][] = [
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const key = (row: string, g: LeagueGender) => `${row}|${g}`;
 
-export function ProgramWizard({ c, org, act, onClose, onDone }: Pick<OrgPanelProps, 'c' | 'org' | 'act'> & { onClose: () => void; /** The program was made: where it is. */ onDone: (made: { season_id: number; sport_id: number }) => void }) {
+export function ProgramWizard({ c, org, act, seasonId: firstSeason = 0, onClose, onDone }: Pick<OrgPanelProps, 'c' | 'org' | 'act'> & { /** The season it was opened from, chosen to begin with. */ seasonId?: number; onClose: () => void; /** The program was made: where it is. */ onDone: (made: { season_id: number; sport_id: number }) => void }) {
   const open = org.seasons.filter((s) => !s.archived);
   const maxTeams = org.team_colors.length;
   const [step, setStep] = useState(0);
   const [sport, setSport] = useState(SPORT_CHOICES[0]);
   const [other, setOther] = useState('');
-  const [seasonId, setSeasonId] = useState(0);
+  const [seasonId, setSeasonId] = useState(() => (org.seasons.some((x) => x.id === firstSeason && !x.archived) ? firstSeason : 0));
   const [seasonName, setSeasonName] = useState('');
   const [starts, setStarts] = useState('');
   const [ends, setEnds] = useState('');

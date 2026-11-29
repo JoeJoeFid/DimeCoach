@@ -124,12 +124,14 @@ export interface Crumb {
   label: string;
   /** The one being looked at, or the words for "none chosen". */
   value: string;
-  options: { id: number; label: string; note?: string; /** A sport, to draw its ball beside the words. */ sport?: string }[];
+  options?: { id: number; label: string; note?: string; /** A sport, to draw its ball beside the words. */ sport?: string }[];
+  /** With this, pressing it goes there (the page that lists every one of its kind) and no list opens. */
+  to?: () => void;
   /** The sport being looked at, to draw its ball beside its name. */
   sport?: string;
   /** The one that is open now, or 0. */
-  current: number;
-  onPick: (id: number) => void;
+  current?: number;
+  onPick?: (id: number) => void;
   /** A first choice that steps back up, such as "All leagues". */
   all?: string;
 }
@@ -160,7 +162,7 @@ export function Crumbs({ items }: { items: Crumb[] }) {
               ›
             </span>
           )}
-          <button type="button" className={`cx-crumb ${i === items.length - 1 ? 'last' : ''}`} aria-haspopup="listbox" aria-expanded={open === i} onClick={() => setOpen(open === i ? -1 : i)}>
+          <button type="button" className={`cx-crumb ${i === items.length - 1 ? 'last' : ''} ${it.to ? 'goes' : ''}`} aria-haspopup={it.to ? undefined : 'listbox'} aria-expanded={it.to ? undefined : open === i} title={it.to ? `Every ${it.label.toLowerCase()}` : undefined} onClick={() => (it.to ? it.to() : setOpen(open === i ? -1 : i))}>
             <span>
               <small>{it.label}</small>
               <b className={it.sport ? 'cx-with-ball' : undefined}>
@@ -168,11 +170,13 @@ export function Crumbs({ items }: { items: Crumb[] }) {
                 {it.value}
               </b>
             </span>
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="m6 9 6 6 6-6" />
-            </svg>
+            {!it.to && (
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            )}
           </button>
-          {open === i && (
+          {open === i && !it.to && (
             <ul className="cx-menu" role="listbox" aria-label={it.label}>
               {it.all && (
                 <li>
@@ -183,14 +187,14 @@ export function Crumbs({ items }: { items: Crumb[] }) {
                     className={it.current === 0 ? 'on' : ''}
                     onClick={() => {
                       setOpen(-1);
-                      it.onPick(0);
+                      it.onPick?.(0);
                     }}
                   >
                     <span>{it.all}</span>
                   </button>
                 </li>
               )}
-              {it.options.map((o) => (
+              {(it.options ?? []).map((o) => (
                 <li key={o.id}>
                   <button
                     type="button"
@@ -199,7 +203,7 @@ export function Crumbs({ items }: { items: Crumb[] }) {
                     className={o.id === it.current ? 'on' : ''}
                     onClick={() => {
                       setOpen(-1);
-                      it.onPick(o.id);
+                      it.onPick?.(o.id);
                     }}
                   >
                     <span className={o.sport ? 'cx-with-ball' : undefined}>
@@ -210,7 +214,7 @@ export function Crumbs({ items }: { items: Crumb[] }) {
                   </button>
                 </li>
               ))}
-              {it.options.length === 0 && <li className="muted small cx-menu-none">Nothing here yet.</li>}
+              {(it.options ?? []).length === 0 && <li className="muted small cx-menu-none">Nothing here yet.</li>}
             </ul>
           )}
         </span>

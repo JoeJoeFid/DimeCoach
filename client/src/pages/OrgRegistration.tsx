@@ -7,6 +7,7 @@ import { Field, Modal, MoreMenu } from '../components/bits';
 import { confirmDialog } from '../components/dialogs';
 import { PageHead, Pill } from '../components/cx';
 import SportIcon from '../components/SportIcon';
+import SignUpForm from './SignUpForm';
 import { fmtDateShort } from '../util';
 import { qrSvg } from '../qr';
 import { CopyButton, useReportScope, type OrgPanelProps } from './OrgPanels';
@@ -100,7 +101,7 @@ function QrModal({ title, link, onClose }: { title: string; link: string; onClos
 }
 
 /** A new registration: the season and program it is for, when it closes, and what its form asks. */
-function NewRegistration({ org, onClose, create }: { org: OrgPanelProps['org']; onClose: () => void; create: (program: Program, b: { open: boolean; closes_on: string; form: RegistrationForm }) => Promise<unknown> }) {
+function NewRegistration({ c, org, onClose, create }: { c: OrgPanelProps['c']; org: OrgPanelProps['org']; onClose: () => void; create: (program: Program, b: { open: boolean; closes_on: string; form: RegistrationForm }) => Promise<unknown> }) {
   // Only programs that have none yet, in seasons still running.
   const free = org.sports.filter((p) => !p.registration.made && p.status !== 'archived' && !org.seasons.find((s) => s.id === p.season_id)?.archived);
   const seasons = org.seasons.filter((s) => free.some((p) => p.season_id === s.id));
@@ -112,6 +113,7 @@ function NewRegistration({ org, onClose, create }: { org: OrgPanelProps['org']; 
   const [open, setOpen] = useState(true);
   const [form, setForm] = useState<RegistrationForm | null>(null);
   const [busy, setBusy] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   // The form starts as the program's own, which is the usual set of questions until someone changes it.
   const shown = form ?? program?.registration.form ?? null;
   if (!program || !shown)
@@ -171,11 +173,33 @@ function NewRegistration({ org, onClose, create }: { org: OrgPanelProps['org']; 
           <button type="button" className="btn" onClick={onClose}>
             Cancel
           </button>
+          <button type="button" className="btn" onClick={() => setPreviewing(true)}>
+            See preview
+          </button>
           <button className="btn primary" disabled={busy}>
             Create registration
           </button>
         </div>
       </form>
+      {/* The form as a family would see it, made from what is chosen here. Nothing is saved or sent by looking. */}
+      {previewing && (
+        <Modal title="Preview: what families will see" onClose={() => setPreviewing(false)} wide>
+          <div className="rg-preview">
+            <SignUpForm
+              preview={{
+                org: c.name,
+                image: c.image || '',
+                color: '',
+                season: `${seasons.find((s) => s.id === program.season_id)?.name ?? ''} ${program.name}`.trim(),
+                open: true,
+                divisions: org.leagues.filter((l) => l.season_id === program.season_id && l.sport.toLowerCase() === program.name.toLowerCase()).map((l) => ({ id: l.id, name: l.name, sport: l.sport, age_group: l.age_group, gender: l.gender, full: false })),
+                form: shown,
+                sizes: org.uniform_sizes,
+              }}
+            />
+          </div>
+        </Modal>
+      )}
     </Modal>
   );
 }
@@ -289,6 +313,7 @@ export function OrgRegistration({ c, org, act, fail, scope, onScope, toPlayers, 
         )}
         {making && (
           <NewRegistration
+            c={c}
             org={org}
             onClose={() => setMaking(false)}
             create={async (p, b) => {

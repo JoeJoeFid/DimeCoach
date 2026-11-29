@@ -517,9 +517,8 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onSc
     const l = org.leagues.find((x) => x.id === focus?.leagueId);
     return (l && org.sports.find((s) => s.season_id === l.season_id && s.name.toLowerCase() === l.sport.toLowerCase())?.id) || (focus?.leagueId ? 0 : (scope?.sportId ?? 0));
   });
-  const [by, setBy] = useState<'sport' | 'all'>('sport');
-  /** The sports that are unfolded. Until one is pressed, it is the first. */
-  const [unfolded, setUnfolded] = useState<number[] | null>(null);
+  /** Whether the page is the list of every season, to choose one from. It is where the page opens, unless it was sent somewhere or there is only one season. */
+  const [allSeasons, setAllSeasons] = useState(() => !focus?.leagueId && !scope?.seasonId && org.seasons.length !== 1);
   const [signups, setSignups] = useState<OrgSignup[] | null>(null);
   const [rolling, setRolling] = useState(false);
   /** The program whose first and last day are being changed. */
@@ -551,63 +550,48 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onSc
   /** The open division's teams a manager still has to find a head coach for. */
   const needHead = manage && open ? leagueTeams.filter((t) => !t.coaches.some((x) => x.head)) : [];
   const seasonTeams = org.teams.filter((t) => leagues.some((l) => l.id === t.league_id));
-  // Where you are, as selectors: each one also jumps sideways to another season, league or team.
-  const crumbs: Crumb[] = [
-    {
-      label: 'Season',
-      value: season ? `${season.name}${season.archived ? ' (archived)' : ''}` : '',
-      options: org.seasons.map((s) => ({ id: s.id, label: s.name, note: s.archived ? 'Archived' : undefined })),
-      current: season?.id ?? 0,
-      onPick: (id) => {
-        setSeasonId(id);
-        setSportId(0);
-        setUnfolded(null);
-        setOpenId(0);
-        setTeamId(0);
-      },
-    },
-    ...(seasonSports.length
-      ? [
-          {
-            label: 'Sport',
-            value: sport?.name ?? 'All sports',
-            sport: sport?.name,
-            options: seasonSports.map((s) => ({ id: s.id, label: s.name, sport: s.name, note: plural(leagues.filter((l) => l.sport.toLowerCase() === s.name.toLowerCase()).length, 'division') })),
-            current: sport?.id ?? 0,
-            onPick: (id: number) => {
-              setSportId(id);
-              setOpenId(0);
-              setTeamId(0);
-            },
-            all: `All sports in ${season?.name ?? 'the season'}`,
-          },
-        ]
-      : []),
-    ...(inSport.length
-      ? [
-          {
-            label: 'Division',
-            value: open ? open.name : 'All divisions',
-            options: inSport.map((l) => ({ id: l.id, label: l.name, note: sport ? [GENDER_WORD[l.gender], l.age_group].filter(Boolean).join(' · ') || undefined : l.sport })),
-            current: open?.id ?? 0,
-            onPick: pickDivision,
-            all: `All divisions in ${sport?.name ?? season?.name ?? 'the season'}`,
-          },
-        ]
-      : []),
-    ...(open
-      ? [
-          {
-            label: 'Team',
-            value: team?.name ?? 'All teams',
-            options: leagueTeams.map((t) => ({ id: t.id, label: t.name, note: (t.coaches.find((s) => s.head) ?? t.coaches[0])?.name ?? 'Coach needed' })),
-            current: team?.id ?? 0,
-            onPick: setTeamId,
-            all: `All teams in ${open.name}`,
-          },
-        ]
-      : []),
-  ];
+  const toSeason = (id: number) => {
+    setSeasonId(id);
+    setSportId(0);
+    setOpenId(0);
+    setTeamId(0);
+    setAllSeasons(false);
+  };
+  // Where you are, one step for each level gone into. Pressing a step goes to the page that lists every one of its kind:
+  // the season to every season, the sport to the season's sports, the division to the sport's divisions, the team to the division's teams.
+  const crumbs: Crumb[] = allSeasons
+    ? []
+    : [
+        ...(season ? [{ label: 'Season', value: `${season.name}${season.archived ? ' (archived)' : ''}`, to: () => setAllSeasons(true) }] : []),
+        ...(sport
+          ? [
+              {
+                label: 'Sport',
+                value: sport.name,
+                sport: sport.name,
+                to: () => {
+                  setSportId(0);
+                  setOpenId(0);
+                  setTeamId(0);
+                },
+              },
+            ]
+          : []),
+        ...(open
+          ? [
+              {
+                label: 'Division',
+                value: open.name,
+                to: () => {
+                  setSportId(sportOf(open)?.id ?? 0);
+                  setOpenId(0);
+                  setTeamId(0);
+                },
+              },
+            ]
+          : []),
+        ...(open && team ? [{ label: 'Team', value: team.name, to: () => setTeamId(0) }] : []),
+      ];
 
   useEffect(() => {
     api.orgGames(c.id).then(setGames).catch(fail);
@@ -656,7 +640,6 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onSc
     ...(toSeed && seedJob ? [{ icon: ICONS.shuffle, label: `Seed ${plural(toSeed, 'sign-up')}`, run: seedJob.run }] : []),
     ...(coachIssues && coachJob ? [{ icon: ICONS.person, label: `Resolve ${plural(coachIssues, 'coach issue')}`, run: coachJob.run }] : []),
   ];
-  const shown = unfolded ?? (seasonSports[0] ? [seasonSports[0].id] : []);
   const rowMenu = ({ l, f }: DivisionRow): MenuItem[] => [
     { label: 'Open division', onSelect: () => pickDivision(l.id) },
     { label: 'Add teams', onSelect: () => setTeamsFor(l) },
@@ -760,19 +743,18 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onSc
     const name = await promptDialog({ title: 'Name the season', body: 'Such as "Winter 2026-27". Divisions and teams go inside it.', confirmLabel: 'Start season' });
     if (name) act(() => api.orgAddSeason(c.id, name), `${name} is ready. Add its sports and divisions next.`);
   };
-  const seasonMenu: MenuItem[] = season
-    ? [
-        {
-          label: 'Rename',
-          onSelect: async () => {
-            const name = await promptDialog({ title: 'Rename the season', initial: season.name, confirmLabel: 'Rename' });
-            if (name) act(() => api.orgUpdateSeason(c.id, season.id, { name }));
-          },
-        },
-        { label: season.archived ? 'Reopen this season' : 'Archive this season', onSelect: () => act(() => api.orgUpdateSeason(c.id, season.id, { archived: !season.archived }), season.archived ? 'The season is open again.' : 'The season was archived. Its teams and results are kept.') },
-        ...(leagues.length === 0 ? [{ label: 'Delete this empty season', danger: true, onSelect: () => act(() => api.orgDeleteSeason(c.id, season.id)) }] : []),
-      ]
-    : [];
+  const seasonMenuOf = (x: Org['seasons'][number]): MenuItem[] => [
+    {
+      label: 'Rename',
+      onSelect: async () => {
+        const name = await promptDialog({ title: 'Rename the season', initial: x.name, confirmLabel: 'Rename' });
+        if (name) act(() => api.orgUpdateSeason(c.id, x.id, { name }));
+      },
+    },
+    { label: x.archived ? 'Reopen this season' : 'Archive this season', onSelect: () => act(() => api.orgUpdateSeason(c.id, x.id, { archived: !x.archived }), x.archived ? 'The season is open again.' : 'The season was archived. Its teams and results are kept.') },
+    ...(!org.leagues.some((l) => l.season_id === x.id) ? [{ label: 'Delete this empty season', danger: true, onSelect: () => act(() => api.orgDeleteSeason(c.id, x.id)) }] : []),
+  ];
+  const seasonMenu: MenuItem[] = season ? seasonMenuOf(season) : [];
 
   if (wizard)
     return (
@@ -780,9 +762,11 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onSc
         c={c}
         org={org}
         act={act}
+        seasonId={allSeasons ? 0 : (season?.id ?? 0)}
         onClose={() => setWizard(false)}
         onDone={(made) => {
           setWizard(false);
+          setAllSeasons(false);
           setSeasonId(made.season_id);
           setSportId(made.sport_id);
           setOpenId(0);
@@ -810,6 +794,64 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onSc
       </div>
     );
 
+  if (allSeasons)
+    return (
+      <>
+        <PageHead eyebrow="Programs" title="Seasons" sub="Each season holds its sports, and each sport its divisions and teams. Choose one to open it.">
+          {manage && (
+            <>
+              <button type="button" className="btn primary" onClick={newSeason}>
+                <Icon d={ICONS.plus} size={15} /> New season
+              </button>
+              <MoreMenu items={[{ label: 'Set up a whole program, step by step', onSelect: () => setWizard(true) }]} label="More ways to start" />
+            </>
+          )}
+        </PageHead>
+        <section className="card cx-card" aria-label="Seasons">
+          <div className="sd-scroll">
+            <table className="sd-table sd-index">
+              <thead>
+                <tr>
+                  <th>Season</th>
+                  <th className="num">Sports</th>
+                  <th className="num">Divisions</th>
+                  <th className="num">Teams</th>
+                  <th>Status</th>
+                  <th aria-label="Open it" />
+                </tr>
+              </thead>
+              <tbody>
+                {org.seasons.map((x) => {
+                  const ls = org.leagues.filter((l) => l.season_id === x.id);
+                  return (
+                    <tr key={x.id}>
+                      <td>
+                        <button type="button" className="link sd-name" onClick={() => toSeason(x.id)}>
+                          {x.name}
+                        </button>
+                      </td>
+                      <td className="num" data-label="Sports">{org.sports.filter((sp) => sp.season_id === x.id).length || <span className="muted">—</span>}</td>
+                      <td className="num" data-label="Divisions">{ls.length || <span className="muted">—</span>}</td>
+                      <td className="num" data-label="Teams">{org.teams.filter((t) => ls.some((l) => l.id === t.league_id)).length || <span className="muted">—</span>}</td>
+                      <td>{x.archived ? <Pill tone="plain">Archived</Pill> : <Pill tone="ok">Open</Pill>}</td>
+                      <td className="sd-acts">
+                        <span>
+                          <button type="button" className="btn small" onClick={() => toSeason(x.id)}>
+                            <Icon d={ICONS.open} size={14} /> Open
+                          </button>
+                          {manage && <MoreMenu items={seasonMenuOf(x)} label={`More for ${x.name}`} />}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </>
+    );
+
   return (
     <>
       <Crumbs items={crumbs} />
@@ -818,12 +860,9 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onSc
           {manage && (
             <>
               <button type="button" className="btn primary" onClick={() => setWizard(true)}>
-                New program
+                <Icon d={ICONS.plus} size={15} /> New sport
               </button>
-              <button type="button" className="btn" onClick={() => setRolling(true)}>
-                Copy this season
-              </button>
-              <MoreMenu items={[{ label: 'Add a division', onSelect: () => setAddLeague('') }, { label: 'Add a sport', onSelect: () => setAddSport(true) }, { label: 'Start an empty season', onSelect: newSeason }, ...seasonMenu]} label="More for this season" />
+              <MoreMenu items={[{ label: 'Add a sport with nothing in it', onSelect: () => setAddSport(true) }, { label: 'Copy this season', onSelect: () => setRolling(true) }, ...seasonMenu]} label="More for this season" />
             </>
           )}
         </PageHead>
@@ -842,7 +881,7 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onSc
           {manage && (
             <>
               <button type="button" className="btn primary" onClick={() => setAddLeague(sport.name)}>
-                + Add division
+                <Icon d={ICONS.plus} size={15} /> New division
               </button>
               <MoreMenu
                 label={`More for ${sport.name}`}
@@ -874,64 +913,72 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onSc
       {/* The season: its sports, each with its divisions. A line opens the division, or does the next thing it needs. */}
       {!open && season && (
         <div className={`sd ${manage && leagues.length > 0 ? 'two' : ''}`}>
-          <section className="card cx-card sd-main" aria-label="Sports and divisions">
+          <section className="card cx-card sd-main" aria-label={sport ? 'Divisions' : 'Sports'}>
             <div className="sd-head">
-              <h2>{sport ? 'Divisions' : 'Sports & divisions'}</h2>
-              {!sport && leagues.length > 0 && (
-                <div className="seg" role="group" aria-label="How the divisions are listed">
-                  <button type="button" className={by === 'sport' ? 'on' : ''} aria-pressed={by === 'sport'} onClick={() => setBy('sport')}>
-                    By sport
-                  </button>
-                  <button type="button" className={by === 'all' ? 'on' : ''} aria-pressed={by === 'all'} onClick={() => setBy('all')}>
-                    All divisions
-                  </button>
-                </div>
-              )}
+              <h2>{sport ? 'Divisions' : 'Sports'}</h2>
             </div>
-            {seasonSports.length === 0 && <p className="muted">{manage ? 'No sports in this season yet. Add a sport, then a division in it for each age group, such as "Boys 12 and under".' : 'No divisions in this season yet.'}</p>}
+            {seasonSports.length === 0 && <p className="muted">{manage ? 'No sports in this season yet. Press "New sport" to set one up with its divisions and teams.' : 'No sports in this season yet.'}</p>}
             {sport &&
               (rows.length ? (
                 table(rows, false)
               ) : (
                 <p className="muted">{manage ? `No ${sport.name} divisions yet. Add one for each age group, such as "Boys 12 and under".` : `No ${sport.name} divisions yet.`}</p>
               ))}
-            {!sport && by === 'all' && rows.length > 0 && table(rows, true)}
-            {!sport &&
-              (by === 'sport' || rows.length === 0) &&
-              seasonSports.map((sp) => {
-                const mine = rows.filter(({ l }) => l.sport.toLowerCase() === sp.name.toLowerCase());
-                const on = shown.includes(sp.id);
-                return (
-                  <div key={sp.id} className={`sd-sport ${on ? 'open' : ''}`}>
-                    <button type="button" className="sd-sport-head" aria-expanded={on} onClick={() => setUnfolded(on ? shown.filter((id) => id !== sp.id) : [...shown, sp.id])}>
-                      <SportIcon sport={sp.name} size={22} />
-                      <strong>{sp.name}</strong>
-                      {sp.status !== 'active' && <Pill tone={sp.status === 'setup' ? 'warn' : 'plain'}>{PROGRAM_STATE[sp.status]}</Pill>}
-                      <span className="muted small">
-                        {plural(mine.length, 'division')}
-                        {manage && signups ? ` · ${plural(mine.reduce((n, { f }) => n + f.regs, 0), 'sign-up')}` : ''}
-                      </span>
-                      <span className="sd-chev">
-                        <Icon d={ICONS.down} size={18} />
-                      </span>
-                    </button>
-                    {on && mine.length > 0 && table(mine, false)}
-                    {on && mine.length === 0 && <p className="muted sd-none">No divisions in {sp.name} yet.</p>}
-                    {on && manage && (
-                      <div className="sd-foot">
-                        <button type="button" className="link small" onClick={() => setAddLeague(sp.name)}>
-                          + Add a {sp.name} division
-                        </button>
-                        {mine.length === 0 && (
-                          <button type="button" className="link small" onClick={() => act(() => api.orgDeleteSport(c.id, sp.id), `${sp.name} was taken out of ${season.name}.`)}>
-                            Take {sp.name} out of this season
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+            {/* The season's sports, one to a line. A line opens the sport, where its divisions are. */}
+            {!sport && seasonSports.length > 0 && (
+              <div className="sd-scroll">
+                <table className="sd-table sd-index">
+                  <thead>
+                    <tr>
+                      <th>Sport</th>
+                      <th className="num">Divisions</th>
+                      {manage && <th className="num">Sign-ups</th>}
+                      <th className="num">Teams</th>
+                      <th>Status</th>
+                      <th aria-label="Open it" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {seasonSports.map((sp) => {
+                      const mine = rows.filter(({ l }) => l.sport.toLowerCase() === sp.name.toLowerCase());
+                      return (
+                        <tr key={sp.id}>
+                          <td>
+                            <button type="button" className="link sd-name sd-sport-name" onClick={() => setSportId(sp.id)}>
+                              <SportIcon sport={sp.name} size={22} colored />
+                              {sp.name}
+                            </button>
+                          </td>
+                          <td className="num" data-label="Divisions">{mine.length || <span className="muted">—</span>}</td>
+                          {manage && <td className="num" data-label="Sign-ups">{signups ? mine.reduce((n, { f }) => n + f.regs, 0) : '…'}</td>}
+                          <td className="num" data-label="Teams">{mine.reduce((n, { f }) => n + f.ts.length, 0) || <span className="muted">—</span>}</td>
+                          <td>
+                            <Pill tone={sp.status === 'active' ? 'ok' : sp.status === 'setup' ? 'warn' : 'plain'}>{PROGRAM_STATE[sp.status]}</Pill>
+                          </td>
+                          <td className="sd-acts">
+                            <span>
+                              <button type="button" className="btn small" onClick={() => setSportId(sp.id)}>
+                                <Icon d={ICONS.open} size={14} /> Open
+                              </button>
+                              {manage && (
+                                <MoreMenu
+                                  label={`More for ${sp.name}`}
+                                  items={[
+                                    { label: 'New division', onSelect: () => setAddLeague(sp.name) },
+                                    { label: 'Change its dates', onSelect: () => setDating(sp) },
+                                    ...(mine.length === 0 ? [{ label: `Take ${sp.name} out of ${season.name}`, danger: true, onSelect: () => act(() => api.orgDeleteSport(c.id, sp.id), `${sp.name} was taken out of ${season.name}.`) }] : []),
+                                  ]}
+                                />
+                              )}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
           {manage && leagues.length > 0 && (
             <aside className="sd-side">
@@ -1014,6 +1061,7 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onSc
             openTeam={(t) => app.openTeam(true, t.id)}
             onTeam={(t) => setTeamId(t.id)}
             onTold={toMessage}
+            onNewTeam={() => setTeamsFor(open)}
           />
           {manage && onShareTo && (
             <section className="card cx-card org-shared" aria-label="Shared with this division's coaches">
@@ -1229,7 +1277,10 @@ function LeagueCard({
   openTeam,
   onTeam,
   onTold,
+  onNewTeam,
 }: {
+  /** Opens adding teams to the division. */
+  onNewTeam?: () => void;
   /** A game was postponed or cancelled: the message to both teams, ready to send. */
   onTold?: (p: MessagePrefill) => void;
   c: CommunityDetail;
@@ -1333,6 +1384,11 @@ function LeagueCard({
             <span>{manage ? 'Manage teams, schedule, and standings for this division.' : 'Teams, schedule, and standings for this division.'}</span>
           </p>
         </div>
+        {manage && onNewTeam && (
+          <button type="button" className="btn primary" onClick={onNewTeam}>
+            <Icon d={ICONS.plus} size={15} /> New team
+          </button>
+        )}
       </header>
       <div className="org-league-tabs">
         <div className="seg" role="tablist" aria-label={`${league.name} sections`}>

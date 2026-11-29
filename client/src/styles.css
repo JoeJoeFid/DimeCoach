@@ -25805,3 +25805,30 @@ body {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* The sign-up form shown inside a dialog, to whoever is setting it up. */
+.rg-preview .pub {
+  min-height: 0;
+  padding: 0;
+  background: none;
+}
+
+/* ---------- Programs: a step of the trail that goes to a page, and the lists of seasons and sports ---------- */
+.cx-crumb.goes {
+  min-width: 0;
+  cursor: pointer;
+}
+.cx-crumb.goes:hover b {
+  text-decoration: underline;
+}
+.sd-sport-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+.org-league-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
