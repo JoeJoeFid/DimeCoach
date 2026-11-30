@@ -91,6 +91,7 @@ const GIVES: Partial<Record<FamilySection, [string, 'view' | 'write' | 'act']>> 
   board: ['Read & write', 'write'],
   availability: ['Can answer', 'act'],
   contact: ['Can change', 'write'],
+  own_stats: ['Can record', 'write'],
   broadcast: ['Can broadcast', 'act'],
   live: ['Watch only', 'view'],
   pbp: ['Watch only', 'view'],
