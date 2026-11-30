@@ -18,8 +18,12 @@ export const QUALITIES: Record<Quality, { label: string; says: string; width: nu
 };
 /** From the lightest to the sharpest: every step Auto can take. */
 export const RUNGS: Quality[] = ['lowest', 'low', 'sd', 'medium', 'high'];
-/** As sharp as Auto goes: all the way, where the connection has room to spare. Viewers watch far enough behind to ride out the change. */
-export const AUTO_TOP: Quality = 'high';
+/**
+ * As sharp as Auto goes by itself: 720p. A good connection says nothing about whether the device
+ * can make 1080p video as fast as the camera gives it, and many cannot: the video stutters though
+ * every piece gets out. High is still there to be chosen by hand.
+ */
+export const AUTO_TOP: Quality = 'medium';
 /** The ones offered to choose by hand. The steps in between are Auto's, so the choice stays short. */
 export const PICKS: Quality[] = ['low', 'medium', 'high'];
 /** What a quality sends each second, in bits. */
@@ -32,7 +36,18 @@ export interface Heard {
   rate?: number;
   /** A piece did not go in the time it was given. */
   stalled?: boolean;
+  /** Pictures a second the recorder put into the last piece, and what the camera was giving it. Only said where both can be counted. */
+  made?: number;
+  given?: number;
 }
+/** A recorder making fewer than this share of the camera's pictures is leaving some out: the device cannot keep up. */
+const KEEPING_UP = 0.75;
+/** Slower than this from the camera is a dark room or a poor camera, and no sign of anything. */
+const CAMERA_LEAST = 12;
+/** Whether what was just said shows the device failing to keep up with its own camera. */
+export const strained = (said: Heard) => said.made !== undefined && said.given !== undefined && said.given >= CAMERA_LEAST && said.made < said.given * KEEPING_UP;
+/** How many pieces in a row must show it before anything is done: one slow piece can be anything. */
+export const STRAIN_PIECES = 2;
 /** What the rule remembers between one piece and the next. */
 export interface Auto {
   at: Quality;
@@ -45,6 +60,8 @@ export interface Auto {
   barred: Partial<Record<Quality, number>>;
   /** How long the next one that proves too much is left alone. */
   hold: number;
+  /** How many pieces in a row the device has failed to keep up with its camera. */
+  slow?: number;
 }
 
 /** After a change the pieces already waiting are the old size, so nothing is judged for a moment. */
@@ -72,6 +89,11 @@ export function autoStep(a: Auto, said: Heard, now: number): Auto {
   const i = RUNGS.indexOf(a.at);
   const rates = said.rate !== undefined ? [...a.rates, said.rate].slice(-STEADY_PIECES) : a.rates;
   const settled = now - a.changed >= SETTLE_MS;
+  // The device itself cannot make the video fast enough: a lighter picture, and this one left alone for a good
+  // while, since the device will be no faster in a minute. It is its own reason, whatever the connection is doing.
+  const slow = settled && strained(said) ? (a.slow ?? 0) + 1 : 0;
+  if (slow >= STRAIN_PIECES && i > 0) return { ...a, at: RUNGS[i - 1], changed: now, rates: [], slow: 0, barred: { ...a.barred, [a.at]: now + HOLD_MOST_MS } };
+  a = { ...a, slow };
   const down = said.behind >= 6 ? 0 : said.behind >= 3 || said.stalled ? i - 1 : i;
   if (down < i && i > 0 && (settled || said.stalled)) {
     const next: Auto = { ...a, at: RUNGS[Math.max(0, down)], changed: now, rates: [] };

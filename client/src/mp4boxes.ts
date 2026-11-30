@@ -40,6 +40,57 @@ export function holds(box: Uint8Array, name: string): boolean {
   return false;
 }
 
+/** The boxes directly inside a stretch of bytes: each one's name, where its contents begin, and where it ends. */
+function* boxesIn(b: Uint8Array, from: number, to: number): Generator<readonly [string, number, number]> {
+  let at = from;
+  while (to - at >= 8) {
+    const size = sizeAt(b, at);
+    if (size < 8 || at + size > to) return;
+    yield [nameAt(b, at + 4), at + 8, at + size] as const;
+    at += size;
+  }
+}
+/** The number of the track that holds the picture, read from a recording's opening part. 0 when it does not say. */
+export function videoTrack(init: Uint8Array): number {
+  for (const [top, a, z] of boxesIn(init, 0, init.length)) {
+    if (top !== 'moov') continue;
+    for (const [name, ta, tz] of boxesIn(init, a, z)) {
+      if (name !== 'trak') continue;
+      let id = 0;
+      let video = false;
+      for (const [inner, ia, iz] of boxesIn(init, ta, tz)) {
+        // The track's number sits after two times, which are twice as long in the newer form of the box.
+        if (inner === 'tkhd' && iz - ia >= 24) id = sizeAt(init, ia + (init[ia] === 1 ? 20 : 12));
+        if (inner === 'mdia') for (const [m, ma, mz] of boxesIn(init, ia, iz)) if (m === 'hdlr' && mz - ma >= 12) video = nameAt(init, ma + 8) === 'vide';
+      }
+      if (video) return id;
+    }
+  }
+  return 0;
+}
+/**
+ * How many pictures one fragment of a recording holds, on the track given. A recorder that cannot
+ * keep up leaves pictures out, so this falling short of what the camera gives is how a device
+ * that is struggling shows.
+ */
+export function framesIn(fragment: Uint8Array, track: number): number {
+  let mine = 0;
+  for (const [top, a, z] of boxesIn(fragment, 0, fragment.length)) {
+    if (top !== 'moof') continue;
+    for (const [name, ta, tz] of boxesIn(fragment, a, z)) {
+      if (name !== 'traf') continue;
+      let id = 0;
+      let count = 0;
+      for (const [inner, ia, iz] of boxesIn(fragment, ta, tz)) {
+        if (inner === 'tfhd' && iz - ia >= 8) id = sizeAt(fragment, ia + 4);
+        if (inner === 'trun' && iz - ia >= 8) count += sizeAt(fragment, ia + 4);
+      }
+      if (id === track) mine += count;
+    }
+  }
+  return mine;
+}
+
 /**
  * Takes a recording in whatever lumps it arrives and gives back what each lump completed: the
  * opening part once, then each whole fragment.

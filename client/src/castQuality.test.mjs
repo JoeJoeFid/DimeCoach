@@ -41,7 +41,7 @@ test('a connection with room to spare goes up in one change, to what it can carr
   [a] = run(a, good('medium', 12), t);
   assert.equal(a.at, 'medium', 'fast enough for Medium is not fast enough for High');
   [a] = run(autoStart('low', 0), good('high', 5));
-  assert.equal(a.at, 'high', 'all the way in one change where there is room');
+  assert.equal(a.at, 'medium', 'room for High is still Medium: Auto stops at 720p, since a fast connection says nothing of the device');
   [a] = run(autoStart('lowest', 0), good('sd', 5));
   assert.equal(a.at, 'sd', 'only as far as the pieces have been going fast enough for');
 });
@@ -68,4 +68,32 @@ test('a step up that has to be undone is left alone for a while, longer each tim
   assert.equal(a.at, 'sd');
   [a] = run(a, good('medium', 45), t);
   assert.equal(a.at, 'sd', 'four minutes this time');
+});
+
+test('a device that cannot keep up with its camera is given a lighter picture, and the one it failed at is left alone', () => {
+  const fast = bitsOf('high') * 3;
+  // Chosen by hand before Auto was turned on: 1080p, on a connection with room to spare, from a device making half the pictures.
+  let a = autoStart('high', 0);
+  a = autoStep(a, { behind: 0, rate: fast, made: 14, given: 30 }, 9000);
+  assert.equal(a.at, 'high', 'one slow piece can be anything');
+  a = autoStep(a, { behind: 0, rate: fast, made: 14, given: 30 }, 13000);
+  assert.equal(a.at, 'medium', 'two in a row is the device');
+  assert.ok(a.barred.high > 13000, 'and High is not tried again soon');
+  // Keeping up now, it stays where it is.
+  for (let t = 17000; t < 80000; t += 4000) a = autoStep(a, { behind: 0, rate: fast, made: 29, given: 30 }, t);
+  assert.equal(a.at, 'medium');
+});
+
+test('a slow camera, or nothing counted, is no sign of a struggling device', () => {
+  let a = autoStart('medium', 0);
+  // A dark gym: the camera itself gives few pictures, and the recorder makes all of them.
+  for (let t = 9000; t < 40000; t += 4000) a = autoStep(a, { behind: 0, rate: bitsOf('medium') * 3, made: 9, given: 10 }, t);
+  assert.equal(a.at, 'medium');
+  for (let t = 40000; t < 60000; t += 4000) a = autoStep(a, { behind: 0, rate: bitsOf('medium') * 3 }, t);
+  assert.equal(a.at, 'medium');
+  // A good piece between two slow ones starts the count again.
+  a = autoStep(a, { behind: 0, rate: 1, made: 10, given: 30 }, 61000);
+  a = autoStep(a, { behind: 0, rate: 1, made: 30, given: 30 }, 65000);
+  a = autoStep(a, { behind: 0, rate: 1, made: 10, given: 30 }, 69000);
+  assert.equal(a.at, 'medium');
 });

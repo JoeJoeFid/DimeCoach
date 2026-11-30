@@ -18,7 +18,7 @@
 // and hear how it is getting on. Another way of broadcasting later would be another `Broadcaster`.
 import { api, type GameStream } from './api';
 import { QUALITIES, type Quality } from './castQuality';
-import { cutter } from './mp4boxes';
+import { cutter, framesIn, videoTrack } from './mp4boxes';
 import { Unfit, fileSource, prepareVideo } from './mp4file';
 
 /** How a broadcast is getting on: pieces that have gone out, and pieces still waiting to. */
@@ -29,10 +29,13 @@ export interface Signal {
   rate?: number;
   /** A piece did not go in the time it was given, and was let go. */
   stalled?: boolean;
+  /** Pictures a second the recorder has been making, and what the camera has been giving it. Only said where both can be counted. */
+  made?: number;
+  given?: number;
   /** Set when the broadcast cannot go on: it was ended elsewhere, or has run as long as it may. */
   error?: string;
 }
-export { PICKS, QUALITIES, RUNGS, autoStart, autoStep, type Auto, type Quality } from './castQuality';
+export { PICKS, QUALITIES, RUNGS, STRAIN_PIECES, autoStart, autoStep, strained, type Auto, type Quality } from './castQuality';
 /** What to ask a camera for at a quality. A camera that cannot do it gives the nearest it can. */
 export const cameraSize = (q: Quality) => ({ width: { ideal: QUALITIES[q].width }, height: { ideal: QUALITIES[q].height } });
 const resize = (m: MediaStream | null, q: Quality) => m?.getVideoTracks()[0]?.applyConstraints(cameraSize(q)).catch(() => {}) ?? Promise.resolve();
@@ -384,6 +387,14 @@ export function openBroadcast(camera: () => MediaStream | null, type: string, qu
     // What the camera itself said its picture was then, and which way up the device was held.
     said: '',
     angle: 0,
+    // For telling a device that cannot keep up: the track the picture is on, the pictures the recorder has made
+    // and the camera has shown since they were last counted, and when that was.
+    track: 0,
+    made: 0,
+    shown: 0,
+    countedAt: 0,
+    // The last count, in pictures a second.
+    pace: null as { made: number; given: number } | null,
   };
   // An eye on the camera's picture, for the size its frames really are. That is not always what was asked for, a camera
   // can take a second or more to change after it is asked, and a phone turned on its side changes it unasked. It matters
@@ -393,6 +404,32 @@ export function openBroadcast(camera: () => MediaStream | null, type: string, qu
   eye.playsInline = true;
   eye.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
   document.body.appendChild(eye);
+  // Each picture the camera gives is counted as it reaches the eye, where the browser says when that is.
+  type Framed = HTMLVideoElement & { requestVideoFrameCallback?: (then: () => void) => number };
+  let counting = true;
+  const seeFrame = () => {
+    if (!counting) return;
+    st.shown += 1;
+    (eye as Framed).requestVideoFrameCallback?.(seeFrame);
+  };
+  (eye as Framed).requestVideoFrameCallback?.(seeFrame);
+  /**
+   * Works out how fast the recorder has been making pictures against how fast the camera gave them, over the
+   * time since it was last asked. Where the eye was not shown any (a browser that will not say, or a page put
+   * away), nothing is said, and nothing is judged.
+   */
+  const takePace = () => {
+    const secs = (Date.now() - st.countedAt) / 1000;
+    if (st.countedAt && secs >= 2) {
+      // Only pictures actually seen arriving are gone by. What a camera says its speed is can be well over what it
+      // gives in a dim gym, and going by that would call a device slow when it is the light that is poor.
+      const given = st.shown / secs;
+      st.pace = given >= 5 && st.track ? { made: st.made / secs, given } : null;
+    }
+    st.made = 0;
+    st.shown = 0;
+    st.countedAt = Date.now();
+  };
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   /** The size of picture the camera says it is giving. */
   const saidSize = () => {
@@ -426,6 +463,7 @@ export function openBroadcast(camera: () => MediaStream | null, type: string, qu
   };
   let watch = 0;
   const shut = () => {
+    counting = false;
     window.clearInterval(watch);
     eye.srcObject = null;
     eye.remove();
@@ -437,6 +475,7 @@ export function openBroadcast(camera: () => MediaStream | null, type: string, qu
   /** Hands on what has been gathered as one piece. */
   const flush = () => {
     if (!st.out || st.parts.length === 0) return;
+    takePace();
     st.out.push(new Blob(st.parts as BlobPart[], { type: mp4 }));
     st.parts = [];
     st.cutAt = Date.now();
@@ -463,6 +502,7 @@ export function openBroadcast(camera: () => MediaStream | null, type: string, qu
           if (c.kind === 'unfit') known(false);
           else if (c.kind === 'init') {
             const part = new Blob([c.bytes as BlobPart], { type: mp4 });
+            st.track = videoTrack(c.bytes);
             if (st.out) {
               kept?.push([part]);
               st.out.init(part);
@@ -470,6 +510,7 @@ export function openBroadcast(camera: () => MediaStream | null, type: string, qu
             known(true);
           } else {
             kept?.at(-1)?.push(new Blob([c.bytes as BlobPart]));
+            st.made += framesIn(c.bytes, st.track);
             st.parts.push(c.bytes);
             // A piece is whole fragments, cut once enough time has gone by.
             if (Date.now() - st.cutAt >= st.seconds * 1000 - 500) flush();
@@ -483,6 +524,11 @@ export function openBroadcast(camera: () => MediaStream | null, type: string, qu
     st.seen = !!eye.videoWidth;
     st.said = saidSize();
     st.angle = turnedTo();
+    // A new recorder is counted from its own beginning.
+    st.made = 0;
+    st.shown = 0;
+    st.countedAt = Date.now();
+    st.pace = null;
     return true;
   };
   /** Stops the recorder and waits for the last of what it had to be read. */
@@ -549,7 +595,8 @@ export function openBroadcast(camera: () => MediaStream | null, type: string, qu
           if (keep) kept = [[st.first!, ...st.parts.map((p) => new Blob([p as BlobPart]))]];
           st.seconds = stream.segment_seconds;
           st.cutAt = Date.now();
-          st.out = outbox(stream, how, type, onSignal, () => void halt());
+          // What goes back to the page says how the device is keeping up, as well as how the pieces are getting out.
+          st.out = outbox(stream, how, type, (s) => onSignal({ ...s, ...(s.rate !== undefined && st.pace ? st.pace : {}) }), () => void halt());
           st.out.init(st.first!);
           watch = window.setInterval(watchSize, 250);
           // A turn of the device is looked at straight away, and again once the camera has followed it.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cutter, holds } from './mp4boxes.ts';
+import { cutter, framesIn, holds, videoTrack } from './mp4boxes.ts';
 
 /** A box: its length, its name, and what is in it. */
 const box = (name, ...inside) => {
@@ -95,4 +95,19 @@ test('a recording that cannot be cut is said to be unfit, once, and then nothing
   // A box that runs to the end of the file.
   const endless = glue(box('ftyp', 28), new Uint8Array([0, 0, 0, 0, 0x6d, 0x6f, 0x6f, 0x76, 1, 2, 3]));
   assert.deepEqual(feed(endless, [200]).map((c) => c.kind), ['unfit']);
+});
+
+test('the pictures in a fragment are counted on the track that holds the picture', () => {
+  const u32 = (n) => new Uint8Array([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
+  const chars = (s) => new Uint8Array([...s].map((c) => c.charCodeAt(0)));
+  // A track: its number in tkhd (after the flags and two times), and what kind it is in hdlr (after the flags and a blank).
+  const trak = (id, kind) => box('trak', box('tkhd', glue(u32(0), u32(0), u32(0), u32(id), new Uint8Array(60))), box('mdia', box('mdhd', 24), box('hdlr', glue(u32(0), u32(0), chars(kind), new Uint8Array(12)))));
+  const init = glue(box('ftyp', 20), box('moov', box('mvhd', 100), trak(1, 'soun'), trak(2, 'vide'), box('mvex', 40)));
+  assert.equal(videoTrack(init), 2);
+  const traf = (id, samples) => box('traf', box('tfhd', glue(u32(0x020000), u32(id))), box('tfdt', 12), box('trun', glue(u32(0), u32(samples), new Uint8Array(samples * 4))));
+  const fragment = glue(box('moof', box('mfhd', 8), traf(1, 47), traf(2, 24)), box('mdat', 900));
+  assert.equal(framesIn(fragment, 2), 24, 'the picture, not the sound, though the sound comes in more pieces');
+  assert.equal(framesIn(fragment, 1), 47);
+  assert.equal(framesIn(glue(fragment, fragment), 2), 48, 'several fragments add up');
+  assert.equal(framesIn(box('mdat', 50), 2), 0);
 });

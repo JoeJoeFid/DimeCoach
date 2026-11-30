@@ -6,7 +6,7 @@
 // server/streams.js.
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { api, type GameStream, type StreamList, type StreamPerson } from '../api';
-import { LIVE_BACK, PICKS, QUALITIES, RUNGS, Stopped, cannotJoin, autoStart, autoStep, bringInVideo, cameraSize, joinedPlayer, openBroadcast, pieceBroadcaster, pieceFetcher, type Auto, type Bringing, type Broadcaster, type JoinedPlayer, type Quality } from '../video';
+import { LIVE_BACK, PICKS, QUALITIES, RUNGS, STRAIN_PIECES, Stopped, strained, cannotJoin, autoStart, autoStep, bringInVideo, cameraSize, joinedPlayer, openBroadcast, pieceBroadcaster, pieceFetcher, type Auto, type Bringing, type Broadcaster, type JoinedPlayer, type Quality } from '../video';
 import { BinIcon, Modal, PlayIcon } from './bits';
 import { confirmDialog } from './dialogs';
 import { BroadcastArt, BroadcastHead } from './cx';
@@ -68,6 +68,8 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
   const [behind, setBehind] = useState(0);
   /** How fast the video is getting out, in bits a second, evened out over the last few pieces. Nothing yet is 0. */
   const [upload, setUpload] = useState(0);
+  /** The device has been failing to make the video as fast as its camera gives it: how many pieces in a row. */
+  const [strain, setStrain] = useState(0);
   const [started, setStarted] = useState(0);
   const [opening, setOpening] = useState(false);
   const [ending, setEnding] = useState(false);
@@ -189,12 +191,13 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
       const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
       const r = await api.startStream({ team_id: teamId, plan_id: planId, title, mime: type, date, layout: open.layout, tell });
       // The server says how the pieces are to be sent. How the broadcast is getting on comes back as it goes.
-      const heard = (s: { sent: number; behind: number; rate?: number; stalled?: boolean; error?: string }) => {
+      const heard = (s: { sent: number; behind: number; rate?: number; stalled?: boolean; error?: string; made?: number; given?: number }) => {
         setSent(s.sent);
         setBehind(s.behind);
         // Each piece is weighed in with the ones before it, so the needle does not jump about. One that never got out counts as a slow one.
         if (s.rate) setUpload((was) => (was ? was * 0.6 + s.rate! * 0.4 : s.rate!));
         else if (s.stalled) setUpload((was) => was * 0.5);
+        if (s.rate !== undefined) setStrain((was) => (strained(s) ? was + 1 : 0));
         if (s.error) setError(s.error);
         // On Auto, the quality follows how the pieces are getting out.
         const was = autoRef.current;
@@ -213,6 +216,7 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
       setStarted(Date.now());
       setSent(0);
       setUpload(0);
+      setStrain(0);
       setError('');
       // Keeps the screen on, where the browser can: a phone that sleeps stops its camera.
       (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request('screen').then((l) => (lock.current = l), () => {});
@@ -316,6 +320,12 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
       {live ? (
         <>
           <UploadGauge rate={upload} />
+          {/* Chosen by hand, the quality stays where it was put: the person is told, and can lower it. On Auto it is lowered for them. */}
+          {!auto && strain >= STRAIN_PIECES && quality !== RUNGS[0] && (
+            <p className="gv-strain" role="status">
+              <strong>This device is struggling to keep up at {QUALITIES[quality].label} quality.</strong> The video will look choppy to viewers, however good the connection is. Choose a lower quality, or Auto.
+            </p>
+          )}
           <p className="muted small gv-note">
             {sent === 0 ? 'Starting…' : `Going out to the team, a few seconds behind.`} {behind > 2 && (auto ? (quality === RUNGS[0] ? 'The connection is slow, so viewers are further behind.' : 'The connection is slow, so the quality is being lowered.') : 'The connection is slow, so viewers are further behind. A lower quality, or Auto, may help.')} Keep this page open and the screen on.{' '}
             {kept ? `When you end, the video is ${kept}.` : 'The video is not kept when you end.'}
