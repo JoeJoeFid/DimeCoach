@@ -140,7 +140,7 @@ export function OrgMessages({ c, org, fail, say, scope, prefill, onUsed }: OrgPa
 
   return (
     <>
-      <PageHead eyebrow="Messages" title="New message" sub="Choose who, write once, and check the count before you send." />
+      <PageHead eyebrow="Messages" title="New message" about="Choose who, write once, and check the count before you send." />
       {note && (
         <div className="pl-imported" role="status">
           <span>{note}</span>

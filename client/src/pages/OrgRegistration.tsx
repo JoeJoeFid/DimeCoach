@@ -244,7 +244,7 @@ export function OrgRegistration({ c, org, act, fail, scope, onScope, toPlayers, 
     );
     return (
       <>
-        <PageHead eyebrow="Registrations" title="Registrations" sub="The forms families fill in to sign a player up, one for each program.">
+        <PageHead eyebrow="Registrations" title="Registrations" about="The forms families fill in to sign a player up, one for each program.">
           {newButton}
         </PageHead>
         {list.length === 0 ? (

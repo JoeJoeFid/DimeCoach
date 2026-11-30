@@ -17,7 +17,7 @@ import { OrgGuardians } from './OrgPeopleTools';
 import { OrgRegistration } from './OrgRegistration';
 import { OrgMessages, type MessagePrefill } from './OrgMessages';
 import { Badge, PageHead, Row, SubTabs } from '../components/cx';
-import { OrgPlanCard, OrgPortalCard, OrgRolesCard } from './OrgAccess';
+import { OrgPlanCard, OrgPortalCard, OrgProgressCard, OrgRolesCard } from './OrgAccess';
 import { TopTabs } from '../components/TopTabs';
 
 // A community has two sides. Everyone sees the community side: home, the shared library, the
@@ -488,6 +488,14 @@ export default function CommunityPage() {
           </span>
         </header>
       )}
+      {/* A page with no name of its own, such as Fields & gyms, takes the name of its place in the menu. The stylesheet hides this where the page has one. */}
+      {shell && (
+        <header className="cx-head org-fallback-head">
+          <div>
+            <h1>{top ? top[1] : at === 'announcements' ? 'Announcements' : at === 'settings' ? 'Settings' : (tabs.find(([t]) => t === at)?.[1] ?? 'Community')}</h1>
+          </div>
+        </header>
+      )}
       {top ? (
         <>
           {!shell && <TopTabs<OrgTop> fold dense tabs={ORG_NAV.map(([id, text]) => [id, text, topCount[id] ?? 0])} value={top[0]} onChange={(id) => open(ORG_NAV.find(([t]) => t === id)![2][0][0])} label={c.name} />}
@@ -652,9 +660,10 @@ export default function CommunityPage() {
         <>
           {may.settings ? (
             <>
-              {managing && <PageHead eyebrow="Settings" title="Settings" sub="Who can do what, your plan, and how the community part works." />}
+              {managing && <PageHead eyebrow="Settings" title="Settings" about="Who can do what, your plan, and how the community part works." />}
               {orgProps && managing && may.people && <OrgRolesCard c={c} org={orgProps.org} act={orgProps.act} run={run} meId={app.user.id} />}
               {orgProps && managing && <OrgPortalCard c={c} org={orgProps.org} act={orgProps.act} />}
+              {orgProps && managing && <OrgProgressCard c={c} org={orgProps.org} act={orgProps.act} />}
               {orgProps && managing && <OrgPlanCard org={orgProps.org} />}
               <Settings c={c} run={run} />
               {orgProps && <OrgLibrarySettings {...orgProps} />}
@@ -2050,7 +2059,7 @@ function Discussions({
   const shown = rows.filter((r) => !words || `${r.title} ${r.by}`.toLowerCase().includes(words));
   return (
     <>
-      <PageHead eyebrow="Community / Discussions" title="Coach conversations" sub="Ask a question or swap ideas with other coaches.">
+      <PageHead eyebrow="Community / Discussions" title="Coach conversations" about="Ask a question or swap ideas with other coaches.">
         <button type="button" className="btn primary" onClick={() => setComposing(!composing)}>
           {composing ? 'Close' : '+ Start a conversation'}
         </button>

@@ -197,7 +197,7 @@ export function OrgGuardians({ c, seasonId, leagues, teams, fail }: { c: Communi
   const where = (p: OrgGuardian['players'][number]) => [leagues.find((l) => l.id === p.league_id)?.name, teams.find((t) => t.id === p.team_id)?.name].filter(Boolean).join(', ');
   return (
     <>
-      <PageHead eyebrow="People / Guardians" title="Guardians" sub="Everyone named as a parent or guardian of a player, one line a household. They come from sign-ups, uploads and what you type in." />
+      <PageHead eyebrow="People / Guardians" title="Guardians" about="Everyone named as a parent or guardian of a player, one line a household. They come from sign-ups, uploads and what you type in." />
       {!seasonId ? (
         <div className="card">
           <p className="muted">Guardians come with players. Start a program and add players first.</p>

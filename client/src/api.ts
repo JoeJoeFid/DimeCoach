@@ -383,6 +383,8 @@ export interface Community {
 }
 /** Where an organization stands on its plan, and how it presents itself. */
 export interface OrgSummary {
+  /** Whether Programs shows how far each season, sport and division has got, by its games played. */
+  season_progress: boolean;
   /** How much families can do across all its teams, or '' where it has not said. */
   portal_level: '' | 'messages' | 'view' | 'interactive';
   /** The tier it is on, or null for none, which holds nothing back. And everything a tier can include, with whether this organization's coaches have it. */
@@ -1524,6 +1526,7 @@ export const api = {
   orgAddRequirement: (id: number, name: string) => req<Org>('POST', `/communities/${id}/org/requirements`, { name }),
   orgRemoveRequirement: (id: number, reqId: number) => req<Org>('DELETE', `/communities/${id}/org/requirements/${reqId}`),
   orgSetCheck: (id: number, userId: number, reqId: number, b: { done_on: string; expires_on: string; note: string }) => req<Org>('PUT', `/communities/${id}/org/compliance/${userId}/${reqId}`, b),
+  orgSetProgress: (id: number, on: boolean) => req<Org>('PUT', `/communities/${id}/org/progress`, { on }),
   orgSetPortal: (id: number, level: 'messages' | 'view' | 'interactive') => req<Org>('PUT', `/communities/${id}/org/portal`, { level }),
   orgGiveRole: (id: number, b: { user_id: number; role: string; scope_id: number }) => req<Org>('POST', `/communities/${id}/org/roles`, b),
   orgTakeRole: (id: number, roleId: number) => req<Org>('DELETE', `/communities/${id}/org/roles/${roleId}`),

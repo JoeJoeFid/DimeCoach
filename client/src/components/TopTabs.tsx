@@ -53,6 +53,7 @@ const SIGN_OF: Record<string, Sign> = {
   // A community, and running an organization.
   'org-home': 'home', programs: 'layers', 'org-messages': 'megaphone', registration: 'clipboard', community: 'chat', settings: 'gear',
   library: 'book', discussions: 'chat', members: 'users', overview: 'grid', seasons: 'layers', players: 'user', coaches: 'shield', more: 'dots',
+  teams: 'shield', standings: 'bars',
   guardians: 'heart', venues: 'place', compose: 'send', announcements: 'pushpin', public: 'globe', usage: 'gauge', log: 'list',
   // System administration.
   // Messages.

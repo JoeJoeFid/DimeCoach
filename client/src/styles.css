@@ -25911,3 +25911,128 @@ body {
 .org-page .cx-head-actions .btn.primary + .more-menu .more-btn:hover {
   background: var(--go-hover);
 }
+
+/* ---------- Programs: how far a season has got, and a division's teams as lines in a box ---------- */
+.sd-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.sd-progress-bar {
+  display: block;
+  width: 90px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.sd-progress-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+.sd-progress-bar.done > span {
+  background: var(--good, #2fa862);
+}
+.org-team-box {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+}
+.org-team-lines {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  max-height: 460px;
+  overflow-y: auto;
+}
+.org-team-lines li {
+  display: grid;
+  grid-template-columns: 12px minmax(140px, 1.2fr) minmax(0, 1.4fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 9px 6px;
+  border-top: 1px solid var(--line);
+}
+.org-team-lines li:first-child {
+  border-top: none;
+}
+.org-team-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--surface-3);
+}
+.org-team-line-main {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.org-team-line-main > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.org-team-line-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.org-team-none {
+  margin: 8px 6px 2px;
+}
+@media (max-width: 800px) {
+  .org-team-lines li {
+    grid-template-columns: 12px minmax(0, 1fr);
+  }
+  .org-team-lines .org-coaches,
+  .org-team-line-acts {
+    grid-column: 2;
+  }
+}
+
+/* A division's page: its name and main button in the shape the other pages have, with its parts as tabs under them. */
+.org-league-wrap {
+  min-width: 0;
+}
+.org-league-wrap > .cx-head {
+  margin-bottom: 14px;
+}
+.org-league-wrap > .cx-head .cx-eyebrow {
+  display: none;
+}
+.org-league-wrap > .cx-head h1 {
+  margin: 0;
+  font-size: 2.1rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--ink-2);
+}
+.org-league-wrap > .toptabs {
+  margin-bottom: 14px;
+}
+
+/* The name the menu gives a page, for a page with none of its own. */
+.org-page:has(.cx-head:not(.org-fallback-head)) > .org-fallback-head {
+  display: none;
+}
+/* The "i" beside an organization page's name, and the line under the top of the page, as on a coach's. */
+.org-page .cx-head h1 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.org-page > .cx-head {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 16px;
+}
+@media (min-width: 901px) {
+  .org-page > .cx-head {
+    margin-inline: -40px;
+    padding-inline: 40px;
+  }
+}

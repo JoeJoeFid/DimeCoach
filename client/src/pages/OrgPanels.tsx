@@ -1,6 +1,7 @@
 // The organization side of a community: coach seats, leagues and teams, the schedule,
 // announcements, requirements, the record of what admins did, and the public page.
 // Each panel is one tab (or part of one) on the community page.
+import { TopTabs } from '../components/TopTabs';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { api, type CommunityShare, type CommunityDetail, type Org, type OrgAnnouncement, type OrgAudience, type OrgCheck, type OrgGame, type OrgGames, type OrgLeague, type OrgPerson, type OrgSignup, type OrgSport, type OrgTeam, GENDER_WORD, type LeagueGender } from '../api';
 import { useApp } from '../App';
@@ -166,7 +167,7 @@ export function OrgPeople({ c, org, act, say, initialView }: OrgPanelProps & { i
 
   return (
     <>
-      <PageHead eyebrow="People / Coaches" title="Coaches & seats" sub="Invite coaches and keep track of what they need to finish.">
+      <PageHead eyebrow="People / Coaches" title="Coaches & seats" about="Invite coaches and keep track of what they need to finish.">
         <button type="button" className="btn primary" onClick={() => setView('invites')}>
           + Invite coaches
         </button>
@@ -499,6 +500,22 @@ function CheckModal({ entry, onClose, save }: { c: CommunityDetail; entry: { per
 // --- Leagues, teams and the schedule --------------------------------------------------
 const STATUS_WORD: Record<OrgGame['status'], string> = { scheduled: '', final: 'Final', postponed: 'Postponed', cancelled: 'Cancelled' };
 
+/** How far something has got: the games played out of the games on its schedule, as a bar and in words. */
+function Progress({ played, total }: { played: number; total: number }) {
+  if (!total) return <span className="muted small">No games yet</span>;
+  const label = `${played} of ${total} ${total === 1 ? 'game' : 'games'} played`;
+  return (
+    <span className="sd-progress" role="img" aria-label={label} title={label}>
+      <span className={`sd-progress-bar ${played >= total ? 'done' : ''}`}>
+        <span style={{ width: `${Math.round((played / total) * 100)}%` }} />
+      </span>
+      <span className="muted small">
+        {played} of {total}
+      </span>
+    </span>
+  );
+}
+
 export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onScope, toMessage, shares, canShare, onShareTo, onPreview }: OrgPanelProps & { /** What is in the library, to show what was shared with a division. */ shares?: CommunityShare[]; canShare?: boolean; onShareTo?: (leagueId: number) => void; onPreview?: (s: CommunityShare) => void } & { focus?: { leagueId?: number; /** Open straight on building that division's schedule. */ build?: boolean } | null; /** Goes to putting a division's players on teams. */ toPlayers?: (leagueId: number) => void }) {
   const app = useApp();
   const manage = org.can.leagues && !org.org.lapsed;
@@ -607,6 +624,13 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onSc
       .catch(() => setSignups([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [c.id, season?.id, org.waiting, org.teams.length]);
+  /** Whether the bars of how far things have got are shown: the organization's own choice, under Settings. */
+  const bars = org.org.season_progress;
+  /** The games played and the games there are, in some divisions. A game called off is not one there is. */
+  const progressOf = (leagueIds: number[]) => {
+    const list = (games?.games ?? []).filter((g) => leagueIds.includes(g.league_id) && g.status !== 'cancelled');
+    return { played: list.filter((g) => g.status === 'final').length, total: list.length };
+  };
   /** Where each division stands: its teams, its sign-ups, and the next thing it needs. */
   const rows = inSport.map((l) => {
     const ts = org.teams.filter((t) => t.league_id === l.id);
@@ -664,6 +688,7 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onSc
             {manage && <th className="num">Sign-ups</th>}
             <th className="num">Teams</th>
             <th className="sd-wide">Coach</th>
+            {bars && <th>Games played</th>}
             {manage && <th>Status</th>}
             <th aria-label="What to do next" />
           </tr>
@@ -694,6 +719,11 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onSc
                     `${f.ts.length - f.bare.length} of ${f.ts.length}`
                   )}
                 </td>
+                {bars && (
+                  <td data-label="Games played">
+                    <Progress {...progressOf([l.id])} />
+                  </td>
+                )}
                 {manage && (
                   <td>
                     {f.state === 'teams' ? <Pill tone="warn">Needs teams</Pill> : f.state === 'seed' ? <Pill tone="ok">Ready for seeding</Pill> : f.state === 'coach' ? <Pill tone="bad">Coach missing</Pill> : <Pill tone="ok">Ready</Pill>}
@@ -797,7 +827,7 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onSc
   if (allSeasons)
     return (
       <>
-        <PageHead eyebrow="Programs" title="Seasons" sub="Each season holds its sports, and each sport its divisions and teams. Choose one to open it.">
+        <PageHead eyebrow="Programs" title="Seasons" about="Each season holds its sports, and each sport its divisions and teams. Choose one to open it.">
           {manage && (
             <>
               <button type="button" className="btn primary" onClick={newSeason}>
@@ -816,6 +846,7 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onSc
                   <th className="num">Sports</th>
                   <th className="num">Divisions</th>
                   <th className="num">Teams</th>
+                  {bars && <th>Games played</th>}
                   <th>Status</th>
                   <th aria-label="Open it" />
                 </tr>
@@ -833,6 +864,11 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onSc
                       <td className="num" data-label="Sports">{org.sports.filter((sp) => sp.season_id === x.id).length || <span className="muted">—</span>}</td>
                       <td className="num" data-label="Divisions">{ls.length || <span className="muted">—</span>}</td>
                       <td className="num" data-label="Teams">{org.teams.filter((t) => ls.some((l) => l.id === t.league_id)).length || <span className="muted">—</span>}</td>
+                      {bars && (
+                        <td data-label="Games played">
+                          <Progress {...progressOf(ls.map((l) => l.id))} />
+                        </td>
+                      )}
                       <td>{x.archived ? <Pill tone="plain">Archived</Pill> : <Pill tone="ok">Open</Pill>}</td>
                       <td className="sd-acts">
                         <span>
@@ -934,6 +970,7 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onSc
                       <th className="num">Divisions</th>
                       {manage && <th className="num">Sign-ups</th>}
                       <th className="num">Teams</th>
+                      {bars && <th>Games played</th>}
                       <th>Status</th>
                       <th aria-label="Open it" />
                     </tr>
@@ -952,6 +989,11 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onSc
                           <td className="num" data-label="Divisions">{mine.length || <span className="muted">—</span>}</td>
                           {manage && <td className="num" data-label="Sign-ups">{signups ? mine.reduce((n, { f }) => n + f.regs, 0) : '…'}</td>}
                           <td className="num" data-label="Teams">{mine.reduce((n, { f }) => n + f.ts.length, 0) || <span className="muted">—</span>}</td>
+                          {bars && (
+                            <td data-label="Games played">
+                              <Progress {...progressOf(mine.map(({ l }) => l.id))} />
+                            </td>
+                          )}
                           <td>
                             <Pill tone={sp.status === 'active' ? 'ok' : sp.status === 'setup' ? 'warn' : 'plain'}>{PROGRAM_STATE[sp.status]}</Pill>
                           </td>
@@ -1299,6 +1341,8 @@ function LeagueCard({
   onTeam: (t: OrgTeam) => void;
 }) {
   const [view, setView] = useState<'teams' | 'schedule' | 'standings'>('teams');
+  /** What is typed to find a team, by its name or a coach's. */
+  const [find, setFind] = useState('');
   const [names, setNames] = useState('');
   const [past, setPast] = useState(false);
   const [who, setWho] = useState(false);
@@ -1375,93 +1419,94 @@ function LeagueCard({
   ];
 
   return (
-    <section className="card org-league" aria-label={league.name}>
-      <header className="org-league-head">
-        <div>
-          <h2>{league.name}</h2>
-          <p className="org-league-sub muted small">
-            <span>{[league.sport, GENDER_WORD[league.gender], league.age_group, plural(teams.length, 'team'), games.length ? plural(games.length, 'game') : '', league.capacity ? `room for ${league.capacity}` : '', league.standings ? '' : 'no standings'].filter(Boolean).join(' · ')}</span>
-            <span>{manage ? 'Manage teams, schedule, and standings for this division.' : 'Teams, schedule, and standings for this division.'}</span>
-          </p>
-        </div>
+    <div className="org-league-wrap">
+      {/* The division's name and main button, then its three parts as the tabs of the page, then the part that is open. */}
+      <PageHead eyebrow="Programs / Division" title={league.name} sub={[league.sport, GENDER_WORD[league.gender], league.age_group, plural(teams.length, 'team'), games.length ? plural(games.length, 'game') : '', league.capacity ? `room for ${league.capacity}` : '', league.standings ? '' : 'no standings'].filter(Boolean).join(' · ')}>
         {manage && onNewTeam && (
           <button type="button" className="btn primary" onClick={onNewTeam}>
             <Icon d={ICONS.plus} size={15} /> New team
           </button>
         )}
-      </header>
-      <div className="org-league-tabs">
-        <div className="seg" role="tablist" aria-label={`${league.name} sections`}>
-          {(['teams', 'schedule', 'standings'] as const).map((v) => (
-            <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>
-              {v === 'teams' ? 'Teams' : v === 'schedule' ? 'Schedule' : 'Standings'}
-              {v === 'schedule' && manage && clashes > 0 && <span className="org-dot" title={`${plural(clashes, 'game')} with a double booking`} />}
-            </button>
-          ))}
-        </div>
         {manage && <MoreMenu items={leagueMenu} label={`More for ${league.name}`} />}
-      </div>
+      </PageHead>
+      <TopTabs<'teams' | 'schedule' | 'standings'>
+        tabs={[
+          ['teams', 'Teams'],
+          ['schedule', 'Schedule', manage ? clashes : 0],
+          ['standings', 'Standings'],
+        ]}
+        value={view}
+        onChange={setView}
+        label={`${league.name} sections`}
+      />
+      <section className="card org-league" aria-label={league.name}>
 
       {view === 'teams' && (
         <>
           {teams.length === 0 && <p className="muted">No teams yet.</p>}
-          <ul className="org-team-grid">
-            {teams.map((t) => {
-              const row = standings.find((r) => r.team_id === t.id);
-              return (
-                <li key={t.id} className={`org-team-tile ${t.mine ? 'mine' : ''} ${t.color ? 'colored' : ''}`} style={t.color ? ({ '--team': t.color } as React.CSSProperties) : undefined}>
-                  <div className="org-team-head">
-                    <button type="button" className="link org-team-name" onClick={() => onTeam(t)} title={`Open ${t.name}: its coaches, games and record`}>
-                      {t.name}
-                    </button>
-                    {t.mine && <span className="kind">Your team</span>}
-                    {manage && <MoreMenu items={teamMenu(t)} label={`More for ${t.name}`} />}
-                  </div>
-                  <span className="muted small">
-                    {[manage && plural(t.players, 'player'), row && row.played > 0 && `${row.won} won, ${row.lost} lost${row.tied ? `, ${row.tied} tied` : ''}`].filter(Boolean).join(' · ') || (manage ? '' : 'No games played yet')}
-                  </span>
-                  {manage && t.coaches.length > 0 && (
-                    <span className="org-team-plan">
-                      <Pill tone={t.plan_week ? 'ok' : 'plain'}>{t.plan_week ? 'Practice planned this week' : 'No practice planned this week'}</Pill>
-                    </span>
-                  )}
-                    <span className="org-coaches">
-                      {t.coaches.length === 0 && <span className="org-note warn">No coach yet</span>}
-                      {t.coaches.map((s) => (
-                        <span key={s.user_id} className={`chip ${s.head ? 'head' : ''}`}>
-                          {s.name}
-                          <span className="muted"> {s.head ? 'head coach' : 'assistant'}</span>
+          {teams.length > 0 && (
+            <div className="org-team-box">
+              <input className="input" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search teams or coaches" aria-label={`Search the teams of ${league.name}`} />
+              <ul className="org-team-lines">
+                {teams
+                  .filter((t) => !find.trim() || `${t.name} ${t.coaches.map((s) => s.name).join(' ')}`.toLowerCase().includes(find.trim().toLowerCase()))
+                  .map((t) => {
+                    const row = standings.find((r) => r.team_id === t.id);
+                    return (
+                      <li key={t.id} className={t.mine ? 'mine' : ''}>
+                        <span className="org-team-dot" style={t.color ? { background: t.color } : undefined} aria-hidden="true" />
+                        <span className="org-team-line-main">
+                          <span>
+                            <button type="button" className="link org-team-name" onClick={() => onTeam(t)} title={`Open ${t.name}: its coaches, games and record`}>
+                              {t.name}
+                            </button>
+                            {t.mine && <span className="kind">Your team</span>}
+                          </span>
+                          <span className="muted small">
+                            {[manage && plural(t.players, 'player'), row && row.played > 0 ? `${row.won} won, ${row.lost} lost${row.tied ? `, ${row.tied} tied` : ''}` : 'No games played yet', manage && t.coaches.length > 0 && (t.plan_week ? 'Practice planned this week' : 'No practice planned this week')].filter(Boolean).join(' · ')}
+                          </span>
+                        </span>
+                        <span className="org-coaches">
+                          {t.coaches.length === 0 && <span className="org-note warn">No coach yet</span>}
+                          {t.coaches.map((s) => (
+                            <span key={s.user_id} className={`chip ${s.head ? 'head' : ''}`}>
+                              {s.name}
+                              <span className="muted"> {s.head ? 'head coach' : 'assistant'}</span>
+                              {manage && (
+                                <button
+                                  type="button"
+                                  aria-label={`Take ${s.name} off ${t.name}`}
+                                  onClick={async () => {
+                                    if (await confirmDialog({ title: `Take ${s.name} off ${t.name}?`, body: 'They lose access to the team. What they wrote for it is copied to their own account, so they keep it. Their coach seat stays theirs.', confirmLabel: 'Take off', danger: true }))
+                                      act(() => api.orgUnassignCoach(c.id, t.id, s.user_id), `${s.name} is off ${t.name}.`);
+                                  }}
+                                >
+                                  ✕
+                                </button>
+                              )}
+                            </span>
+                          ))}
+                        </span>
+                        <span className="org-team-line-acts">
                           {manage && (
-                            <button
-                              type="button"
-                              aria-label={`Take ${s.name} off ${t.name}`}
-                              onClick={async () => {
-                                if (await confirmDialog({ title: `Take ${s.name} off ${t.name}?`, body: 'They lose access to the team. What they wrote for it is copied to their own account, so they keep it. Their coach seat stays theirs until you take it back under "Coaches".', confirmLabel: 'Take off the team', danger: true }))
-                                  act(() => api.orgUnassignCoach(c.id, t.id, s.user_id), `${s.name} is off ${t.name}.`);
-                              }}
-                            >
-                              ✕
+                            <button type="button" className="btn small" onClick={() => onCoach(t)}>
+                              Assign a coach
                             </button>
                           )}
+                          {t.can_open && (
+                            <button type="button" className="btn small" onClick={() => openTeam(t)} title="Opens the team: its practices, roster and calendar">
+                              <Icon d={ICONS.open} size={14} /> Open
+                            </button>
+                          )}
+                          {manage && <MoreMenu items={teamMenu(t)} label={`More for ${t.name}`} />}
                         </span>
-                      ))}
-                    </span>
-                  <div className="org-team-foot">
-                    {manage && (
-                      <button type="button" className="btn small" onClick={() => onCoach(t)}>
-                        Assign a coach
-                      </button>
-                    )}
-                    {t.can_open && (
-                      <button type="button" className="btn small" onClick={() => openTeam(t)} title="Opens the team: its practices, roster and calendar">
-                        <Icon d={ICONS.open} size={14} /> Open
-                      </button>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                      </li>
+                    );
+                  })}
+              </ul>
+              {find.trim() && !teams.some((t) => `${t.name} ${t.coaches.map((s) => s.name).join(' ')}`.toLowerCase().includes(find.trim().toLowerCase())) && <p className="muted small org-team-none">No team or coach matches "{find.trim()}".</p>}
+            </div>
+          )}
           {manage && (
             <form
               className="org-add-teams"
@@ -1625,7 +1670,8 @@ function LeagueCard({
           </div>
         </Modal>
       )}
-    </section>
+      </section>
+    </div>
   );
 }
 

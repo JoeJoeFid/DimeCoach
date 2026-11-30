@@ -252,7 +252,7 @@ export function ManageOverview({ c, org, act, fail, go }: OrgPanelProps & { go: 
 
   return (
     <>
-      <PageHead eyebrow="Dashboard" title="Dashboard" sub={season ? `${season.name} · the season at a glance` : 'Your organization at a glance'} />
+      <PageHead eyebrow="Dashboard" title="Dashboard" about="Your organization at a glance: the season under way, what needs fixing, sign-ups, and what is coming up." />
       <div className="ov">
         <div className="ov-main">
           {!season && (
@@ -682,7 +682,7 @@ export function OrgSchedule({ c, org, fail, say, scope, onScope, toMessage }: Or
 
   return (
     <>
-      <PageHead eyebrow="Schedule" title="Schedule" sub="Games across every season, division and team.">
+      <PageHead eyebrow="Schedule" title="Schedule" about="Games across every season, division and team.">
         {manage && org.leagues.length > 0 && (
           <button type="button" className="btn primary" onClick={add}>
             + Add game
@@ -900,7 +900,7 @@ export function OrgUsage({ c, fail, go }: Pick<OrgPanelProps, 'c' | 'fail'> & { 
   const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   return (
     <>
-      <PageHead eyebrow="Settings / Usage" title={`How ${c.name} is using Dime Coach`} sub="Totals for the whole organization, over the last 30 days." />
+      <PageHead eyebrow="Settings / Usage" title={`How ${c.name} is using Dime Coach`} about="Totals for the whole organization, over the last 30 days." />
       <div className="cx-stats">
         <Stat value={u.active_week} label={`of ${plural(u.members, 'member')} active this week`} note={change === 0 ? 'Same as last week' : `${change > 0 ? '↑' : '↓'} ${Math.abs(change)} from last week`} />
         <Stat

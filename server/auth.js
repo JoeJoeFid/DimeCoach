@@ -896,8 +896,9 @@ export function mountAuth(app) {
       default_cap_mb: defaultCapMb(), max_cap_mb: MAX_CAP_MB, total_bytes: get('SELECT COALESCE(SUM(bytes), 0) AS n FROM images').n + get("SELECT COALESCE(SUM(bytes), 0) AS n FROM streams WHERE (status='ended' AND saved=1) OR status='uploading'").n, users,
       disk: diskOut(),
       // Parents, family and friends a coach has put on a team's list who have no account yet.
+      // Made-up people from an organization's sample data are left out: every one of them has an address at example.com, which belongs to nobody.
       family_waiting: all(
-        "SELECT c.id, c.name, c.email, c.kind, c.invited_at, c.created_at, t.name AS team FROM team_contacts c JOIN teams t ON t.id=c.team_id WHERE c.user_id IS NULL AND c.email<>'' ORDER BY c.created_at, c.id",
+        "SELECT c.id, c.name, c.email, c.kind, c.invited_at, c.created_at, t.name AS team FROM team_contacts c JOIN teams t ON t.id=c.team_id WHERE c.user_id IS NULL AND c.email<>'' AND lower(c.email) NOT LIKE '%@example.com' ORDER BY c.created_at, c.id",
       ),
       /** People who did something in the last few minutes. */
       online_now: get('SELECT COUNT(DISTINCT user_id) AS n FROM logins WHERE ended_at IS NULL AND last_seen_at > ?', ago(IDLE_SECONDS * 1000)).n,

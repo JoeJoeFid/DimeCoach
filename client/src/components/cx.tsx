@@ -5,12 +5,30 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TopTabs } from './TopTabs';
 
 /** The top of a page: where you are in small letters, the title, a line under it, and its main action. */
-export function PageHead({ eyebrow, title, sub, children }: { eyebrow: string; title: ReactNode; sub?: ReactNode; children?: ReactNode }) {
+/** The "i" beside a page's name: pointing at it, or pressing it, says what the page is for. The same one a coach's pages have. */
+function AboutPage({ name, children }: { name: string; children: ReactNode }) {
+  const [telling, setTelling] = useState(false);
+  return (
+    <span className={`about ${telling ? 'open' : ''}`} onMouseLeave={() => setTelling(false)}>
+      <button type="button" className="about-btn" aria-label={`What ${name} is for`} aria-expanded={telling} onClick={() => setTelling(!telling)} onBlur={() => setTelling(false)}>
+        i
+      </button>
+      <span className="about-pop" role="tooltip">
+        <span className="about-head">About {name}</span>
+        <span className="about-lead">{children}</span>
+      </span>
+    </span>
+  );
+}
+export function PageHead({ eyebrow, title, sub, about, children }: { eyebrow: string; title: ReactNode; sub?: ReactNode; /** What the page is for, behind an "i" beside its name, in place of a line of words under it. */ about?: ReactNode; children?: ReactNode }) {
   return (
     <header className="cx-head">
       <div>
         <span className="cx-eyebrow">{eyebrow}</span>
-        <h1>{title}</h1>
+        <h1>
+          {title}
+          {about && <AboutPage name={typeof title === 'string' ? title : 'this page'}>{about}</AboutPage>}
+        </h1>
         {sub && <p className="muted">{sub}</p>}
       </div>
       {children && <div className="cx-head-actions">{children}</div>}

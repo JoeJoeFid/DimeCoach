@@ -44,6 +44,9 @@ addColumn('communities', 'plan', "TEXT DEFAULT 'group'");
 addColumn('communities', 'seats', 'INTEGER DEFAULT 0');
 // The last day of the plan as YYYY-MM-DD, or empty for no end. After it, the organization's side is read-only.
 addColumn('communities', 'plan_expires', "TEXT DEFAULT ''");
+// Whether Programs shows how far each season, sport and division has got, by its games played. On unless turned off:
+// an organization that adds its games as it goes has no whole season to measure against.
+addColumn('communities', 'season_progress', 'INTEGER DEFAULT 1');
 // The workspace its teams live in.
 addColumn('communities', 'owner_id', 'INTEGER');
 addColumn('communities', 'brand_color', "TEXT DEFAULT ''");
@@ -277,7 +280,7 @@ export function orgSummary(c) {
   return {
     plan: 'organization',
     // The plan it is on, and what that includes. With none chosen nothing is held back.
-    org: { portal_level: PORTAL_LEVELS.includes(c.portal_level) ? c.portal_level : '', tier: tierById(c.tier_id), features: FEATURES.map(({ key, label }) => ({ key, label, on: tierById(c.tier_id)?.features[key] ?? true })), seats: c.seats || 0, seats_used: seatsUsed(c.id), expires: c.plan_expires || '', lapsed: lapsed(c), brand_color: c.brand_color || '', public_on: !!c.public_on, public_slug: c.public_slug || '', library_scope: c.library_scope === 'sport' ? 'sport' : 'all' },
+    org: { portal_level: PORTAL_LEVELS.includes(c.portal_level) ? c.portal_level : '', tier: tierById(c.tier_id), features: FEATURES.map(({ key, label }) => ({ key, label, on: tierById(c.tier_id)?.features[key] ?? true })), seats: c.seats || 0, seats_used: seatsUsed(c.id), expires: c.plan_expires || '', lapsed: lapsed(c), brand_color: c.brand_color || '', public_on: !!c.public_on, public_slug: c.public_slug || '', library_scope: c.library_scope === 'sport' ? 'sport' : 'all', season_progress: c.season_progress !== 0 },
   };
 }
 
@@ -1684,6 +1687,16 @@ export function mountOrgs(app) {
     run('UPDATE communities SET portal_level=? WHERE id=?', level, at.c.id);
     const n = applyPortalLevel(at.c.id, level);
     audit(at.c, req, `Set what families can do to "${level === 'messages' ? 'messages only' : level}" for ${n} ${n === 1 ? 'team' : 'teams'}`);
+    send(res, at);
+  });
+
+  app.put('/api/communities/:id/org/progress', (req, res) => {
+    const at = orgEnter(req, res, { perm: 'settings', write: true });
+    if (!at) return;
+    const on = !!req.body.on;
+    run('UPDATE communities SET season_progress=? WHERE id=?', on ? 1 : 0, at.c.id);
+    at.c.season_progress = on ? 1 : 0;
+    audit(at.c, req, `${on ? 'Turned on' : 'Turned off'} showing how far each season has got`);
     send(res, at);
   });
 

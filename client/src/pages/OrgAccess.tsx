@@ -261,3 +261,17 @@ export function OrgPortalCard({ c, org, act }: Pick<OrgPanelProps, 'c' | 'org' |
     </div>
   );
 }
+
+/** Whether Programs shows how far each season has got. Off suits an organization that adds its games as it goes. */
+export function OrgProgressCard({ c, org, act }: Pick<OrgPanelProps, 'c' | 'org' | 'act'>) {
+  return (
+    <div className="card">
+      <h2>Season progress</h2>
+      <label className="check">
+        <input type="checkbox" checked={org.org.season_progress} disabled={org.org.lapsed} onChange={(e) => act(() => api.orgSetProgress(c.id, e.target.checked), e.target.checked ? 'Programs now shows how far each season has got.' : 'Programs no longer shows how far each season has got.')} />
+        <span>Show how far each season, sport and division has got</span>
+      </label>
+      <p className="muted small">A bar under Programs, filled by the games played out of the games on the schedule. Turn it off if you add games as you go, since the bar would then always look nearly done.</p>
+    </div>
+  );
+}
