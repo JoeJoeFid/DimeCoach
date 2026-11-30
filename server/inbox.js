@@ -32,6 +32,12 @@ CREATE TABLE IF NOT EXISTS inbox_hidden (
   key TEXT NOT NULL,
   PRIMARY KEY (user_id, key)
 );
+-- A community's post or share a person opened from their inbox: it is read, though the rest of that community's news is not.
+CREATE TABLE IF NOT EXISTS inbox_read (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  PRIMARY KEY (user_id, key)
+);
 `);
 
 const str = (v, max) => String(v ?? '').slice(0, max);
@@ -136,6 +142,9 @@ const sentBy = (userId) =>
     title: d.subject || '(no subject)', text: snippet(d.body), body: d.body, link: '', unread: false, to: namesTo(d.id).map((p) => p.name), to_people: brief(namesTo(d.id)),
   }));
 /** The lines a person took out of their inbox, by key ("post-12"). */
+/** The community posts and shares this person has opened one by one. */
+export const readKeysFor = (userId) => new Set(all('SELECT key FROM inbox_read WHERE user_id=?', userId).map((r) => r.key));
+export const readKey = (userId, key) => void run('INSERT OR IGNORE INTO inbox_read (user_id, key) VALUES (?,?)', userId, key);
 export const hiddenFor = (userId) => new Set(all('SELECT key FROM inbox_hidden WHERE user_id=?', userId).map((r) => r.key));
 /** Marks what people wrote to this person as read: one message, or with no id all of them. */
 export function readDirect(userId, id) {

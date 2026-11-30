@@ -20,7 +20,7 @@ function shortWhen(at: string) {
 }
 const fullWhen = (at: string) => stamp(at).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 /** Who a line is from, and what stands as its subject. */
-function lineOf(n: CommunityNewsItem): { from: string; subject: string; text: string } {
+export function lineOf(n: CommunityNewsItem): { from: string; subject: string; text: string } {
   if (n.kind === 'direct') return { from: n.by, subject: n.title || '(no subject)', text: n.text };
   if (n.kind === 'sent') return { from: `To: ${(n.to || []).join(', ')}`, subject: n.title || '(no subject)', text: n.text };
   if (n.kind === 'notice') return { from: 'Dime Coach', subject: n.title || 'Message', text: n.text };
@@ -346,7 +346,7 @@ function wordsOf(n: CommunityNewsItem): string {
  * The inbox itself. Every line opens to be read, with a link to the thing it is about. Lines can
  * be ticked and deleted together. `onUnread` hears the count of unread messages, for the menu.
  */
-export default function Inbox({ user, onUnread, onUserChanged }: { user: User; onUnread?: (count: number) => void; onUserChanged: () => void }) {
+export default function Inbox({ user, onUnread, onUserChanged, openKey }: { user: User; onUnread?: (count: number) => void; onUserChanged: () => void; /** A message to open as soon as the list is here. */ openKey?: string }) {
   const [news, setNews] = useState<CommunityNews | null>(null);
   const [sent, setSent] = useState<CommunityNewsItem[] | null>(null);
   const [folder, setFolder] = useState<'inbox' | 'sent'>('inbox');
@@ -389,10 +389,25 @@ export default function Inbox({ user, onUnread, onUserChanged }: { user: User; o
   const open = (n: CommunityNewsItem) => {
     setNotice('');
     setReading(n);
-    if (!n.unread || !n.id) return;
+    if (!n.unread) return;
+    // A community's post or share is read by itself, and the rest of that community's news stays new.
+    if (n.kind === 'post' || n.kind === 'share') api.readNewsKey(n.key).then(got, failed);
+    if (!n.id) return;
     if (n.kind === 'direct') api.readDirect(n.id).then(got, failed);
     else if (n.kind === 'notice') api.markMessagesRead(n.id).then(got, failed);
   };
+  // Asked for by its key, from the "Waiting for you" box: that message opens, once.
+  const openedKey = useRef('');
+  useEffect(() => {
+    if (!openKey || !news || openedKey.current === openKey) return;
+    openedKey.current = openKey;
+    const found = news.items.find((i) => i.key === openKey);
+    if (found) {
+      setFolder('inbox');
+      open(found);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openKey, news]);
   const remove = async (keys: string[]) => {
     if (keys.length === 0) return;
     const many = keys.length > 1;

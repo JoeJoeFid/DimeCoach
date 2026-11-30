@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { api, type FamilyKind, type FollowedTeam } from '../api';
 import { useApp } from '../App';
 import type { Team } from '../types';
@@ -63,6 +63,7 @@ export default function TeamPicker({
   onBack,
   backTo,
   onSignOut,
+  top,
 }: {
   name: string;
   /** The team being worked on when this was opened from inside the app. */
@@ -78,6 +79,8 @@ export default function TeamPicker({
   /** What going back goes to, when it is not the team. */
   backTo?: string;
   onSignOut: () => void;
+  /** Shown above the card: what is waiting to be read. */
+  top?: ReactNode;
 }) {
   const app = useApp();
   const { own_teams: ownTeams, shared_teams: sharedTeams } = app;
@@ -104,6 +107,7 @@ export default function TeamPicker({
   };
   return (
     <div className="auth team-pick">
+      {top}
       <div className="auth-card">
         <div className="brand auth-brand">
           <span className="brand-mark" aria-hidden="true" />

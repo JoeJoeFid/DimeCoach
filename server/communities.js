@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { all, get, run, tx } from './db.js';
 import { poke } from './live.js';
 import { mention, mentionedIn, noticesFor, notify, readNotices } from './notices.js';
-import { directFor, hiddenFor, mountInbox, readDirect } from './inbox.js';
+import { directFor, hiddenFor, mountInbox, readDirect, readKey, readKeysFor } from './inbox.js';
 import { publicBase } from './invites.js';
 import { isOrg, librarySports, orgMemberLeaving, orgSummary } from './orgs.js';
 
@@ -276,6 +276,8 @@ export function mountCommunities(app) {
   /** Everything recent in the caller's communities from other people, newest first, each marked read or not. */
   const newsFor = (userId) => {
     const items = [];
+    // What was opened one at a time from the inbox is read, whatever the community's line says.
+    const opened = readKeysFor(userId);
     const mine = all(
       `SELECT c.*, cm.status AS my_status, cm.created_at AS joined, COALESCE(cm.seen_at, cm.created_at) AS seen,
               (SELECT name FROM users WHERE id=cm.invited_by) AS inviter
@@ -294,12 +296,12 @@ export function mountCommunities(app) {
           WHERE p.community_id=? AND p.user_id<>? ORDER BY p.id DESC LIMIT 25`,
         c.id, userId,
       ))
-        items.push({ ...base, key: `post-${p.id}`, ref_id: p.id, body: p.body, kind: 'post', at: p.created_at, by: p.name, text: p.body.length > 180 ? `${p.body.slice(0, 180)}…` : p.body, unread: p.created_at > c.seen });
+        items.push({ ...base, key: `post-${p.id}`, ref_id: p.id, body: p.body, kind: 'post', at: p.created_at, by: p.name, text: p.body.length > 180 ? `${p.body.slice(0, 180)}…` : p.body, unread: p.created_at > c.seen && !opened.has(`post-${p.id}`) });
       const inSport = sportFilter(c, userId);
       for (const sh of all(`${SHARE_SELECT} WHERE s.community_id=? AND s.status='approved' AND s.user_id<>? ORDER BY s.id DESC LIMIT 25`, c.id, userId)) {
         if (!c[KIND_FLAG[sh.kind]] || !inSport(sh)) continue;
         const row = source(sh);
-        if (row) items.push({ ...base, key: `share-${sh.id}`, ref_id: sh.id, kind: 'share', share_kind: sh.kind, at: sh.created_at, by: sh.by_name, text: titleOf(sh.kind, row), unread: sh.created_at > c.seen });
+        if (row) items.push({ ...base, key: `share-${sh.id}`, ref_id: sh.id, kind: 'share', share_kind: sh.kind, at: sh.created_at, by: sh.by_name, text: titleOf(sh.kind, row), unread: sh.created_at > c.seen && !opened.has(`share-${sh.id}`) });
       }
     }
     items.push(...noticesFor(userId), ...directFor(userId));
@@ -319,6 +321,12 @@ export function mountCommunities(app) {
     readNotices(req.user.id);
     readDirect(req.user.id);
     run("UPDATE community_members SET seen_at=datetime('now') WHERE user_id=? AND status='active'", req.user.id);
+    res.json(newsFor(req.user.id));
+  });
+  // One community post or share, opened from the inbox.
+  app.post('/api/messages/read-key', (req, res) => {
+    const key = String(req.body?.key ?? '');
+    if (/^(post|share)-\d{1,12}$/.test(key)) readKey(req.user.id, key);
     res.json(newsFor(req.user.id));
   });
   app.post('/api/messages/:id/read', (req, res) => {

@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import PageTitle from '../components/PageTitle';
 import { useApp } from '../App';
 import Inbox from '../components/Inbox';
@@ -9,6 +10,7 @@ import Inbox from '../components/Inbox';
  */
 export default function Messages() {
   const app = useApp();
+  const [params] = useSearchParams();
   return (
     <div className="page">
       <div className="page-head">
@@ -24,7 +26,7 @@ export default function Messages() {
           </PageTitle>
         </div>
       </div>
-      <Inbox user={app.user} onUnread={app.setCommunityUnread} onUserChanged={app.reload} />
+      <Inbox user={app.user} onUnread={app.setCommunityUnread} onUserChanged={app.reload} openKey={params.get('open') || undefined} />
     </div>
   );
 }

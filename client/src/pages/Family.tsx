@@ -22,6 +22,7 @@ import { FollowedTeams, NEW_TEAM_KEY } from '../components/TeamPicker';
 import { NAV_ICONS, UserActions, UserMenu, OldAddress } from '../App';
 import BottomNav, { BottomRow, type BottomItem } from '../components/BottomNav';
 import Inbox from '../components/Inbox';
+import Waiting from '../components/Waiting';
 import { MyStats } from './Stats';
 import { StatTable } from '../components/ScorePad';
 import { SportSeason } from '../components/SportStats';
@@ -181,7 +182,7 @@ function NotInPreview({ title, children }: { title: string; children: ReactNode 
   );
 }
 
-function FamilyFrame({ frame, team, as, tabs, tab, go, onAccount, preview, live, children }: { frame: Frame; /** Something is going out live for this team now: the dashboard is marked in the menu. */ live?: boolean; /** Set while a coach looks at the page as a follower would. */ preview?: Preview; team?: FamilyTeam['team']; /** What the person is to the team, for the top of the menu. */ as?: FamilyKind | 'guest'; tabs: [Tab, string, number?][]; tab: Tab; go: (t: Tab) => void; /** Opens the person's account, once the team is known. */ onAccount?: () => void; children: ReactNode }) {
+function FamilyFrame({ frame, team, as, tabs, tab, go, onAccount, preview, live, children }: { frame: Frame; /** Something is going out live for this team now: the dashboard is marked in the menu. */ live?: boolean; /** Set while a coach looks at the page as a follower would. */ preview?: Preview; team?: FamilyTeam['team']; /** What the person is to the team, for the top of the menu. */ as?: FamilyKind | 'guest'; tabs: [Tab, string, number?][]; tab: Tab; go: (t: Tab, extra?: Record<string, string>) => void; /** Opens the person's account, once the team is known. */ onAccount?: () => void; children: ReactNode }) {
   const navigate = useNavigate();
   // Unread messages light up Messages in the menu, as they do for a coach.
   const ownChatUnread = useChatUnread();
@@ -375,6 +376,10 @@ function FamilyFrame({ frame, team, as, tabs, tab, go, onAccount, preview, live,
             </button>
           </div>
         )}
+        {/* Why there is a number on the icon and in the menu, named. Not where the messages themselves are. */}
+        {!preview && tab !== 'inbox' && tab !== 'chat' && has('inbox') && (
+          <Waiting count={unread + chatUnread} meId={frame.user.id} onInbox={(key) => go('inbox', key ? { open: key } : {})} onChat={(id) => (has('chat') ? go('chat', { chat: String(id) }) : go('inbox'))} />
+        )}
         {children}
       </main>
     </div>
@@ -517,7 +522,7 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
     return () => window.removeEventListener('dime:news', load);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
-  const framed = (inner: ReactNode, team?: FamilyTeam['team'], tabs: [Tab, string, number?][] = [], tab: Tab = 'home', go: (t: Tab) => void = () => {}) =>
+  const framed = (inner: ReactNode, team?: FamilyTeam['team'], tabs: [Tab, string, number?][] = [], tab: Tab = 'home', go: (t: Tab, extra?: Record<string, string>) => void = () => {}) =>
     frame ? (
       <FamilyFrame frame={frame} preview={preview} live={!!data && (!!data.video.live || !!data.live_game)} team={team} as={team ? data?.me.kind : undefined} tabs={tabs} tab={tab} go={go} onAccount={team && !preview ? () => setDetails(true) : undefined}>
         {inner}
@@ -745,6 +750,7 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
         <Inbox
           user={frame.user}
           onUserChanged={frame.onChanged}
+          openKey={params.get('open') || undefined}
           onUnread={(n) => window.dispatchEvent(new CustomEvent('dime:unread', { detail: n }))}
         />
       )}

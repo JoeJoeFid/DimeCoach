@@ -1474,6 +1474,8 @@ export const api = {
   deleteMessages: (keys: string[]) => req<{ news: CommunityNews; sent: CommunityNewsItem[] }>('POST', '/messages/delete', { keys }),
   /** Marks one message from the app, or with no id everything, as read. */
   markMessagesRead: (id?: number) => req<CommunityNews>('POST', id ? `/messages/${id}/read` : '/messages/read', {}),
+  /** Marks one community post or share as read, by its key in the inbox. */
+  readNewsKey: (key: string) => req<CommunityNews>('POST', '/messages/read-key', { key }),
   /** Marks one community, or with no id all of them, as read up to now. */
   markCommunitySeen: (id?: number) => req<CommunityNews>('POST', id ? `/communities/${id}/seen` : '/communities/seen', {}),
   createCommunity: (b: { name: string; description: string }) => req<CommunityDetail>('POST', '/communities', b),

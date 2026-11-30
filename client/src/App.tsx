@@ -22,6 +22,7 @@ import { useChatUnread } from './components/Chat';
 import { InstallDialog, InstallHint, isInstalled } from './components/InstallApp';
 import { setAppBadge, syncPush, useAppBadge } from './push';
 import { NotifyAsk } from './components/NotifyAsk';
+import Waiting from './components/Waiting';
 import ScoreGame from './pages/ScoreGame';
 import Stats from './pages/Stats';
 
@@ -601,9 +602,17 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
       donePicking();
       navigate('/');
     };
+    // Where a waiting message opens from here: in the team or organization that was open, or else the first team there is.
+    const canOpen = !!state.team || (!!theOrg && orgPage) || (data?.own_teams.length ?? 0) > 0;
+    const openFrom = (to: string) => {
+      if (!state.team && !(theOrg && orgPage) && data?.own_teams[0]) setTeamId(data.own_teams[0].id);
+      donePicking();
+      navigate(to);
+    };
     return (
       <Ctx.Provider value={state}>
         <TeamPicker
+          top={canOpen && !leaving ? <Waiting count={communityUnread + chatUnread} meId={user.id} onInbox={(key) => openFrom(key ? `/messages?open=${encodeURIComponent(key)}` : '/messages')} onChat={(id) => openFrom(`/chat/${id}`)} /> : undefined}
           name={user.name}
           current={picking && !(theOrg && orgPage) ? state.team?.id : undefined}
           onPick={pick}
@@ -680,6 +689,11 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
         </>
       )}
     </Routes>
+  );
+  // Why there is a number on the icon and in the menu, named, at the top of the page. Not where the
+  // messages themselves are, and not on a page that wants the whole screen.
+  const waiting = /^\/(messages|chat|plays\/\d+|plans\/\d+\/score|filmroom\/(video|new|reel))\b/.test(location.pathname) ? null : (
+    <Waiting count={communityUnread + chatUnread} meId={user.id} onInbox={(key) => navigate(key ? `/messages?open=${encodeURIComponent(key)}` : '/messages')} onChat={(id) => navigate(`/chat/${id}`)} />
   );
   /** What an administrator has put away for everyone is not in the menu. */
   const inMenu = (n: NavItem) => n.to !== '/coach-library' || data?.coach_library !== false;
@@ -826,6 +840,7 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
             )}
           />
           <main className="main">
+            {waiting}
             <Routes>
               <Route path="/org/:id" element={<CommunityPage />} />
               <Route path="/account" element={<Account onChanged={onChanged} />} />
@@ -947,6 +962,7 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
           {/* The sport of the team being worked on: page titles show its ball beside them. */}
           <main className="main" data-sport={state.team ? (sportKind(state.sport?.name) ?? 'other') : undefined}>
             {state.access && <SharedBar />}
+            {waiting}
             {routes}
           </main>
           {touring && <Tour onClose={endTour} />}
