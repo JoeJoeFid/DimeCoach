@@ -996,14 +996,14 @@ function paletteLabel(id: string, drills: Drill[]) {
 /**
  * Whether an item on the plan still says what the drill it came from says. The words are compared and not
  * their styling, since the editor tidies the markup of notes that nobody changed. Who is in each group,
- * the reps and the notes for players belong to the plan, so they are no change to the drill.
+ * the reps and the notes for players belong to the plan, so they are no change to the drill. Nor is how long
+ * it runs: a drill is given more or less time from one practice to the next.
  */
 function sameAsDrill(it: Item, d: Drill) {
   const words = (html: string) => htmlText(html).replace(/\s+/g, ' ').trim();
   const list = (a: unknown[], b: unknown[]) => JSON.stringify(a) === JSON.stringify(b);
   return (
     it.title.trim() === d.name.trim() &&
-    it.duration_min === d.duration_min &&
     words(it.notes_html) === words(d.notes_html) &&
     words(it.coach_notes_html) === words(d.coach_notes_html) &&
     (it.callout || '').trim() === (d.callout || '').trim() &&
