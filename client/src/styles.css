@@ -26190,3 +26190,120 @@ body {
     animation: none;
   }
 }
+
+/* How fast a broadcast is getting out: a dial with three bands, for the person broadcasting. */
+.up-gauge {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 12px 0 4px;
+  padding: 6px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.up-gauge svg {
+  flex: none;
+}
+.up-band {
+  fill: none;
+  stroke-width: 11;
+  stroke-linecap: butt;
+  opacity: 0.3;
+  transition: opacity 0.3s;
+}
+.up-band.low {
+  stroke: var(--danger);
+}
+.up-band.medium {
+  stroke: var(--warn);
+}
+.up-band.high {
+  stroke: var(--good);
+}
+/* The band the needle is in stands out. */
+.up-gauge.low .up-band.low,
+.up-gauge.medium .up-band.medium,
+.up-gauge.high .up-band.high {
+  opacity: 1;
+}
+.up-tick {
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+.up-mark {
+  fill: var(--muted);
+  font-size: 10px;
+  font-family: var(--mono);
+}
+.up-needle {
+  transition: transform 0.9s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+.up-needle path {
+  fill: var(--ink);
+}
+.up-hub {
+  fill: var(--ink);
+  stroke: var(--surface-2);
+  stroke-width: 2.5;
+}
+.up-speed {
+  fill: var(--ink);
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.up-unit {
+  fill: var(--muted);
+  font-size: 9.5px;
+  font-family: var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.up-words {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.up-words strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.05rem;
+}
+.up-dot,
+.up-key i {
+  flex: none;
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.up-gauge.low .up-dot,
+.up-key i.low {
+  background: var(--danger);
+}
+.up-gauge.medium .up-dot,
+.up-key i.medium {
+  background: var(--warn);
+}
+.up-gauge.high .up-dot,
+.up-key i.high {
+  background: var(--good);
+}
+.up-key i {
+  width: 8px;
+  height: 8px;
+  margin: 0 3px 0 8px;
+}
+.up-key i:first-child {
+  margin-left: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .up-needle {
+    transition: none;
+  }
+}

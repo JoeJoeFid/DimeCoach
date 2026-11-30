@@ -10,6 +10,7 @@ import { LIVE_BACK, PICKS, QUALITIES, RUNGS, Stopped, cannotJoin, autoStart, aut
 import { BinIcon, Modal, PlayIcon } from './bits';
 import { confirmDialog } from './dialogs';
 import { BroadcastArt, BroadcastHead } from './cx';
+import UploadGauge from './UploadGauge';
 
 const mb = (bytes: number) => (bytes >= 1024 * 1024 * 1024 ? `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1024 / 1024))} MB`);
 const span = (secs: number) => {
@@ -65,6 +66,8 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
   const [error, setError] = useState('');
   const [sent, setSent] = useState(0);
   const [behind, setBehind] = useState(0);
+  /** How fast the video is getting out, in bits a second, evened out over the last few pieces. Nothing yet is 0. */
+  const [upload, setUpload] = useState(0);
   const [started, setStarted] = useState(0);
   const [opening, setOpening] = useState(false);
   const [ending, setEnding] = useState(false);
@@ -189,6 +192,9 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
       const heard = (s: { sent: number; behind: number; rate?: number; stalled?: boolean; error?: string }) => {
         setSent(s.sent);
         setBehind(s.behind);
+        // Each piece is weighed in with the ones before it, so the needle does not jump about. One that never got out counts as a slow one.
+        if (s.rate) setUpload((was) => (was ? was * 0.6 + s.rate! * 0.4 : s.rate!));
+        else if (s.stalled) setUpload((was) => was * 0.5);
         if (s.error) setError(s.error);
         // On Auto, the quality follows how the pieces are getting out.
         const was = autoRef.current;
@@ -206,6 +212,7 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
       setLive(r.stream);
       setStarted(Date.now());
       setSent(0);
+      setUpload(0);
       setError('');
       // Keeps the screen on, where the browser can: a phone that sleeps stops its camera.
       (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request('screen').then((l) => (lock.current = l), () => {});
@@ -308,6 +315,7 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
       {error && <p className="error">{error}</p>}
       {live ? (
         <>
+          <UploadGauge rate={upload} />
           <p className="muted small gv-note">
             {sent === 0 ? 'Starting…' : `Going out to the team, a few seconds behind.`} {behind > 2 && (auto ? (quality === RUNGS[0] ? 'The connection is slow, so viewers are further behind.' : 'The connection is slow, so the quality is being lowered.') : 'The connection is slow, so viewers are further behind. A lower quality, or Auto, may help.')} Keep this page open and the screen on.{' '}
             {kept ? `When you end, the video is ${kept}.` : 'The video is not kept when you end.'}
