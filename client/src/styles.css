@@ -26532,3 +26532,25 @@ body {
     max-width: min(260px, 70vw);
   }
 }
+
+/* The practice schedule's box: a stronger tint, deeper on a light screen and brighter on a dark one. */
+.plan-column {
+  border-color: color-mix(in srgb, var(--accent-edge) 80%, var(--line));
+  background: color-mix(in srgb, var(--accent-edge) 26%, var(--bg));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .plan-column {
+    background: color-mix(in srgb, var(--accent) 22%, var(--bg));
+  }
+}
+:root[data-theme='dark'] .plan-column {
+  background: color-mix(in srgb, var(--accent) 22%, var(--bg));
+}
+/* A line between who is on the plan and what can be done with it. */
+.plan-collab-dots {
+  margin-right: 6px;
+  padding-right: 14px;
+  border-right: 1px solid var(--line-strong);
+  align-self: center;
+  min-height: 34px;
+}
