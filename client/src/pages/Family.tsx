@@ -23,6 +23,9 @@ import { NAV_ICONS, UserActions, UserMenu, OldAddress } from '../App';
 import BottomNav, { BottomRow, type BottomItem } from '../components/BottomNav';
 import Inbox from '../components/Inbox';
 import { MyStats } from './Stats';
+import { StatTable } from '../components/ScorePad';
+import { SportSeason } from '../components/SportStats';
+import { emptyLine, linesOf, sumLines, type StatLine } from '../scoring';
 import GameVideo from '../components/GameVideo';
 import LivePlays from '../components/LivePlays';
 import { SharedFilms } from '../components/Film';
@@ -150,7 +153,7 @@ function StartCoaching({ user, onBack, onSignOut }: { user: User; onBack: () => 
 const sideGroups = (): { title: string; /** For its button in the bar across the bottom of a small screen. */ icon: string; items: [Tab, string][] }[] => [
   { title: 'Plan', icon: NAV_ICONS.practices, items: [['schedule', NAV_ICONS.practices], ['homework', NAV_ICONS.homework], ['video', NAV_ICONS.video]] },
   { title: 'Library', icon: NAV_ICONS.library, items: [['drills', NAV_ICONS.library], ['playbook', NAV_ICONS.playbook], ['resources', NAV_ICONS.resources], ['film', NAV_ICONS.filmroom]] },
-  { title: 'Team', icon: NAV_ICONS.teams, items: [['roster', NAV_ICONS.teams], ['stats', NAV_ICONS.stats]] },
+  { title: 'Team', icon: NAV_ICONS.teams, items: [['roster', NAV_ICONS.teams], ['teamstats', NAV_ICONS.stats], ['stats', NAV_ICONS.stats]] },
   { title: 'Community', icon: NAV_ICONS.community, items: [['chat', NAV_ICONS.chat], ['inbox', NAV_ICONS.messages], ['messages', NAV_ICONS.community]] },
 ];
 
@@ -205,6 +208,23 @@ function FamilyFrame({ frame, team, as, tabs, tab, go, onAccount, preview, child
       stop();
     };
   }, []);
+  // The band that says this is a preview stays at the top as the page moves under it. What else
+  // sticks to the top, such as the schedule's heading, is told how tall the band is and sits below it.
+  const previewBar = useRef<HTMLDivElement>(null);
+  const previewing = !!preview;
+  useLayoutEffect(() => {
+    const el = previewBar.current;
+    const root = document.documentElement;
+    if (!el) return;
+    const measure = () => root.style.setProperty('--preview-h', `${el.offsetHeight}px`);
+    measure();
+    const seen = new ResizeObserver(measure);
+    seen.observe(el);
+    return () => {
+      seen.disconnect();
+      root.style.removeProperty('--preview-h');
+    };
+  }, [previewing]);
   const has = (t: Tab) => tabs.find(([id]) => id === t);
   const item = (t: Tab, icon: string) => {
     const found = has(t);
@@ -238,7 +258,7 @@ function FamilyFrame({ frame, team, as, tabs, tab, go, onAccount, preview, child
     );
   };
   return (
-    <div className="shell fam-frame">
+    <div className={`shell fam-frame ${preview ? 'previewing' : ''}`}>
       <aside className="sidebar">
         <div className="side-top">
           <Link to="/portal" className="brand">
@@ -338,7 +358,7 @@ function FamilyFrame({ frame, team, as, tabs, tab, go, onAccount, preview, child
       />
       <main className="main">
         {preview && (
-          <div className="fam-preview" role="status">
+          <div className="fam-preview" role="status" ref={previewBar}>
             <p>
               <strong>Preview</strong>
               {team ? `This is what ${preview.kind === 'parent' ? 'a parent' : preview.kind === 'family' ? 'family' : 'a friend'} of ${team.name} sees.` : 'This is what the team’s followers see.'} Nothing you do here is saved.
@@ -446,7 +466,7 @@ function BoxIcon({ kind }: { kind: 'schedule' | 'live' | 'news' | 'homework' }) 
   );
 }
 
-type Tab = 'home' | 'schedule' | 'chat' | 'messages' | 'inbox' | 'stats' | 'video' | 'homework' | 'playbook' | 'drills' | 'resources' | 'film' | 'roster';
+type Tab = 'home' | 'schedule' | 'chat' | 'messages' | 'inbox' | 'stats' | 'teamstats' | 'video' | 'homework' | 'playbook' | 'drills' | 'resources' | 'film' | 'roster';
 
 /** One team, as a follower sees it. */
 export function FamilyTeamPage({ frame }: { /** Present for an account that only follows teams: the page then wears the menu at the side. */ frame?: Frame } = {}) {
@@ -534,7 +554,10 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
     ...(frame ? [['chat', 'Chat'] as [Tab, string]] : []),
     ...(can.news || can.board ? [['messages', 'Team news'] as [Tab, string]] : []),
     // Their own inbox, which is not about this team alone. A coach who also follows the team has theirs in the coach's menu.
-    ...(frame ? [['inbox', 'Messages'] as [Tab, string], ['stats', 'Stats'] as [Tab, string]] : []),
+    ...(frame ? [['inbox', 'Messages'] as [Tab, string]] : []),
+    // The team's numbers, where the coaches have opened them; and keeping their own, where that is open.
+    ...(can.team_stats ? [['teamstats', 'Team stats'] as [Tab, string]] : []),
+    ...(frame && can.own_stats ? [['stats', can.team_stats ? 'My stats' : 'Stats'] as [Tab, string]] : []),
     // A part shut to their kind is not in the menu at all, unless something in it was given to them by name.
     ...(can.homework || data.homework.length > 0 ? [['homework', 'Homework', data.homework.length] as [Tab, string, number]] : []),
     // Live game: its video for those allowed to watch or broadcast, and its play by play for those told about games.
@@ -688,6 +711,7 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
       {tab === 'film' && (preview ? <NotInPreview title="Filmroom">Video you share with someone from the Filmroom shows here. Each person sees only what was shared with them, so the preview has none.</NotInPreview> : <SharedFilms teamId={team.id} openId={Number(params.get('share')) || undefined} />)}
       {tab === 'messages' && <Messages teamId={id} data={data} me={frame?.user.name} start={params.get('show') === 'board' || !can.news ? 'board' : 'news'} setBoard={(board) => setData({ ...data, board })} />}
       {tab === 'chat' && frame && (preview ? <NotInPreview title="Chat">Each person’s own chats show here: the team’s chat, where it is open to them, and any they start with other people.</NotInPreview> : <Chat me={frame.user} openId={Number(params.get('chat')) || 0} onOpen={openChat} />)}
+      {tab === 'teamstats' && <FamilyTeamStats teamId={id} sport={team.sport} />}
       {tab === 'stats' && frame && (preview ? <NotInPreview title="Stats">Each person’s own stats show here: the games they have scored themselves.</NotInPreview> : <MyStats />)}
       {tab === 'video' &&
         (() => {
@@ -758,6 +782,67 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
     tabs,
     tab,
     (t) => go(t),
+  );
+}
+
+/** The team's numbers for the people around it: each game's score, and every player's totals over the games scored. */
+function FamilyTeamStats({ teamId, sport }: { teamId: string; sport: string }) {
+  const [data, setData] = useState<Awaited<ReturnType<typeof api.familyStats>> | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    setData(null);
+    api.familyStats(teamId).then(setData, (e) => setError((e as Error).message));
+  }, [teamId]);
+  if (error) return <p className="error">{error}</p>;
+  if (!data) return <p className="muted">Loading…</p>;
+  if (data.games.length === 0)
+    return (
+      <div className="empty">
+        <h2>No games scored yet</h2>
+        <p>The team’s stats show here once the coaches score a game.</p>
+      </div>
+    );
+  const nameOf = (id: number) => {
+    const p = data.players.find((x) => x.id === id);
+    return p ? (p.number && !p.name.startsWith('#') ? `#${p.number} ${p.name}` : p.name) : 'Former player';
+  };
+  const def = scoringFor(sport);
+  const season = new Map<number, { games: number; line: StatLine }>();
+  const teamLines: StatLine[] = [];
+  if (!def)
+    for (const g of data.games) {
+      const l = linesOf(g.events, 'us');
+      teamLines.push(l.total);
+      for (const [pid, line] of l.players) {
+        const had = season.get(pid) ?? { games: 0, line: emptyLine() };
+        season.set(pid, { games: had.games + 1, line: sumLines([had.line, line]) });
+      }
+    }
+  return (
+    <div className="fam-stats">
+      <section className="card cx-card">
+        <h2>
+          Games <span className="muted">({data.games.length})</span>
+        </h2>
+        <ul className="cx-rows">
+          {data.games.map((g) => (
+            <Row key={g.id} title={g.opponent ? `vs ${g.opponent}` : g.title || 'Game'} sub={[fmtDateShort(g.date), g.status === 'final' ? 'Final' : 'In progress'].filter(Boolean).join(' · ')} lead={<span className="fam-num">{g.us}–{g.them}</span>} />
+          ))}
+        </ul>
+      </section>
+      {def ? (
+        <SportSeason def={def} games={data.games} nameOf={nameOf} />
+      ) : (
+        <section className="card cx-card">
+          <h2>Season totals</h2>
+          {season.size === 0 ? (
+            <p className="muted small">These games have a score and nothing per player.</p>
+          ) : (
+            <StatTable sortable rows={[...season.entries()].map(([pid, s]) => ({ key: pid, name: nameOf(pid), line: s.line, extra: s.games })).sort((a, b) => b.line.pts - a.line.pts)} total={{ name: 'Team', line: sumLines(teamLines), games: data.games.length }} extra="Games" />
+          )}
+        </section>
+      )}
+    </div>
   );
 }
 

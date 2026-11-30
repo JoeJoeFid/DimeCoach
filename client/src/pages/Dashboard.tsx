@@ -8,7 +8,7 @@ import { AudiencePick, DEFAULT_AUDIENCE, audienceWords } from './TeamFamily';
 import { useApp } from '../App';
 import type { Plan, Tag } from '../types';
 import PracticeTimeline from '../components/PracticeTimeline';
-import { SubTabs } from '../components/cx';
+import { BroadcastHead, BroadcastQuiet, SubTabs } from '../components/cx';
 import { DrillArt, PlayArt, TimelineArt } from '../components/Tour';
 import { sportKind } from '../sports';
 import { HEAT_BASE, HEAT_PRESETS, PERIODS, SCOPES, heatRamp, fmtDateShort, periodBounds, scopeOf, targetFor, type Period, type TargetScope, fmtDateTiny, fmtDuration, parseClock, planMinutes, todayISO } from '../util';
@@ -46,7 +46,7 @@ type Insight = 'history' | 'time' | 'attention';
  * Game video going out this minute. Nothing at all when there is none. The stylesheet shows it on
  * a tablet or phone only, where it leads the page.
  */
-function LiveNow({ teamId }: { teamId: number }) {
+function LiveNow({ teamId, box }: { teamId: number; /** The box in the dashboard's second row: always there, and quiet when nothing is going out. */ box?: boolean }) {
   const [live, setLive] = useState<GameStream[]>([]);
   const [watching, setWatching] = useState(false);
   useEffect(() => {
@@ -63,7 +63,15 @@ function LiveNow({ teamId }: { teamId: number }) {
       window.clearInterval(timer);
     };
   }, [teamId]);
-  if (live.length === 0) return null;
+  if (live.length === 0)
+    return box ? (
+      <section className="card cx-card fam-now dash-broadcast" aria-label="Broadcast">
+        <BroadcastHead />
+        <BroadcastQuiet title="Nothing is live right now.">
+          <span className="muted small">A game's video shows here the moment someone starts broadcasting.</span>
+        </BroadcastQuiet>
+      </section>
+    ) : null;
   const inside = (s: GameStream) => (
     <>
       <span className="gv-badge">LIVE</span>
@@ -75,7 +83,8 @@ function LiveNow({ teamId }: { teamId: number }) {
     </>
   );
   return (
-    <section className="card fam-now on dash-live" aria-label="Broadcast">
+    <section className={`card fam-now on ${box ? 'cx-card dash-broadcast' : 'dash-live'}`} aria-label="Broadcast">
+      {box && <BroadcastHead />}
       <ul className="fam-now-list">
         {live.map((s) => (
           <li key={s.id}>
@@ -284,6 +293,7 @@ export default function Dashboard() {
         <div>
           <PageTitle
             about={{
+              tour: 'dashboard',
               lead: 'Your team at a glance.',
               points: ['What is coming up next, and what has happened lately.', 'Short ways into the parts of the app you use most.'],
             }}
@@ -302,6 +312,7 @@ export default function Dashboard() {
 
       {/* Under the schedule: what has been told to the team's families, with a box to tell them something new, and the things done most often beside it. */}
       <div className="dash-row">
+        <LiveNow teamId={teamId} box />
         <Announcements teamId={teamId} />
         <section className="card dash-quick" aria-label="Quick actions">
           <h2>Quick actions</h2>

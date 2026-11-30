@@ -15,6 +15,7 @@ export default function Messages() {
         <div>
           <PageTitle
             about={{
+              tour: 'messages',
               lead: 'Your inbox.',
               points: ['Messages from the people you coach and work with.', 'Notices about what has happened that involves you.', 'Sent keeps what you wrote to others.'],
             }}

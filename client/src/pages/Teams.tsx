@@ -92,6 +92,7 @@ export default function Teams() {
         <div>
           <PageTitle
             about={{
+              tour: 'team',
               lead: 'This team’s details and the people around it.',
               points: ['Its roster, who helps coach it, its parents and family, and its schedule link.', 'To work on another team, use "Switch team" at the top of the menu.'],
             }}

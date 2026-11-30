@@ -16,6 +16,7 @@ export default function ChatPage() {
         <div>
           <PageTitle
             about={{
+              tour: 'chat',
               lead: 'Talk with your team and with other coaches.',
               points: ['The team’s chat is there for everyone on it.', 'Start a chat of your own with one person or a few.'],
             }}

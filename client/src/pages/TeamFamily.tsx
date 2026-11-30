@@ -148,6 +148,15 @@ const ACCESS: { group: string; /** The line drawing beside its name. */ icon: st
       ['contact', 'Their own details', 'Changing their own name and phone number on your list.'],
     ],
   },
+  {
+    group: 'Stats',
+    icon: 'M4 20h16M7 20v-6M12 20V6M17 20v-9',
+    about: 'The team’s numbers, and keeping numbers of their own.',
+    rows: [
+      ['team_stats', 'See the team’s stats', 'The games you have scored: each score, and each player’s totals for the season. Players are named only to those who can see the roster.'],
+      ['own_stats', 'Take their own stats', 'Keeping stats for a player on this team from their own phone. Theirs stand apart from the team’s, and they can share a sheet with you.'],
+    ],
+  },
 ];
 const ROLE: Record<TeamPost['role'], string> = { coach: 'Coach', parent: 'Parent', family: 'Family', friend: 'Friend' };
 const when = (at: string) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });

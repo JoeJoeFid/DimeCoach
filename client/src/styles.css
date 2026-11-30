@@ -26090,3 +26090,64 @@ body {
   border-radius: var(--radius-sm);
   background: #000;
 }
+
+/* The band that says a page is a preview stays put, and what else sticks to the top sits under it. */
+.fam-preview {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+}
+.fam-frame.previewing .ps-sticky {
+  top: var(--preview-h, 0px);
+}
+.fam-frame.previewing .ps-side {
+  top: calc(var(--ps-sticky-h, 0px) + var(--preview-h, 0px) + 14px);
+}
+.fam-frame.previewing .ps-month-head,
+.fam-frame.previewing .ps-month-anchor {
+  scroll-margin-top: calc(var(--ps-sticky-h, 0px) + var(--preview-h, 0px) + 12px);
+}
+
+/* Something going out live: its box pulses a little, on a team's page for families and on a coach's dashboard. */
+.fam-now.on {
+  animation: fam-live-pulse 2s ease-out infinite;
+}
+@keyframes fam-live-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 55%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 12px color-mix(in srgb, var(--danger) 0%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fam-now.on {
+    animation: none;
+  }
+}
+
+/* Dashboard, second row: quick actions, then the broadcast box, then announcements. */
+@media (min-width: 1001px) {
+  .dash-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 2.6fr);
+  }
+  .dash-row > .dash-quick {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .dash-row > .dash-broadcast {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .dash-row > .dash-news {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+/* On a tablet or phone something live already leads the page, so the box is there only while it is quiet. */
+@media (max-width: 900px), (pointer: coarse) and (max-width: 1400px) {
+  .dash-row > .dash-broadcast.on {
+    display: none;
+  }
+}

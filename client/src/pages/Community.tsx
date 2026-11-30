@@ -660,7 +660,7 @@ export default function CommunityPage() {
         <>
           {may.settings ? (
             <>
-              {managing && <PageHead eyebrow="Settings" title="Settings" about="Who can do what, your plan, and how the community part works." />}
+              {managing && <PageHead eyebrow="Settings" title="Settings" tour="org-settings" about="Who can do what, your plan, and how the community part works." />}
               {orgProps && managing && may.people && <OrgRolesCard c={c} org={orgProps.org} act={orgProps.act} run={run} meId={app.user.id} />}
               {orgProps && managing && <OrgPortalCard c={c} org={orgProps.org} act={orgProps.act} />}
               {orgProps && managing && <OrgProgressCard c={c} org={orgProps.org} act={orgProps.act} />}
@@ -2059,7 +2059,7 @@ function Discussions({
   const shown = rows.filter((r) => !words || `${r.title} ${r.by}`.toLowerCase().includes(words));
   return (
     <>
-      <PageHead eyebrow="Community / Discussions" title="Coach conversations" about="Ask a question or swap ideas with other coaches.">
+      <PageHead eyebrow="Community / Discussions" title="Coach conversations" tour="org-discussions" about="Ask a question or swap ideas with other coaches.">
         <button type="button" className="btn primary" onClick={() => setComposing(!composing)}>
           {composing ? 'Close' : '+ Start a conversation'}
         </button>

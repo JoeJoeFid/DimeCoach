@@ -75,6 +75,7 @@ export default function Communities() {
         <div>
           <PageTitle
             about={{
+              tour: 'communities',
               lead: 'Groups of coaches who talk to each other.',
               points: ['Ask questions and trade ideas in a group’s discussions.', 'If the group allows it, members share drills, plays and practice plans.'],
             }}

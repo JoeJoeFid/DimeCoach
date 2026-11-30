@@ -36,6 +36,7 @@ export default function Tags() {
         <div>
           <PageTitle
             about={{
+              tour: 'categories',
               lead: `The learning objectives you tag ${sport?.name.toLowerCase()} items with.`,
               points: [
                 'A target is the share of practice time you want spent working on a category.',

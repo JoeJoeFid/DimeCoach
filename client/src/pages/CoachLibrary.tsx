@@ -147,6 +147,7 @@ export default function CoachLibraryPage() {
         <div>
           <PageTitle
             about={{
+              tour: 'coach-library',
               lead: 'Drills, plays and practices picked out for every coach.',
               points: ['Take a copy of anything here and make it your own.', 'Your copy is yours to change: the one here stays as it is.'],
             }}

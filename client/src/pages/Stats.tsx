@@ -432,6 +432,7 @@ export default function Stats() {
         <div>
           <PageTitle
             about={{
+              tour: 'stats',
               lead: 'The team’s numbers.',
               points: ['Season totals and averages from the games you score.', 'The sheets kept for single players, by you or by their parents.', 'Scoring setup decides what is counted when a game is scored.'],
             }}

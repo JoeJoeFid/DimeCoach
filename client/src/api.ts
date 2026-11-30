@@ -994,7 +994,7 @@ export interface TeamContact {
   joined: boolean;
 }
 export type FamilyKind = 'parent' | 'family' | 'friend';
-export type FamilySection = 'schedule' | 'games' | 'practices' | 'live' | 'broadcast' | 'pbp' | 'news' | 'board' | 'homework' | 'playbook' | 'drills' | 'resources' | 'film' | 'roster' | 'availability' | 'contact';
+export type FamilySection = 'schedule' | 'games' | 'practices' | 'live' | 'broadcast' | 'pbp' | 'news' | 'board' | 'homework' | 'playbook' | 'drills' | 'resources' | 'film' | 'roster' | 'availability' | 'contact' | 'team_stats' | 'own_stats';
 /** Something written on a team's page: an announcement from a coach, or a message on the board. */
 export interface TeamPost {
   id: number;
@@ -1696,6 +1696,8 @@ export const api = {
   followedTeams: () => req<FollowedTeam[]>('GET', '/family/teams'),
   familyTeam: (teamId: string) => req<FamilyTeam>('GET', `/family/teams/${teamId}`),
   /** The game being scored right now, play by play. */
+  /** The team's scored games, where its coaches have opened its stats to this person. */
+  familyStats: (teamId: string) => req<{ games: Scoresheet[]; scoring: ScoringConfig; players: { id: number; name: string; number: string }[] }>('GET', `/family/teams/${teamId}/stats`),
   familyLive: (teamId: string) => req<LiveFeed>('GET', `/family/teams/${teamId}/live`),
   familyPost: (teamId: string, body: string) => req<TeamPost[]>('POST', `/family/teams/${teamId}/board`, { body }),
   familyDeletePost: (teamId: string, postId: number) => req<TeamPost[]>('DELETE', `/family/teams/${teamId}/board/${postId}`),

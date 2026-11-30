@@ -110,6 +110,7 @@ export default function Playbook() {
         <div>
           <PageTitle
             about={{
+              tour: 'playbook',
               lead: `Diagram your ${sport!.name.toLowerCase()} plays step by step.`,
               points: ['Draw a play one step at a time and watch it run.', 'Attach plays to practice items, so the team works on them.', 'Print them on their own, or share them with the team.'],
               action: { label: 'How it works', onClick: () => setShowIntro(true) },

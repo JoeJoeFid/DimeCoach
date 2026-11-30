@@ -11,6 +11,7 @@ import { cleanScoring, shotChartAllowed, shotCounts } from './shotStats.js';
 import { poke } from './live.js';
 import { coachesOfTeam, followersOfTeam } from './inbox.js';
 import { isSystemAdmin } from './auth.js';
+import { FAMILY_KINDS, settingsOf } from './family.js';
 import { statsFromCsv } from './statsCsv.js';
 import { teamAllows } from './tiers.js';
 import { reportFromPad } from './orgScores.js';
@@ -116,6 +117,17 @@ const sheetOut = (s) => ({
   scorer_id: s.scorer_id, scorer: s.scorer_id ? get('SELECT name FROM users WHERE id=?', s.scorer_id)?.name || '' : '', shared: !!s.shared_at, updated_at: s.updated_at,
 });
 
+/** A team's scored games and how it counts them, for the people around it who may see its numbers. Nothing of who kept the score. */
+export function teamStatsOut(team) {
+  const games = all(
+    "SELECT s.*, p.title AS plan_title, p.date AS plan_date, p.game_json FROM scoresheets s JOIN plans p ON p.id=s.plan_id WHERE s.team_id=? AND s.scope='team' ORDER BY p.date DESC, s.id DESC",
+    team.id,
+  )
+    .map((s) => ({ ...sheetOut(s), scorer_id: null, scorer: '', title: s.plan_title, date: s.plan_date, opponent: parse(s.game_json, {}).opponent || '' }))
+    // A sheet that was opened and never used is not a game.
+    .filter((g) => g.status === 'final' || g.events.length > 0 || g.us > 0 || g.them > 0);
+  return { games, scoring: scoringOf(team) };
+}
 /** A game's score for the people who follow the team: the numbers, and how far along it is. Null when nobody has scored it. */
 export function scoreOfPlan(planId) {
   const s = planId && get("SELECT us, them, status, state_json, events_json FROM scoresheets WHERE plan_id=? AND scope='team'", planId);
@@ -137,8 +149,11 @@ function teamsFor(user) {
   ).map((t) => ({ ...t, coach: true, players: all('SELECT id, name, number FROM players WHERE team_id=? AND active=1 ORDER BY name COLLATE NOCASE', t.id) }));
   const seen = new Set(coached.map((t) => t.id));
   const followed = [];
-  for (const c of all("SELECT c.player_ids_json, t.id, t.name, COALESCE((SELECT name FROM sports WHERE id=t.sport_id), '') AS sport FROM team_contacts c JOIN teams t ON t.id=c.team_id WHERE c.user_id=? ORDER BY t.name COLLATE NOCASE", user.id)) {
+  for (const c of all("SELECT c.player_ids_json, c.kind, t.id, t.name, COALESCE((SELECT name FROM sports WHERE id=t.sport_id), '') AS sport FROM team_contacts c JOIN teams t ON t.id=c.team_id WHERE c.user_id=? ORDER BY t.name COLLATE NOCASE", user.id)) {
     if (seen.has(c.id)) continue;
+    // Keeping stats of their own for this team's players is the coaches' to open or close, for each kind of person.
+    const kind = FAMILY_KINDS.includes(c.kind) ? c.kind : c.kind === 'guest' ? '' : 'friend';
+    if (!kind || !settingsOf(get('SELECT * FROM teams WHERE id=?', c.id)).access[kind].own_stats) continue;
     const ids = parse(c.player_ids_json, []).map(Number);
     const mine = ids.length ? all(`SELECT id, name, number FROM players WHERE team_id=? AND active=1 AND id IN (${ids.map(() => '?').join(',')}) ORDER BY name COLLATE NOCASE`, c.id, ...ids) : [];
     const had = followed.find((t) => t.id === c.id);

@@ -16,7 +16,7 @@ import { sendUpload } from './images.js';
 import { coachesOfTeam, deliver, followersOfTeam } from './inbox.js';
 import { mention, mentionedIn } from './notices.js';
 import { publicBase } from './invites.js';
-import { scoreOfPlan } from './games.js';
+import { scoreOfPlan, teamStatsOut } from './games.js';
 import { liveNow } from './streams.js';
 import { livePlays } from './liveFeed.js';
 import { orgAccess } from './orgs.js';
@@ -73,12 +73,15 @@ export const FAMILY_KINDS = ['parent', 'family', 'friend'];
 // 'film' is the Filmroom: the game videos, clips and cuts a coach has put on the team's page.
 // 'live' is watching a game's live video, and 'broadcast' sending it; 'pbp' is following a game play by play while it is scored.
 // 'availability' is saying whether their own player can make a practice or a game; 'contact' is changing their own name and phone number.
-export const FAMILY_SECTIONS = ['schedule', 'games', 'practices', 'live', 'broadcast', 'pbp', 'news', 'board', 'homework', 'playbook', 'drills', 'resources', 'film', 'roster', 'availability', 'contact'];
+export const FAMILY_SECTIONS = ['schedule', 'games', 'practices', 'live', 'broadcast', 'pbp', 'news', 'board', 'homework', 'playbook', 'drills', 'resources', 'film', 'roster', 'availability', 'contact', 'team_stats', 'own_stats'];
+// 'team_stats' is seeing the team's numbers: its scored games and each player's totals. 'own_stats' is
+// keeping stats of their own for a player on this team. Taking their own is open until a coach closes
+// it, as it always was; the team's numbers are closed until a coach opens them.
 // A parent sees most things, family a little, and a friend the schedule, until a coach says otherwise.
 const DEFAULTS = {
-  parent: { schedule: true, games: true, practices: false, live: true, broadcast: false, pbp: true, news: true, board: true, homework: true, playbook: true, drills: true, resources: true, film: true, roster: true, availability: true, contact: true },
-  family: { schedule: true, games: true, practices: false, live: true, broadcast: false, pbp: true, news: true, board: false, homework: false, playbook: false, drills: false, resources: true, film: false, roster: false, availability: false, contact: false },
-  friend: { schedule: true, games: true, practices: false, live: true, broadcast: false, pbp: true, news: false, board: false, homework: false, playbook: false, drills: false, resources: false, film: false, roster: false, availability: false, contact: false },
+  parent: { schedule: true, games: true, practices: false, live: true, broadcast: false, pbp: true, news: true, board: true, homework: true, playbook: true, drills: true, resources: true, film: true, roster: true, availability: true, contact: true, team_stats: false, own_stats: true },
+  family: { schedule: true, games: true, practices: false, live: true, broadcast: false, pbp: true, news: true, board: false, homework: false, playbook: false, drills: false, resources: true, film: false, roster: false, availability: false, contact: false, team_stats: false, own_stats: true },
+  friend: { schedule: true, games: true, practices: false, live: true, broadcast: false, pbp: true, news: false, board: false, homework: false, playbook: false, drills: false, resources: false, film: false, roster: false, availability: false, contact: false, team_stats: false, own_stats: true },
 };
 /**
  * How much families can do, as an organization sets it for all its teams at once. Each level is the
@@ -91,8 +94,8 @@ const DEFAULTS = {
 export const PORTAL_LEVELS = ['messages', 'view', 'interactive'];
 const LEVEL_ON = {
   messages: { parent: [], family: [], friend: [] },
-  view: { parent: ['schedule', 'games', 'pbp', 'live', 'news', 'roster'], family: ['schedule', 'games', 'pbp', 'live', 'news'], friend: ['schedule', 'games'] },
-  interactive: { parent: ['schedule', 'games', 'pbp', 'live', 'news', 'roster', 'board', 'homework', 'resources', 'playbook', 'drills', 'film', 'availability', 'contact'], family: ['schedule', 'games', 'pbp', 'live', 'news', 'resources'], friend: ['schedule', 'games'] },
+  view: { parent: ['schedule', 'games', 'pbp', 'live', 'news', 'roster', 'own_stats'], family: ['schedule', 'games', 'pbp', 'live', 'news', 'own_stats'], friend: ['schedule', 'games', 'own_stats'] },
+  interactive: { parent: ['schedule', 'games', 'pbp', 'live', 'news', 'roster', 'board', 'homework', 'resources', 'playbook', 'drills', 'film', 'availability', 'contact', 'own_stats'], family: ['schedule', 'games', 'pbp', 'live', 'news', 'resources', 'own_stats'], friend: ['schedule', 'games', 'own_stats'] },
 };
 /** The parts a level opens, in the shape a team keeps them. */
 export const levelAccess = (level) => Object.fromEntries(FAMILY_KINDS.map((k) => [k, Object.fromEntries(FAMILY_SECTIONS.map((sec) => [sec, (LEVEL_ON[level] ?? LEVEL_ON.view)[k].includes(sec)]))]));
@@ -478,6 +481,15 @@ export function mountFamily(app) {
       // Names and numbers only: nothing about a player's family, none of the coach's notes, and not where each one plays.
       roster: can.roster ? all('SELECT name, number FROM players WHERE team_id=? AND active=1 ORDER BY name COLLATE NOCASE', team.id) : [],
     });
+  });
+  // The team's numbers, where the coaches have opened them: every game scored, play by play, for the
+  // page to add up. A player is named only to those who may see the roster; to the rest each one is their number.
+  app.get('/api/family/teams/:id/stats', (req, res) => {
+    const f = enter(req, res);
+    if (!f) return;
+    if (!f.can.team_stats) return res.status(403).json({ error: 'The team’s stats are not open to you on this team.' });
+    const players = all('SELECT id, name, number FROM players WHERE team_id=?', f.team.id).map((p) => ({ id: p.id, number: p.number || '', name: f.can.roster ? p.name : p.number ? `#${p.number}` : 'Player' }));
+    res.json({ ...teamStatsOut(f.team), players });
   });
   // The game being scored right now, play by play, for followers who are told about games. A player is
   // named only to those who may see the roster; to the rest each one is their number.

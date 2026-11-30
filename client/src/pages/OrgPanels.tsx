@@ -167,7 +167,7 @@ export function OrgPeople({ c, org, act, say, initialView }: OrgPanelProps & { i
 
   return (
     <>
-      <PageHead eyebrow="People / Coaches" title="Coaches & seats" about="Invite coaches and keep track of what they need to finish.">
+      <PageHead eyebrow="People / Coaches" title="Coaches & seats" tour="org-coaches" about="Invite coaches and keep track of what they need to finish.">
         <button type="button" className="btn primary" onClick={() => setView('invites')}>
           + Invite coaches
         </button>
@@ -827,7 +827,7 @@ export function OrgTeams({ c, org, act, fail, say, focus, toPlayers, scope, onSc
   if (allSeasons)
     return (
       <>
-        <PageHead eyebrow="Programs" title="Seasons" about="Each season holds its sports, and each sport its divisions and teams. Choose one to open it.">
+        <PageHead eyebrow="Programs" title="Seasons" tour="org-programs" about="Each season holds its sports, and each sport its divisions and teams. Choose one to open it.">
           {manage && (
             <>
               <button type="button" className="btn primary" onClick={newSeason}>

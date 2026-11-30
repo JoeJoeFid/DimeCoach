@@ -146,6 +146,7 @@ export default function Resources() {
         <div>
           <PageTitle
             about={{
+              tour: 'resources',
               lead: 'Every link, picture and video in one place.',
               points: ['The ones you save here, and the ones already on your drills, plays and practices.', 'Anything here can be attached to a drill, a play or a practice item.'],
             }}

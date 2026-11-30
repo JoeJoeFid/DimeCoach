@@ -101,6 +101,7 @@ export default function Filmroom() {
         <div>
           <PageTitle
             about={{
+              tour: 'filmroom',
               lead: 'Your team’s game film, and what you make from it.',
               points: ['Game videos: what was saved from a broadcast, or brought in from a file.', 'Clips: the moments you cut out of a game video.', 'Cuts: clips and videos put together in order, for film review, highlights or scouting.'],
             }}

@@ -1,14 +1,17 @@
 // The building blocks of the community and organization pages: a page heading, number tiles,
 // rows that lead somewhere, things that need attention, and the "season › league › team" selectors.
 import SportIcon from './SportIcon';
+import { Modal } from './bits';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TopTabs } from './TopTabs';
 
 /** The top of a page: where you are in small letters, the title, a line under it, and its main action. */
 /** The "i" beside a page's name: pointing at it, or pressing it, says what the page is for. The same one a coach's pages have. */
-function AboutPage({ name, children }: { name: string; children: ReactNode }) {
+function AboutPage({ name, tour, children }: { name: string; /** A short video of the page in use: its file's name in /media/tutorials. */ tour?: string; children: ReactNode }) {
   const [telling, setTelling] = useState(false);
+  const [watching, setWatching] = useState(false);
   return (
+    <>
     <span className={`about ${telling ? 'open' : ''}`} onMouseLeave={() => setTelling(false)}>
       <button type="button" className="about-btn" aria-label={`What ${name} is for`} aria-expanded={telling} onClick={() => setTelling(!telling)} onBlur={() => setTelling(false)}>
         i
@@ -16,18 +19,31 @@ function AboutPage({ name, children }: { name: string; children: ReactNode }) {
       <span className="about-pop" role="tooltip">
         <span className="about-head">About {name}</span>
         <span className="about-lead">{children}</span>
+        {tour && (
+          // Pressing it must not first take the focus from the "i", which would close this before the press landed.
+          <button type="button" className="btn small primary about-action" onMouseDown={(e) => e.preventDefault()} onClick={() => (setTelling(false), setWatching(true))}>
+            <span aria-hidden="true">▶</span> Watch the quick tour
+          </button>
+        )}
       </span>
     </span>
+    {watching && tour && (
+      <Modal wide title={`${name}: quick tour`} onClose={() => setWatching(false)}>
+        {/* No sound: what is happening is written along the bottom. */}
+        <video className="tour-video" src={`/media/tutorials/${tour}.mp4`} controls autoPlay muted playsInline />
+      </Modal>
+    )}
+    </>
   );
 }
-export function PageHead({ eyebrow, title, sub, about, children }: { eyebrow: string; title: ReactNode; sub?: ReactNode; /** What the page is for, behind an "i" beside its name, in place of a line of words under it. */ about?: ReactNode; children?: ReactNode }) {
+export function PageHead({ eyebrow, title, sub, about, tour, children }: { eyebrow: string; title: ReactNode; sub?: ReactNode; /** A short video of the page in use, offered in the "i". */ tour?: string; /** What the page is for, behind an "i" beside its name, in place of a line of words under it. */ about?: ReactNode; children?: ReactNode }) {
   return (
     <header className="cx-head">
       <div>
         <span className="cx-eyebrow">{eyebrow}</span>
         <h1>
           {title}
-          {about && <AboutPage name={typeof title === 'string' ? title : 'this page'}>{about}</AboutPage>}
+          {about && <AboutPage name={typeof title === 'string' ? title : 'this page'} tour={tour}>{about}</AboutPage>}
         </h1>
         {sub && <p className="muted">{sub}</p>}
       </div>

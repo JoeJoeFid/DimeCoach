@@ -133,7 +133,7 @@ export function OrgPlayers({ c, org, act, fail, say, focus, scope, onScope, toMe
   if (!season)
     return (
       <>
-        <PageHead eyebrow="People / Players" title="Players" about="Who signed up, which division they are in, and which team they are on." />
+        <PageHead eyebrow="People / Players" title="Players" tour="org-players" about="Who signed up, which division they are in, and which team they are on." />
         <div className="card">
           <p className="muted">Players sign up for a season. Start a season under Programs first.</p>
         </div>
@@ -170,7 +170,7 @@ export function OrgPlayers({ c, org, act, fail, say, focus, scope, onScope, toMe
 
   return (
     <>
-      <PageHead eyebrow="People / Players" title="Players" about="Who signed up, which division they are in, and which team they are on." />
+      <PageHead eyebrow="People / Players" title="Players" tour="org-players" about="Who signed up, which division they are in, and which team they are on." />
       <Crumbs items={crumbs} />
       <SubTabs<View>
         label="Players"

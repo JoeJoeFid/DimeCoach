@@ -141,7 +141,7 @@ export function ProgramWizard({ c, org, act, seasonId: firstSeason = 0, onClose,
       <button type="button" className="back-link cx-back" onClick={onClose}>
         ← Back to programs
       </button>
-      <PageHead eyebrow="Programs" title="New program" about="Four short steps. You can change anything later." />
+      <PageHead eyebrow="Programs" title="New program" tour="org-new-program" about="Four short steps. You can change anything later." />
       <ol className="wz-steps">
         {STEPS.map(([title, about], i) => (
           <li key={title} className={i === step ? 'on' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>

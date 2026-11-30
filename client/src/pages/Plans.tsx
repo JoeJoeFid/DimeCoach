@@ -520,8 +520,8 @@ export default function Plans({ kind }: { kind: PlanKind }) {
           <PageTitle
             about={
               kind === 'practice'
-                ? { lead: 'Every practice and game for this team.', points: ['Plan a practice minute by minute, or set up a game.', 'Open a game to plan it, keep score, or broadcast it.', 'See it as a list or as a calendar.'] }
-                : { lead: 'Work for players to do away from practice.', points: ['Put homework together the way a practice is put together.', 'Parents and players see it on the team’s page.'] }
+                ? { tour: 'schedule', lead: 'Every practice and game for this team.', points: ['Plan a practice minute by minute, or set up a game.', 'Open a game to plan it, keep score, or broadcast it.', 'See it as a list or as a calendar.'] }
+                : { tour: 'homework', lead: 'Work for players to do away from practice.', points: ['Put homework together the way a practice is put together.', 'Parents and players see it on the team’s page.'] }
             }
           >
             {kind === 'practice' ? 'Schedule' : 'Homework'}
