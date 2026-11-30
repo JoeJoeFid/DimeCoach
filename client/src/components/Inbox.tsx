@@ -460,6 +460,7 @@ export default function Inbox({ user, onUnread, onUserChanged }: { user: User; o
             <h2>{line.subject}</h2>
             <p className="muted small inbox-meta">
               <strong>{reading.kind === 'sent' ? 'You' : line.from}</strong>
+              {reading.team_news && <span className="kind team-news">Team news</span>}
               {reading.to && (
                 <>
                   {' '}
@@ -526,6 +527,7 @@ export default function Inbox({ user, onUnread, onUserChanged }: { user: User; o
                       <span className={`news-dot ${n.unread ? 'on' : ''}`} aria-hidden="true" />
                       <span className="inbox-from">{l.from}</span>
                       <span className="inbox-line">
+                        {n.team_news && <span className="kind team-news">Team news</span>}
                         <span className="inbox-subject">{l.subject}</span>
                         {l.text && <span className="inbox-snip"> — {l.text}</span>}
                         {n.unread && <span className="sr-only"> (new)</span>}

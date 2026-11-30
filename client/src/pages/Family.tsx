@@ -552,7 +552,8 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
     ...(can.schedule ? [['schedule', 'Schedule'] as [Tab, string]] : []),
     // Chat is the person's own, like their inbox: the team's chat and any they started with other people.
     ...(frame ? [['chat', 'Chat'] as [Tab, string]] : []),
-    ...(can.news || can.board ? [['messages', 'Team news'] as [Tab, string]] : []),
+    // The coaches' announcements are in the person's own Messages, marked as team news. The board has a place of its own.
+    ...(can.board ? [['messages', 'Message board'] as [Tab, string]] : []),
     // Their own inbox, which is not about this team alone. A coach who also follows the team has theirs in the coach's menu.
     ...(frame ? [['inbox', 'Messages'] as [Tab, string]] : []),
     // The team's numbers, where the coaches have opened them; and keeping their own, where that is open.
@@ -664,7 +665,7 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
                   Coach announcements
                 </h2>
                 {data.news.length > 1 && (
-                  <button type="button" className="link cx-card-action" onClick={() => go('messages')}>
+                  <button type="button" className="link cx-card-action" onClick={() => (frame ? go('inbox') : navigate('/messages'))}>
                     All {data.news.length} announcements
                   </button>
                 )}
@@ -709,7 +710,7 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
       {tab === 'schedule' && <Schedule preview={!!preview} days={data.schedule} today={today} teamId={team.id} availability={data.availability} onMarks={(marks) => setData((d) => (d && d.availability ? { ...d, availability: { ...d.availability, marks } } : d))} onAway={(away) => setData((d) => (d && d.availability ? { ...d, availability: { ...d.availability, away } } : d))} />}
       {details && (frame || data.me.contact) && <MyDetails teamId={team.id} email={frame?.user.email} password={!!frame} contact={data.me.contact} onClose={() => setDetails(false)} onSaved={(contact) => setData((d) => (d ? { ...d, me: { ...d.me, contact } } : d))} />}
       {tab === 'film' && (preview ? <NotInPreview title="Filmroom">Video you share with someone from the Filmroom shows here. Each person sees only what was shared with them, so the preview has none.</NotInPreview> : <SharedFilms teamId={team.id} openId={Number(params.get('share')) || undefined} />)}
-      {tab === 'messages' && <Messages teamId={id} data={data} me={frame?.user.name} start={params.get('show') === 'board' || !can.news ? 'board' : 'news'} setBoard={(board) => setData({ ...data, board })} />}
+      {tab === 'messages' && <Messages teamId={id} data={{ ...data, can: { ...can, news: false } }} me={frame?.user.name} start="board" setBoard={(board) => setData({ ...data, board })} />}
       {tab === 'chat' && frame && (preview ? <NotInPreview title="Chat">Each person’s own chats show here: the team’s chat, where it is open to them, and any they start with other people.</NotInPreview> : <Chat me={frame.user} openId={Number(params.get('chat')) || 0} onOpen={openChat} />)}
       {tab === 'teamstats' && <FamilyTeamStats teamId={id} sport={team.sport} />}
       {tab === 'stats' && frame && (preview ? <NotInPreview title="Stats">Each person’s own stats show here: the games they have scored themselves.</NotInPreview> : <MyStats />)}
@@ -734,7 +735,7 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
             </>
           );
         })()}
-      {tab === 'inbox' && frame && preview && <NotInPreview title="Messages">Each person’s own inbox shows here: what the coaches and the app have sent them.</NotInPreview>}
+      {tab === 'inbox' && frame && preview && <NotInPreview title="Messages">Each person’s own inbox shows here: what the coaches and the app have sent them. Announcements from the coaches are marked “Team news”.</NotInPreview>}
       {tab === 'inbox' && frame && !preview && (
         <Inbox
           user={frame.user}

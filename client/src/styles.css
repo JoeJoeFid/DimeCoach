@@ -26151,3 +26151,12 @@ body {
     display: none;
   }
 }
+
+/* An announcement from a team's coaches, among a person's messages. */
+.kind.team-news {
+  margin-right: 8px;
+  border-color: var(--accent-edge);
+  background: var(--accent);
+  color: var(--accent-ink);
+  white-space: nowrap;
+}

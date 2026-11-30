@@ -302,6 +302,8 @@ export interface CommunityNewsItem {
   to?: string[];
   /** The same people with their ids, for answering all of them. */
   to_people?: { id: number; name: string }[];
+  /** An announcement from a team's coaches, marked as team news in the list. */
+  team_news?: boolean;
   /** A community's post or share: its number, so a link can open the very thing. */
   ref_id?: number;
   share_kind?: ShareKind;

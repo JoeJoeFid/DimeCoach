@@ -102,6 +102,16 @@ const snippet = (body) => {
   const flat = String(body).replace(/\s+/g, ' ').trim();
   return flat.length > 180 ? `${flat.slice(0, 180)}…` : flat;
 };
+// What kind of message it is, where that is worth saying: 'news' for an announcement from a team's coaches.
+if (!db.prepare('PRAGMA table_info(direct_messages)').all().some((c) => c.name === 'tag')) {
+  db.exec("ALTER TABLE direct_messages ADD COLUMN tag TEXT NOT NULL DEFAULT ''");
+  // Announcements sent before this was kept are found by what they say and who sent them.
+  try {
+    db.exec("UPDATE direct_messages SET tag='news' WHERE EXISTS (SELECT 1 FROM team_posts p WHERE p.kind='news' AND p.user_id=direct_messages.from_id AND p.body=direct_messages.body)");
+  } catch {
+    // On a new install the teams' posts are not there yet, and neither are any announcements.
+  }
+}
 /** Just the id and the name of each, for answering everyone a message went to. */
 const brief = (people) => people.map((p) => ({ id: p.id, name: p.name }));
 const namesTo = (messageId) => all('SELECT u.id, u.name FROM direct_recipients r JOIN users u ON u.id=r.user_id WHERE r.message_id=? ORDER BY u.name COLLATE NOCASE', messageId);
@@ -114,7 +124,7 @@ export const directFor = (userId) =>
     userId,
   ).map((d) => ({
     key: `dm-${d.id}`, id: d.id, kind: 'direct', community_id: 0, community: '', at: d.created_at, by: d.by_name, by_id: d.from_id,
-    title: d.subject || '(no subject)', text: snippet(d.body), body: d.body, link: '', unread: !d.read_at, ...(() => {
+    title: d.subject || '(no subject)', text: snippet(d.body), body: d.body, link: '', unread: !d.read_at, team_news: d.tag === 'news', ...(() => {
       const to = namesTo(d.id);
       return { to: to.map((p) => p.name), to_people: brief(to) };
     })(),
@@ -173,7 +183,7 @@ function emailRecipients(from, to, subject, base) {
  * for a team's announcement, which is a message to the team.
  */
 export function deliver(from, to, { subject = '', body, replyTo = null, title = (name) => `${name} sent you a message`, tag = 'dm' }) {
-  const id = Number(run('INSERT INTO direct_messages (from_id, reply_to, subject, body) VALUES (?,?,?,?)', from.id, replyTo, subject, body).lastInsertRowid);
+  const id = Number(run('INSERT INTO direct_messages (from_id, reply_to, subject, body, tag) VALUES (?,?,?,?,?)', from.id, replyTo, subject, body, tag === 'news' ? 'news' : '').lastInsertRowid);
   for (const userId of to) run('INSERT INTO direct_recipients (message_id, user_id) VALUES (?,?)', id, userId);
   poke(to);
   // A notification says who wrote and the subject, as the email does, and opens their inbox.
