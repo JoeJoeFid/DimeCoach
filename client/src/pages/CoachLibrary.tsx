@@ -1,3 +1,4 @@
+import { Done } from '../components/toasts';
 import PageTitle from '../components/PageTitle';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -162,7 +163,7 @@ export default function CoachLibraryPage() {
         )}
       </div>
       {error && <p className="error">{error}</p>}
-      {notice && <p className="banner ok">{notice}</p>}
+      <Done text={notice} clear={() => setNotice('')} />
       {lib?.can_manage && (
         <p className="banner">
           You run this library. To publish something, open one of your own <Link to="/library">drills</Link>, <Link to="/playbook">plays</Link> or{' '}

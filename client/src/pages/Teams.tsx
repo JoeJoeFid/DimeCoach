@@ -13,7 +13,7 @@ import { fmtSynced, roomyScreen } from '../util';
 import { SPORT_CHOICES, sportKind, surfaceWord } from '../sports';
 import { confirmDialog } from '../components/dialogs';
 import { FamilyPageCard } from './TeamFamily';
-import { deleteLater, usePendingDeletes } from '../components/toasts';
+import { deleteLater, usePendingDeletes, Done } from '../components/toasts';
 
 type Cell = string | number | boolean | Date | null | undefined;
 type NewPlayer = Partial<Player> & { name: string };
@@ -206,11 +206,7 @@ function FamilyCard({ team, players, canSee, canEdit }: { team: Team; players: P
         <>
           <p className="muted small">The people around the team who do not coach it. Link each one to their players now or later. Someone linked to nobody is a friend of the whole team.</p>
           {error && <p className="error">{error}</p>}
-          {said && (
-            <p className="banner ok" role="status">
-              {said}
-            </p>
-          )}
+          <Done text={said} clear={() => setSaid('')} />
           {adding && (
             <form className="family-add" onSubmit={add}>
               <Field label="Name">
@@ -977,7 +973,7 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
             </button>
           </div>
         </div>
-        {notice && <p className="banner ok">{notice}</p>}
+        <Done text={notice} clear={() => setNotice('')} />
         {!app.can('roster') && (
           <p className="banner">
             View only. {app.access?.owner_name} has not given you permission to change the roster
@@ -1253,7 +1249,7 @@ function CalendarCard({ team }: { team: Team }) {
         </li>
       </ul>
       {error && <p className="error">{error}</p>}
-      {notice && <p className="banner ok">{notice}</p>}
+      <Done text={notice} clear={() => setNotice('')} />
       <form
         className="add-row"
         onSubmit={(e) => {

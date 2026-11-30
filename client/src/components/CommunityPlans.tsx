@@ -1,5 +1,6 @@
 // For the system administrator: which communities are organizations, how many coach seats each
 // has, and until when. Nothing here takes payment: it is switched by hand.
+import { Done } from './toasts';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type CommunityPlanRow, type Tier } from '../api';
@@ -26,7 +27,7 @@ export default function CommunityPlans() {
         schedules and send announcements. You set the plan, the seats and an optional end date here. After the end date the organization can still be read, but not changed.
       </p>
       {error && <p className="error">{error}</p>}
-      {said && <p className="banner ok">{said}</p>}
+      <Done text={said} clear={() => setSaid('')} />
       {rows === null ? (
         <p className="muted">Loading…</p>
       ) : rows.length === 0 ? (

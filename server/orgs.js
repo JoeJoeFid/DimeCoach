@@ -1270,6 +1270,18 @@ export function mountOrgs(app) {
     run('DELETE FROM org_venue_slots WHERE id=? AND venue_id=? AND community_id=?', Number(req.params.slotId), Number(req.params.venueId), at.c.id);
     send(res, at);
   });
+  // A field or gym is renamed, or its address put right. Games already set there show the change on each team's calendar.
+  app.put('/api/communities/:id/org/venues/:venueId', (req, res) => {
+    const at = orgEnter(req, res, { perm: 'leagues', write: true });
+    if (!at) return;
+    const v = get('SELECT id FROM org_venues WHERE id=? AND community_id=?', Number(req.params.venueId), at.c.id);
+    if (!v) return res.status(404).json({ error: 'That field or gym was not found.' });
+    const name = str(req.body.name, 80).trim();
+    if (!name) return res.status(400).json({ error: 'Name the field or gym, such as "Lincoln Park, Field 2".' });
+    run('UPDATE org_venues SET name=?, address=? WHERE id=?', name, str(req.body.address, 200).trim(), v.id);
+    for (const g of all('SELECT id FROM org_games WHERE venue_id=?', v.id)) pushGame(at.c, g.id);
+    send(res, at);
+  });
   app.delete('/api/communities/:id/org/venues/:venueId', (req, res) => {
     const at = orgEnter(req, res, { perm: 'leagues', write: true });
     if (!at) return;

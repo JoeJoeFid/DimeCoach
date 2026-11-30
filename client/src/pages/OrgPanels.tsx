@@ -1666,6 +1666,8 @@ export function OrgVenues({ c, org, act }: OrgPanelProps) {
   const [address, setAddress] = useState('');
   /** The place a time is being added to. */
   const [slotFor, setSlotFor] = useState(0);
+  /** The place whose name and address are being changed. */
+  const [editing, setEditing] = useState<{ id: number; name: string; address: string } | null>(null);
   const [day, setDay] = useState(6);
   const [from, setFrom] = useState('09:00');
   const [to, setTo] = useState('13:00');
@@ -1707,6 +1709,33 @@ export function OrgVenues({ c, org, act }: OrgPanelProps) {
           </form>
         </Modal>
       )}
+      {editing && (
+        <Modal title="Change this field or gym" onClose={() => setEditing(null)}>
+          <form
+            className="fields stack"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (await act(() => api.orgUpdateVenue(c.id, editing.id, { name: editing.name, address: editing.address }), `${editing.name} was saved.`)) setEditing(null);
+            }}
+          >
+            <Field label="Name">
+              <input className="input" required autoFocus maxLength={80} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
+            </Field>
+            <Field label="Address (optional)">
+              <input className="input" maxLength={200} value={editing.address} onChange={(e) => setEditing({ ...editing, address: e.target.value })} />
+            </Field>
+            <p className="muted small">Games already set here show the change on each team's calendar.</p>
+            <div className="modal-actions">
+              <button type="button" className="btn" onClick={() => setEditing(null)}>
+                Cancel
+              </button>
+              <button className="btn primary" disabled={!editing.name.trim()}>
+                Save
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
       {org.venues.length === 0 && !manage && <p className="muted">{c.name} has not listed its fields and gyms yet.</p>}
       {org.venues.length > 0 && (
         <ul className="org-rows">
@@ -1736,6 +1765,9 @@ export function OrgVenues({ c, org, act }: OrgPanelProps) {
               </div>
               {manage && (
                 <span className="row-actions">
+                  <button type="button" className="btn small" onClick={() => setEditing({ id: v.id, name: v.name, address: v.address || '' })}>
+                    Edit
+                  </button>
                   <button
                     type="button"
                     className="btn small danger"

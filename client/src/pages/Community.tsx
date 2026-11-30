@@ -1,3 +1,4 @@
+import { Done } from '../components/toasts';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, type Org, type CommunityDetail, type CommunityPerson, type CommunityPower, type CommunityPost, type CommunityShare, type CommunityShareDetail, type ShareKind } from '../api';
@@ -497,7 +498,7 @@ export default function CommunityPage() {
         !shell && <TopTabs tabs={tabs} value={at} onChange={open} label="Community" />
       )}
       {error && <p className="error">{error}</p>}
-      {notice && <p className="banner ok">{notice}</p>}
+      <Done text={notice} clear={() => setNotice('')} />
       <LapsedBanner c={c} />
       {!managing && !(shell && at === 'announcements') && (at === 'announcements' || at === 'settings') && (
         <button type="button" className="back-link cx-back" onClick={() => open('home')}>

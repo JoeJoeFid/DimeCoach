@@ -16,6 +16,8 @@ interface Toast {
   seconds?: number;
   /** What the close button is for, said aloud. */
   closeLabel?: string;
+  /** Only says something: there is no button but the one that dismisses it. */
+  plain?: boolean;
 }
 
 // One store for the whole app, so a delete started on one page can still be undone after moving to another.
@@ -56,6 +58,26 @@ export function showUndo(t: Omit<Toast, 'id'>) {
 /** Says something new has arrived, in the same corner, with a button that goes to it. Nothing happens if it is left alone. */
 export function showNews(message: string, onOpen: () => void) {
   showUndo({ message, onUndo: onOpen, onExpire: () => {}, action: 'Open', seconds: 8, closeLabel: 'Dismiss' });
+}
+
+/** Says that something was done, in the same corner. It goes by itself after a few seconds, or when dismissed. */
+export function showDone(message: string) {
+  // Long enough to read: a little longer for more words.
+  showUndo({ message, onUndo: () => {}, onExpire: () => {}, plain: true, seconds: Math.max(6, Math.min(14, Math.round(message.length / 12))), closeLabel: 'Dismiss' });
+}
+/**
+ * Shows what a page has to say in that corner, in place of a line across its top that stays until
+ * the page is left. The page keeps the words as it always did; this takes them, shows them, and
+ * hands back an empty line so the same words can be said again.
+ */
+export function Done({ text, clear }: { text: string; clear: () => void }) {
+  useEffect(() => {
+    if (!text) return;
+    showDone(text);
+    clear();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text]);
+  return null;
 }
 
 /**
@@ -124,11 +146,13 @@ export function ToastHost() {
   return (
     <div className="toast-stack" role="status" aria-live="polite">
       {list.map((t) => (
-        <div key={t.id} className={`toast ${t.action ? 'news' : ''}`}>
+        <div key={t.id} className={`toast ${t.action || t.plain ? 'news' : ''} ${t.plain ? 'done' : ''}`}>
           <span className="toast-text">{t.message}</span>
-          <button type="button" className="btn small toast-undo" onClick={() => finish(t.id, 'undo')}>
-            {t.action ?? 'Undo'}
-          </button>
+          {!t.plain && (
+            <button type="button" className="btn small toast-undo" onClick={() => finish(t.id, 'undo')}>
+              {t.action ?? 'Undo'}
+            </button>
+          )}
           <button type="button" className="btn ghost toast-close" aria-label={t.closeLabel ?? 'Dismiss. The delete goes ahead.'} title="Dismiss" onClick={() => finish(t.id, 'expire')}>
             ✕
           </button>

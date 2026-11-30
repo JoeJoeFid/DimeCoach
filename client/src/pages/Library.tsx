@@ -10,7 +10,7 @@ import ItemBody from '../components/ItemBody';
 import DrillImport from '../components/DrillImport';
 import { Field, Modal, MoreMenu } from '../components/bits';
 import { confirmDialog } from '../components/dialogs';
-import { deleteLater, usePendingDeletes } from '../components/toasts';
+import { deleteLater, usePendingDeletes, Done } from '../components/toasts';
 import { roomyScreen } from '../util';
 import SportIcon from '../components/SportIcon';
 
@@ -113,7 +113,7 @@ export default function Library() {
         </div>
       </div>
       {error && !draft && <p className="error">{error}</p>}
-      {notice && <p className="banner ok">{notice}</p>}
+      <Done text={notice} clear={() => setNotice('')} />
 
       {/* The same list the team's parents, family and friends see the drills shared with them in. Here a drill opens to be changed, and can be shared and deleted. */}
       <DrillBrowser

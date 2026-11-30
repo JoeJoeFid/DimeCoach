@@ -1567,6 +1567,7 @@ export const api = {
   orgAddSlot: (id: number, venueId: number, b: { day: number; start_time: string; end_time: string }) => req<Org>('POST', `/communities/${id}/org/venues/${venueId}/slots`, b),
   orgDeleteSlot: (id: number, venueId: number, slotId: number) => req<Org>('DELETE', `/communities/${id}/org/venues/${venueId}/slots/${slotId}`),
   orgReportScore: (id: number, gameId: number, b: { home: number; away: number; team_id: number }) => req<{ ok: true; state: string }>('POST', `/communities/${id}/org/games/${gameId}/report`, b),
+  orgUpdateVenue: (id: number, venueId: number, b: { name: string; address: string }) => req<Org>('PUT', `/communities/${id}/org/venues/${venueId}`, b),
   orgDeleteVenue: (id: number, venueId: number) => req<Org>('DELETE', `/communities/${id}/org/venues/${venueId}`),
   /** `name` may hold several names, one to a line. */
   orgAddTeams: (id: number, leagueId: number, name: string) => req<Org>('POST', `/communities/${id}/org/teams`, { league_id: leagueId, name }),

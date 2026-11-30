@@ -12,7 +12,7 @@ import ItemBody from '../components/ItemBody';
 import { Field, Modal, MoreMenu, SaveState, TagChip, type MenuItem, ShareIcon } from '../components/bits';
 import { CommunityPicker, ShareDialog } from '../components/community';
 import { confirmDialog, promptDialog } from '../components/dialogs';
-import { deleteLater, showUndo } from '../components/toasts';
+import { deleteLater, showUndo, Done } from '../components/toasts';
 import CategoryRows from '../components/CategoryRows';
 import PlanDiscussion, { PlanCollaborators } from '../components/PlanDiscussion';
 import Hit from '../components/Hit';
@@ -490,14 +490,7 @@ export default function PlanEditor() {
 
       {plan.is_template && <p className="banner">This is a template. Use it from the list page to start a new plan.</p>}
       {error && <p className="error">{error}</p>}
-      {notice && (
-        <p className="banner ok" role="status">
-          {notice}{' '}
-          <button className="link" onClick={() => setNotice('')}>
-            Dismiss
-          </button>
-        </p>
-      )}
+      <Done text={notice} clear={() => setNotice('')} />
 
       <DndContext
         sensors={sensors}

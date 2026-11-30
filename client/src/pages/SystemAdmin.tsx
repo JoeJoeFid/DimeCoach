@@ -13,7 +13,7 @@ import EmailLog from '../components/EmailLog';
 import EmailRules from '../components/EmailRules';
 import EmailSamples from '../components/EmailSamples';
 import { confirmDialog, promptDialog } from '../components/dialogs';
-import { deleteLater, usePendingDeletes } from '../components/toasts';
+import { deleteLater, usePendingDeletes, Done } from '../components/toasts';
 import { SpaceMeter, fmtSpace } from '../components/SpaceMeter';
 import { roomyScreen } from '../util';
 
@@ -285,7 +285,7 @@ export default function SystemAdmin() {
         </div>
       </div>
       {error && <p className="error">{error}</p>}
-      {notice && <p className="banner ok">{notice}</p>}
+      <Done text={notice} clear={() => setNotice('')} />
 
       {state === null ? (
         <p className="muted">Loading…</p>
