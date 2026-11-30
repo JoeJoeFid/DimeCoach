@@ -53,6 +53,12 @@ CREATE TABLE IF NOT EXISTS drill_tags (
   tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
   PRIMARY KEY (drill_id, tag_id)
 );
+-- The drills each person has marked as a favorite. Their own, whoever's library the drill is in.
+CREATE TABLE IF NOT EXISTS drill_favorites (
+  user_id INTEGER NOT NULL,
+  drill_id INTEGER NOT NULL REFERENCES drills(id) ON DELETE CASCADE,
+  PRIMARY KEY (user_id, drill_id)
+);
 CREATE TABLE IF NOT EXISTS plans (
   id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL REFERENCES owners(id),
   team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,

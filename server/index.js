@@ -457,7 +457,16 @@ const stripMembers = (groups) =>
   (Array.isArray(groups) ? groups : []).map((g) => ({ name: str(g.name), notes_html: str(g.notes_html), members: [] }));
 
 app.get('/api/drills', (req, res) => {
-  res.json(all('SELECT * FROM drills WHERE owner_id=? ORDER BY name COLLATE NOCASE', req.ownerId).filter((d) => !req.sportIds || req.sportIds.has(d.sport_id)).map(drillOut));
+  // Favorites are each person's own: two coaches of one team can mark different drills.
+  const mine = new Set(all('SELECT drill_id FROM drill_favorites WHERE user_id=?', req.user.id).map((r) => r.drill_id));
+  res.json(all('SELECT * FROM drills WHERE owner_id=? ORDER BY name COLLATE NOCASE', req.ownerId).filter((d) => !req.sportIds || req.sportIds.has(d.sport_id)).map((d) => ({ ...drillOut(d), favorite: mine.has(d.id) })));
+});
+app.put('/api/drills/:id/favorite', (req, res) => {
+  const d = get('SELECT id FROM drills WHERE id=? AND owner_id=?', id(req.params.id), req.ownerId);
+  if (!d) return notFound(res);
+  if (req.body.on) run('INSERT OR IGNORE INTO drill_favorites (user_id, drill_id) VALUES (?,?)', req.user.id, d.id);
+  else run('DELETE FROM drill_favorites WHERE user_id=? AND drill_id=?', req.user.id, d.id);
+  res.json({ ok: true, favorite: !!req.body.on });
 });
 app.post('/api/drills', (req, res) => {
   const b = req.body;
@@ -493,6 +502,7 @@ app.put('/api/drills/:id', (req, res) => {
   res.json(drillOut(get('SELECT * FROM drills WHERE id=?', d.id)));
 });
 app.delete('/api/drills/:id', (req, res) => {
+  run('DELETE FROM drill_favorites WHERE drill_id IN (SELECT id FROM drills WHERE id=? AND owner_id=?)', id(req.params.id), req.ownerId);
   run('DELETE FROM drills WHERE id=? AND owner_id=?', id(req.params.id), req.ownerId);
   res.json({ ok: true });
 });

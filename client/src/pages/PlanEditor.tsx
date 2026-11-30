@@ -9,6 +9,7 @@ import { useApp } from '../App';
 import type { Drill, ImportDraft, Item, Plan, Play, Player, Tag, Team } from '../types';
 import { blankItem, clean, fmtClock, fmtDateShort, parseClock, fmtDuration, hasTerms, htmlPreview, htmlText, isBlankHtml, searchSnippet, searchTerms, planMinutes, roomyScreen, schedule, slotGroups, slotLabel, type Slot } from '../util';
 import ItemBody from '../components/ItemBody';
+import { StarIcon } from '../components/Browsers';
 import { Field, Modal, MoreMenu, SaveState, TagChip, type MenuItem, ShareIcon } from '../components/bits';
 import { CommunityPicker, ShareDialog } from '../components/community';
 import { confirmDialog, promptDialog } from '../components/dialogs';
@@ -1039,7 +1040,8 @@ function Palette({ drills, items, tags, withBreak, sheet, onAdd }: { drills: Dri
   const terms = searchTerms(q);
   const shown = drills
     .filter((d) => hasTerms(`${d.name} ${htmlText(d.notes_html)}`, terms) && (tagId === 0 || d.tag_ids.includes(tagId)))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    // The person's favorites first, then the rest, each by name.
+    .sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite) || a.name.localeCompare(b.name));
   // Only offer categories that some drill actually has.
   const usedTags = tags.filter((t) => drills.some((d) => d.tag_ids.includes(t.id)));
   return (
@@ -1089,7 +1091,8 @@ function Palette({ drills, items, tags, withBreak, sheet, onAdd }: { drills: Dri
                 <span className="palette-grip" aria-hidden="true">
                   ⠿
                 </span>
-                <span className="palette-name">
+                <span className="palette-name" title={d.favorite ? 'A favorite of yours' : undefined}>
+                  {d.favorite && <StarIcon on size={12} />}
                   <Hit text={d.name} terms={terms} />
                 </span>
                 <span className="palette-meta">

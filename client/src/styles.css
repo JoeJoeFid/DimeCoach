@@ -26407,3 +26407,16 @@ body {
     transition: none;
   }
 }
+
+/* A favorite drill: a star, filled. */
+.star.on {
+  color: var(--warn);
+}
+.palette-name .star,
+.drill-card-name .star {
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+.fav-btn.on {
+  border-color: var(--warn);
+}

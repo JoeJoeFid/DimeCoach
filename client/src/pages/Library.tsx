@@ -65,6 +65,16 @@ export default function Library() {
     deleteLater({ key: `drill:${d.id}`, message: `Deleted the drill "${d.name}".`, run: () => api.deleteDrill(d.id), done: load, failed: setError });
   };
 
+  /** Marks a drill as a favorite of the person signed in, or takes it out. Shown at once, and put back if it did not save. */
+  const favorite = (d: Drill) => {
+    const set = (on: boolean) => setDrills((ds) => ds && ds.map((x) => (x.id === d.id ? { ...x, favorite: on } : x)));
+    set(!d.favorite);
+    api.favoriteDrill(d.id, !d.favorite).catch((e) => {
+      set(!!d.favorite);
+      setError((e as Error).message);
+    });
+  };
+
   const gone = usePendingDeletes();
   // Each drill as the shared list wants it: its categories by name and color, and what it carries in a few words.
   const items = (drills || [])
@@ -75,6 +85,7 @@ export default function Library() {
         src: d,
         id: d.id,
         name: d.name,
+        favorite: !!d.favorite,
         duration_min: d.duration_min,
         notes_html: d.notes_html,
         tags: sportTags.filter((t) => d.tag_ids.includes(t.id)).map((t) => ({ name: t.name, color: t.color })),
@@ -123,6 +134,7 @@ export default function Library() {
         categories={sportTags.map((t) => ({ name: t.name, color: t.color }))}
         onOpen={(x) => setDraft(toDraft(x.src))}
         onShare={(x) => setSharing(x.src)}
+        onFavorite={(x) => favorite(x.src)}
         onRemove={(x) => remove(x.src)}
         empty={
           <div className="empty">

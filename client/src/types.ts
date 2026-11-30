@@ -327,6 +327,8 @@ export interface Drill {
   links: ItemLink[];
   videos: ItemVideo[];
   tag_ids: number[];
+  /** Marked as a favorite by the person signed in. Each person's own. */
+  favorite?: boolean;
 }
 
 /** What a team's owner can let a helper do. All but `contacts` are about changing things; `contacts` is about seeing them. */

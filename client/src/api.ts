@@ -1761,6 +1761,7 @@ export const api = {
   createDrill: (d: Partial<Drill>) => req<Drill>('POST', '/drills', d),
   updateDrill: (d: Drill) => req<Drill>('PUT', `/drills/${d.id}`, d),
   deleteDrill: (id: number) => req('DELETE', `/drills/${id}`),
+  favoriteDrill: (id: number, on: boolean) => req('PUT', `/drills/${id}/favorite`, { on }),
 
   plans: (teamId: number, kind: PlanKind, templates = false) =>
     req<PlanSummary[]>('GET', `/plans?team_id=${teamId}&kind=${kind}&templates=${templates ? 1 : 0}`),

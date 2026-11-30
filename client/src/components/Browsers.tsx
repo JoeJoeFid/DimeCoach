@@ -295,19 +295,29 @@ export interface BrowseDrill {
   tags: Cat[];
   /** The small line at the foot of a card: how many resources and plays it has. */
   meta?: string;
+  /** Marked as a favorite by the person looking. */
+  favorite?: boolean;
 }
+/** A star: filled for a favorite, an outline for the rest. */
+export const StarIcon = ({ on, size = 17 }: { on: boolean; size?: number }) => (
+  <svg className={`star ${on ? 'on' : ''}`} viewBox="0 0 24 24" width={size} height={size} fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.800L12 16.900 6.800 19.600l1-5.800L3.600 9.700l5.800-.8z" />
+  </svg>
+);
 /**
  * Drills as cards or compact rows, behind a box of search, layout and category. Pressing one opens
- * it: to change, for a coach; to read, for anyone else. `onShare` and `onRemove` put those buttons on each.
+ * it: to change, for a coach; to read, for anyone else. `onShare`, `onRemove` and `onFavorite` put those
+ * buttons on each. Favorites come first.
  */
-export function DrillBrowser<D extends BrowseDrill>({ drills, compactKey, categories, onOpen, onShare, onRemove, empty }: { drills: D[] | null; compactKey: string; categories?: Cat[]; onOpen: (d: D) => void; onShare?: (d: D) => void; onRemove?: (d: D) => void; empty: ReactNode }) {
+export function DrillBrowser<D extends BrowseDrill>({ drills, compactKey, categories, onOpen, onShare, onRemove, onFavorite, empty }: { drills: D[] | null; compactKey: string; categories?: Cat[]; onOpen: (d: D) => void; onShare?: (d: D) => void; onRemove?: (d: D) => void; onFavorite?: (d: D) => void; empty: ReactNode }) {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
   const [compact, setCompact] = useCompact(compactKey);
   const all = drills ?? [];
   // Every word typed has to be in the drill's name or its notes.
   const terms = searchTerms(q);
-  const shown = all.filter((d) => hasTerms(`${d.name} ${htmlText(d.notes_html)}`, terms) && (!cat || d.tags.some((t) => t.name === cat)));
+  // Favorites first, each lot in the order it came.
+  const shown = all.filter((d) => hasTerms(`${d.name} ${htmlText(d.notes_html)}`, terms) && (!cat || d.tags.some((t) => t.name === cat))).sort((x, y) => Number(!!y.favorite) - Number(!!x.favorite));
   const cats = categories ?? [...new Map(all.flatMap((d) => d.tags).map((t) => [t.name, t])).values()].sort((x, y) => x.name.localeCompare(y.name));
   return (
     <div className="ps-layout">
@@ -327,10 +337,11 @@ export function DrillBrowser<D extends BrowseDrill>({ drills, compactKey, catego
               // While searching, the notes are shown from where a word was found in them.
               const preview = (terms.length > 0 && searchSnippet(htmlText(d.notes_html), terms)) || htmlPreview(d.notes_html);
               return (
-                <li key={d.id} className="drill-card">
+                <li key={d.id} className={`drill-card ${d.favorite ? 'favorite' : ''}`}>
                   <button type="button" className="drill-card-main" onClick={() => onOpen(d)}>
                     <span className="drill-card-top">
                       <span className="drill-card-name">
+                        {d.favorite && !onFavorite && <StarIcon on size={14} />}
                         <Hit text={d.name} terms={terms} />
                       </span>
                       {d.duration_min > 0 && <span className="drill-card-time">{d.duration_min} min</span>}
@@ -350,8 +361,13 @@ export function DrillBrowser<D extends BrowseDrill>({ drills, compactKey, catego
                     )}
                     <span className="plan-meta">{d.meta || ''}</span>
                   </button>
-                  {(onShare || onRemove) && (
+                  {(onShare || onRemove || onFavorite) && (
                     <span className="row-actions">
+                      {onFavorite && (
+                        <button type="button" className={`btn small icon-btn fav-btn ${d.favorite ? 'on' : ''}`} aria-pressed={!!d.favorite} aria-label={d.favorite ? `Take ${d.name} out of your favorites` : `Make ${d.name} a favorite`} title={d.favorite ? 'A favorite of yours. Press to take it out.' : 'Make it a favorite'} onClick={() => onFavorite(d)}>
+                          <StarIcon on={!!d.favorite} />
+                        </button>
+                      )}
                       {onShare && (
                         <button type="button" className="btn small icon-btn" aria-label={`Share ${d.name}`} title="Share" onClick={() => onShare(d)}>
                           <ShareIcon size={17} />
