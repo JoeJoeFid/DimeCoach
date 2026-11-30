@@ -55,6 +55,27 @@ const FAMILY_WORD: Record<string, string> = { parent: 'Parent', family: 'Family'
 /** On a team as a parent, family or a friend, whether or not they coach as well. */
 const isFamily = (u: SystemUser) => u.follower || u.follows.length > 0;
 
+/** The columns the people can be put in order of. */
+type PeopleSort = 'person' | 'status' | 'active' | 'signins' | 'time' | 'used' | 'cap';
+/** The word a person's status shows, for putting them in order of it. */
+const statusWord = (u: SystemUser) =>
+  u.status === 'disabled' ? 'Turned off' : u.status === 'invited' ? 'Invited' : u.status === 'pending' ? 'Signing up' : u.presence === 'active' ? 'Active' : u.presence === 'inactive' ? 'Inactive' : u.sign_ins === 0 ? 'Never signed in' : 'Logged out';
+/** What a person is worth in a column. Someone with nothing to show there comes below everyone who has. */
+function sortOf(u: SystemUser, key: PeopleSort): string | number {
+  if (key === 'person') return u.name || u.email;
+  if (key === 'status') return statusWord(u);
+  if (key === 'active') {
+    if (u.status === 'invited' || u.status === 'pending') return 0;
+    if (u.presence === 'active') return Date.now();
+    const at = u.last_active_at ?? u.last_login_at;
+    return at ? asDate(at).getTime() : 0;
+  }
+  if (key === 'signins') return u.sign_ins;
+  if (key === 'time') return u.active_seconds;
+  if (key === 'used') return u.follower ? -1 : u.used_bytes;
+  return u.follower ? -1 : u.cap_mb;
+}
+
 function StatusCell({ u }: { u: SystemUser }) {
   const pill = (cls: string, text: string, title: string, note = '') => (
     <span className="status-cell">
@@ -102,6 +123,8 @@ export default function SystemAdmin() {
   const [settings, setSettings] = useState<AdminSettings | null>(null);
   /** The person whose sign-ins and activity are open. */
   const [who, setWho] = useState<'all' | 'coaches' | 'family'>('all');
+  /** Which column the people are in order of, and which way. Nothing chosen is the order they come in. */
+  const [sort, setSort] = useState<{ key: PeopleSort; down: boolean } | null>(null);
   const [viewing, setViewing] = useState<SystemUser | null>(null);
   /** The person being given a new password. */
   const [passwordFor, setPasswordFor] = useState<SystemUser | null>(null);
@@ -283,6 +306,27 @@ export default function SystemAdmin() {
   const extraRoles = (u: SystemUser) => (rolesWaiting.get(emailKey(u.email)) ?? []).filter((r, i, list) => !u.follows.some((f) => f.kind === r.kind && f.team === r.team) && list.findIndex((o) => o.kind === r.kind && o.team === r.team) === i);
   const shownUsers = who === 'all' ? users : who === 'coaches' ? users.filter((u) => !u.follower) : users.filter(isFamily);
   const shownWaiting = who === 'coaches' ? [] : waiting;
+  // One list of both, so a column puts them in order together. Someone with no account yet has a name and a status, and nothing else.
+  type Waiting = (typeof waiting)[number];
+  const rows: { u: SystemUser | null; w: Waiting | null }[] = [...shownUsers.map((u) => ({ u, w: null })), ...shownWaiting.map((w) => ({ u: null, w }))];
+  if (sort) {
+    const worth = (r: (typeof rows)[number]) => (r.u ? sortOf(r.u, sort.key) : sort.key === 'person' ? r.w!.name || r.w!.email : sort.key === 'status' ? (r.w!.invited_at ? 'Invited' : 'Not invited') : sort.key === 'active' ? 0 : -1);
+    rows.sort((a, b) => {
+      const [x, y] = [worth(a), worth(b)];
+      const way = typeof x === 'string' ? x.localeCompare(String(y), undefined, { sensitivity: 'base' }) : x - (y as number);
+      return sort.down ? -way : way;
+    });
+  }
+  // Numbers and times start with the most at the top; names and statuses start at A.
+  const press = (key: PeopleSort) => setSort(sort?.key === key ? { key, down: !sort.down } : { key, down: key !== 'person' && key !== 'status' });
+  const head = (key: PeopleSort, label: string, num = false) => (
+    <th className={num ? 'num' : undefined} aria-sort={sort?.key === key ? (sort.down ? 'descending' : 'ascending') : undefined}>
+      <button type="button" className={`sp-sort ${sort?.key === key ? 'on' : ''}`} onClick={() => press(key)} title={`Sort by ${label.toLowerCase()}`}>
+        {label}
+        <span aria-hidden="true">{sort?.key === key ? (sort.down ? ' ▾' : ' ▴') : ''}</span>
+      </button>
+    </th>
+  );
   const over = users.filter((u) => u.used_bytes >= u.cap_mb * MB && u.used_bytes > 0).length;
 
   return (
@@ -428,9 +472,6 @@ export default function SystemAdmin() {
           </h2>
           <div className="card">
             <div className="card-head">
-              <h2>
-                {who === 'all' ? 'Everyone' : who === 'coaches' ? 'Coaches' : 'Parents, family & friends'} <span className="muted">({shownUsers.length + shownWaiting.length})</span>
-              </h2>
               <div className="seg" role="group" aria-label="Who to show">
                 {(
                   [
@@ -449,18 +490,19 @@ export default function SystemAdmin() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Person</th>
-                    <th>Status</th>
-                    <th>Last active</th>
-                    <th className="num">Sign-ins</th>
-                    <th className="num">Time in the app</th>
-                    <th>Storage used</th>
-                    <th>Cap (MB)</th>
+                    {head('person', 'Person')}
+                    {head('status', 'Status')}
+                    {head('active', 'Last active')}
+                    {head('signins', 'Sign-ins', true)}
+                    {head('time', 'Time in the app', true)}
+                    {head('used', 'Storage used')}
+                    {head('cap', 'Cap (MB)')}
                     <th />
                   </tr>
                 </thead>
                 <tbody>
-                  {shownUsers.map((u) => (
+                  {rows.map(({ u, w }) =>
+                    u ? (
                     <tr key={u.id}>
                       <td>
                         <span className="sys-person">
@@ -544,9 +586,8 @@ export default function SystemAdmin() {
                         />
                       </td>
                     </tr>
-                  ))}
-                  {/* On a team's list, and not signed up yet. There is no account to act on: the team's coach invites them. */}
-                  {shownWaiting.map((w) => (
+                    ) : w ? (
+                    // On a team's list, and not signed up yet. There is no account to act on: the team's coach invites them.
                     <tr key={`w${w.id}`} className="sys-waiting">
                       <td>
                         <span className="sys-person">
@@ -578,7 +619,8 @@ export default function SystemAdmin() {
                       <td className="muted">—</td>
                       <td />
                     </tr>
-                  ))}
+                    ) : null,
+                  )}
                   {shownUsers.length + shownWaiting.length === 0 && (
                     <tr>
                       <td colSpan={8} className="muted">
