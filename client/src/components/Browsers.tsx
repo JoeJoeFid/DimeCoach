@@ -307,7 +307,7 @@ export const StarIcon = ({ on, size = 17 }: { on: boolean; size?: number }) => (
 /**
  * Drills as cards or compact rows, behind a box of search, layout and category. Pressing one opens
  * it: to change, for a coach; to read, for anyone else. `onShare`, `onRemove` and `onFavorite` put those
- * buttons on each. Favorites come first.
+ * buttons on each.
  */
 export function DrillBrowser<D extends BrowseDrill>({ drills, compactKey, categories, onOpen, onShare, onRemove, onFavorite, empty }: { drills: D[] | null; compactKey: string; categories?: Cat[]; onOpen: (d: D) => void; onShare?: (d: D) => void; onRemove?: (d: D) => void; onFavorite?: (d: D) => void; empty: ReactNode }) {
   const [q, setQ] = useState('');
@@ -316,8 +316,7 @@ export function DrillBrowser<D extends BrowseDrill>({ drills, compactKey, catego
   const all = drills ?? [];
   // Every word typed has to be in the drill's name or its notes.
   const terms = searchTerms(q);
-  // Favorites first, each lot in the order it came.
-  const shown = all.filter((d) => hasTerms(`${d.name} ${htmlText(d.notes_html)}`, terms) && (!cat || d.tags.some((t) => t.name === cat))).sort((x, y) => Number(!!y.favorite) - Number(!!x.favorite));
+  const shown = all.filter((d) => hasTerms(`${d.name} ${htmlText(d.notes_html)}`, terms) && (!cat || d.tags.some((t) => t.name === cat)));
   const cats = categories ?? [...new Map(all.flatMap((d) => d.tags).map((t) => [t.name, t])).values()].sort((x, y) => x.name.localeCompare(y.name));
   return (
     <div className="ps-layout">
