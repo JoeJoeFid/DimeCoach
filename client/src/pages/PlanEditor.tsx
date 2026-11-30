@@ -717,7 +717,7 @@ export default function PlanEditor() {
             />
           ) : (
             <>
-          <Palette drills={libraryDrills} tags={tags} withBreak={!isHomework} sheet={sheet} onAdd={addNew} />
+          <Palette drills={libraryDrills} items={plan.items} tags={tags} withBreak={!isHomework} sheet={sheet} onAdd={addNew} />
           <div className={`plan-column ${compact ? 'compact' : ''} ${app.keyboard_access ? '' : 'drag-only'}`} ref={column}>
             <div className="plan-column-head">
               <h2 className="plan-column-title">{isHomework ? plan.title.trim() || 'Homework' : `${plan.title.trim() || 'Practice'} schedule`}</h2>
@@ -993,6 +993,29 @@ function paletteLabel(id: string, drills: Drill[]) {
   return drills.find((d) => d.id === Number(what.split(':')[1]))?.name ?? 'Drill';
 }
 
+/**
+ * Whether an item on the plan still says what the drill it came from says. The words are compared and not
+ * their styling, since the editor tidies the markup of notes that nobody changed. Who is in each group,
+ * the reps and the notes for players belong to the plan, so they are no change to the drill.
+ */
+function sameAsDrill(it: Item, d: Drill) {
+  const words = (html: string) => htmlText(html).replace(/\s+/g, ' ').trim();
+  const list = (a: unknown[], b: unknown[]) => JSON.stringify(a) === JSON.stringify(b);
+  return (
+    it.title.trim() === d.name.trim() &&
+    it.duration_min === d.duration_min &&
+    words(it.notes_html) === words(d.notes_html) &&
+    words(it.coach_notes_html) === words(d.coach_notes_html) &&
+    (it.callout || '').trim() === (d.callout || '').trim() &&
+    list(it.groups.map((g) => [g.name.trim(), words(g.notes_html)]), d.groups.map((g) => [g.name.trim(), words(g.notes_html)])) &&
+    list(it.images.map((i) => [i.id, i.caption]), (d.images || []).map((i) => [i.id, i.caption])) &&
+    list([...it.play_ids].sort(), [...(d.play_ids || [])].sort()) &&
+    list(it.links.map((l) => [l.url, l.label]), (d.links || []).map((l) => [l.url, l.label])) &&
+    list(it.videos.map((v) => [v.id, v.caption]), (d.videos || []).map((v) => [v.id, v.caption])) &&
+    list([...it.tag_ids].sort(), [...d.tag_ids].sort())
+  );
+}
+
 /** One thing in the side list. Drag it onto the plan, or click it to add it at the end. */
 function PaletteTile({ id, kind, onAdd, children }: { id: string; kind: string; onAdd: (id: string) => void; children: ReactNode }) {
   const { setNodeRef, listeners, isDragging } = useDraggable({ id });
@@ -1005,7 +1028,12 @@ function PaletteTile({ id, kind, onAdd, children }: { id: string; kind: string; 
 }
 
 /** The list down the left side: a custom item, a break, and every drill in the library for this sport. */
-function Palette({ drills, tags, withBreak, sheet, onAdd }: { drills: Drill[]; tags: Tag[]; withBreak: boolean; sheet: string; onAdd: (id: string) => void }) {
+function Palette({ drills, items, tags, withBreak, sheet, onAdd }: { drills: Drill[]; items: Item[]; tags: Tag[]; withBreak: boolean; sheet: string; onAdd: (id: string) => void }) {
+  /** How each drill stands on this plan: on it as it is in the library, or on it and changed here. A drill on it twice is changed only when every one is. */
+  const use = (d: Drill): '' | 'used' | 'altered' => {
+    const mine = items.filter((it) => it.drill_id === d.id);
+    return mine.length === 0 ? '' : mine.some((it) => sameAsDrill(it, d)) ? 'used' : 'altered';
+  };
   const [q, setQ] = useState('');
   const [tagId, setTagId] = useState(0);
   const terms = searchTerms(q);
@@ -1056,8 +1084,8 @@ function Palette({ drills, tags, withBreak, sheet, onAdd }: { drills: Drill[]; t
           )}
           <div className="palette-list">
             {shown.length === 0 && <p className="muted small">No drills match.</p>}
-            {shown.map((d) => (
-              <PaletteTile key={d.id} id={`${NEW}drill:${d.id}`} kind="drill" onAdd={onAdd}>
+            {shown.map((d) => [d, use(d)] as const).map(([d, on]) => (
+              <PaletteTile key={d.id} id={`${NEW}drill:${d.id}`} kind={`drill ${on}`} onAdd={onAdd}>
                 <span className="palette-grip" aria-hidden="true">
                   ⠿
                 </span>
@@ -1071,6 +1099,14 @@ function Palette({ drills, tags, withBreak, sheet, onAdd }: { drills: Drill[]; t
                       <span key={t.id} className="dot" style={{ background: t.color }} title={t.name} />
                     ))}
                   {d.duration_min} min
+                  {on && (
+                    <span className="palette-used" title={on === 'used' ? `On this ${sheet}` : `On this ${sheet}, and changed from the drill in your library`}>
+                      <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                        {on === 'used' ? <path d="M3 8.5l3.2 3.2L13 5" /> : <path d="M2.5 13.5l.6-3L10.6 3l2.4 2.4-7.5 7.5-3 .6zM9.2 4.4l2.4 2.4" />}
+                      </svg>
+                      {on === 'used' ? 'In plan' : 'Changed'}
+                    </span>
+                  )}
                 </span>
                 {/* Found in the notes: the words around it, so it is plain why this drill is listed. */}
                 {terms.length > 0 && searchSnippet(htmlText(d.notes_html), terms, 12) && (
@@ -1175,7 +1211,9 @@ function SortableRow(props: {
               min={0}
               step={5}
               aria-label="Minutes"
-              value={item.duration_min}
+              placeholder="0"
+              // No minutes shows as an empty box: a 0 written in it could not be deleted, and what was typed landed after it.
+              value={item.duration_min || ''}
               onChange={(e) => onPatch({ duration_min: Math.max(0, Math.round(Number(e.target.value) || 0)) })}
             />
             min

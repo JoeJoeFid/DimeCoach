@@ -26322,3 +26322,39 @@ body {
 .up-tested b {
   font-weight: 800;
 }
+
+/* A drill in the side list that is on the plan already: tinted, with a tick. One that was changed on the plan has its own tint and a pencil. */
+.palette-tile.used {
+  border-color: var(--good);
+  background: var(--ok-soft);
+}
+.palette-tile.altered {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+.palette-tile.used:hover,
+.palette-tile.used:focus-visible {
+  border-color: var(--ink);
+  background: var(--ok-soft);
+}
+.palette-tile.altered:hover,
+.palette-tile.altered:focus-visible {
+  border-color: var(--ink);
+  background: var(--warn-soft);
+}
+.palette-used {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  color: var(--ink);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.palette-used svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

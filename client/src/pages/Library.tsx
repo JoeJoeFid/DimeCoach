@@ -197,7 +197,8 @@ export default function Library() {
                 type="number"
                 min={0}
                 step={5}
-                value={draft.duration_min}
+                placeholder="0"
+                value={draft.duration_min || ''}
                 onChange={(e) => setDraft({ ...draft, duration_min: Math.max(0, Math.round(Number(e.target.value) || 0)) })}
               />
             </Field>
