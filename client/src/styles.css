@@ -26554,3 +26554,112 @@ body {
   align-self: center;
   min-height: 34px;
 }
+
+/* Adding an item: what is not from the library comes first, then "or choose a drill" on a line across. */
+.dp-other {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dp-other .btn {
+  flex: 1 1 150px;
+  min-height: 44px;
+}
+.dp-other .dp-custom {
+  border-color: #eb6834;
+  background: color-mix(in srgb, #eb6834 13%, var(--surface));
+}
+.dp-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0 12px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.dp-or::before,
+.dp-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line-strong);
+}
+/* The categories wrap onto more lines, on any screen: nothing to scroll sideways. */
+.modal .category-filter.dp-cats {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  padding-bottom: 0;
+}
+.modal .category-filter.dp-cats .chip {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+/* Between the rows of a plan: add a drill, or a break. Two small pills, each with a plus in a circle; the break in the break's own color. */
+.inserter {
+  gap: 8px;
+  padding: 6px 0;
+}
+.inserter button,
+.empty .inserter button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 3px 14px 3px 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 650;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+.inserter .ins-plus {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.inserter button:hover,
+.inserter button:focus-visible {
+  border-color: var(--ink);
+  background: var(--surface);
+}
+.inserter .ins-break,
+.empty .inserter .ins-break {
+  border-color: var(--break-line);
+  background: var(--break-bg);
+  color: var(--break-ink);
+}
+.inserter .ins-break .ins-plus {
+  background: var(--break-ink);
+  color: var(--break-bg);
+}
+.inserter .ins-break:hover,
+.inserter .ins-break:focus-visible {
+  border-color: var(--break-ink);
+  background: var(--break-bg);
+}
+@media (pointer: coarse) {
+  .inserter {
+    opacity: 1;
+  }
+  .inserter button,
+  .empty .inserter button {
+    min-height: 38px;
+    padding: 4px 16px 4px 7px;
+    font-size: 0.88rem;
+  }
+  .inserter .ins-plus {
+    width: 24px;
+    height: 24px;
+  }
+}

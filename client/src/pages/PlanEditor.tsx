@@ -65,8 +65,6 @@ export default function PlanEditor() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [pickAt, setPickAt] = useState<number | null>(null);
-  /** Where the coach has started a new item but not yet said whether it is a library drill or a custom one. */
-  const [choosingAt, setChoosingAt] = useState<number | null>(null);
   const [focusKey, setFocusKey] = useState('');
   /** Whether the "start from a previous practice" picker is open. */
   const [starting, setStarting] = useState(false);
@@ -347,7 +345,6 @@ export default function PlanEditor() {
       false,
     );
     setPickAt(null);
-    setChoosingAt(null);
   };
   const saveToLibrary = async (it: Item) => {
     if (!team) return;
@@ -413,12 +410,11 @@ export default function PlanEditor() {
     const item = { ...blankItem(newKey()), beside };
     insertAt(index, item);
     setFocusKey(item.key);
-    setChoosingAt(null);
   };
   const libraryDrills = drills.filter((d) => d.sport_id === team?.sport_id);
   /**
-   * The gap between items. "+ Item" does not add anything yet: it asks first whether the new item
-   * comes from the drill library or is written from scratch.
+   * The gap between items. "+ Drill" opens the drill library straight away. Writing one from scratch,
+   * or taking one from a community, is offered at the top of it.
    */
   // Less-used actions live behind the "..." button, so the header stays quiet.
   const moreItems: MenuItem[] = [
@@ -440,32 +436,20 @@ export default function PlanEditor() {
   /** The space that opens up where a dragged-in thing will land. */
   const dropSlot = <div className="drop-slot">Drop here</div>;
   const inserter = (index: number) =>
-    choosingAt === index ? (
-      <div className="card item chooser" role="group" aria-label="New item">
-        <strong>New item</strong>
-        <button type="button" className="btn primary" autoFocus onClick={() => setPickAt(index)}>
-          Choose a drill
-          {libraryDrills.length > 0 && <span className="chip-num">{libraryDrills.length}</span>}
-        </button>
-        <button type="button" className="btn" onClick={() => addCustom(index)}>
-          Custom item
-        </button>
-        <button type="button" className="btn" onClick={() => setCommunityAt(index)}>
-          From a community
-        </button>
-        <span className="grow" />
-        <button type="button" className="btn ghost" aria-label="Cancel new item" onClick={() => setChoosingAt(null)}>
-          ✕
-        </button>
-      </div>
-    ) : (
+    (
       <div className="inserter">
-        <button type="button" onClick={() => setChoosingAt(index)}>
-          + Item
+        <button type="button" className="ins-drill" onClick={() => setPickAt(index)}>
+          <span className="ins-plus" aria-hidden="true">
+            +
+          </span>
+          Drill
         </button>
         {!isHomework && (
-          <button type="button" onClick={() => insertAt(index, blankItem(newKey(), 'break'))}>
-            + Break
+          <button type="button" className="ins-break" onClick={() => insertAt(index, blankItem(newKey(), 'break'))}>
+            <span className="ins-plus" aria-hidden="true">
+              +
+            </span>
+            Break
           </button>
         )}
       </div>
@@ -894,6 +878,10 @@ export default function PlanEditor() {
             setPickAt(null);
             if (at !== null) addCustom(at);
           }}
+          onCommunity={() => {
+            setCommunityAt(pickAt);
+            setPickAt(null);
+          }}
           onClose={() => setPickAt(null)}
         />
       )}
@@ -1049,7 +1037,6 @@ function Palette({ drills, items, tags, withBreak, sheet, onAdd }: { drills: Dri
   return (
     <aside className="plan-palette" aria-label={`Add to this ${sheet}`}>
       <h2>Add to this {sheet}</h2>
-      <p className="muted small">Drag onto the plan where you want it, or click to add it at the end.</p>
       <div className="palette-blocks">
         <PaletteTile id={`${NEW}custom`} kind="block custom" onAdd={onAdd}>
           <span className="palette-grip" aria-hidden="true">
@@ -1518,12 +1505,14 @@ function DrillPicker({
   tags,
   onPick,
   onCustom,
+  onCommunity,
   onClose,
 }: {
   drills: Drill[];
   tags: Tag[];
   onPick: (d: Drill) => void;
   onCustom: () => void;
+  onCommunity: () => void;
   onClose: () => void;
 }) {
   const [q, setQ] = useState('');
@@ -1535,12 +1524,24 @@ function DrillPicker({
   // Only offer categories that some drill actually has.
   const usedTags = tags.filter((t) => drills.some((d) => d.tag_ids.includes(t.id)));
   return (
-    <Modal title="Choose a drill" onClose={onClose} wide>
+    <Modal title="Add an item" onClose={onClose} wide>
+      {/* Not from the library: written from scratch, or taken from a community. Then the library itself. */}
+      <div className="dp-other">
+        <button type="button" className="btn dp-custom" onClick={onCustom}>
+          + Custom item
+        </button>
+        <button type="button" className="btn" onClick={onCommunity}>
+          From a community
+        </button>
+      </div>
+      <p className="dp-or" aria-hidden="true">
+        <span>or choose a drill</span>
+      </p>
       <div className="picker-filters">
         <input className="input grow" autoFocus={roomyScreen()} placeholder="Search drills by name or notes" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {usedTags.length > 0 && (
-        <div className="chips category-filter" role="group" aria-label="Filter by category">
+        <div className="chips category-filter dp-cats" role="group" aria-label="Filter by category">
           <button type="button" className={`chip toggle ${tagId === 0 ? 'on' : ''}`} aria-pressed={tagId === 0} onClick={() => setTagId(0)}>
             All <span className="chip-num">{drills.length}</span>
           </button>
@@ -1554,7 +1555,7 @@ function DrillPicker({
       )}
       {shown.length === 0 ? (
         <p className="muted">
-          {drills.length === 0 ? 'Your drill library is empty. Add a custom item, then use "Save to drill library" on it to reuse it.' : 'No drills match.'}
+          {drills.length === 0 ? 'Your drill library is empty. Add a custom item above, then use "Save to drill library" on it to reuse it.' : 'No drills match.'}
         </p>
       ) : (
         <ul className="picker drill-picker">
@@ -1616,12 +1617,6 @@ function DrillPicker({
           })}
         </ul>
       )}
-      <div className="modal-foot">
-        <span className="muted small grow">Not in the library?</span>
-        <button type="button" className="btn" onClick={onCustom}>
-          Add a custom item instead
-        </button>
-      </div>
     </Modal>
   );
 }
