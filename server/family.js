@@ -69,19 +69,20 @@ CREATE INDEX IF NOT EXISTS idx_team_posts ON team_posts(team_id, kind, id);
 addColumn('team_posts', 'audience', "TEXT NOT NULL DEFAULT ''");
 
 export const FAMILY_KINDS = ['parent', 'family', 'friend'];
+// There was a message board once ('board'). It is gone: people talk in the team's chat. What was written on it is kept.
 // 'games' and 'practices' say how much of the schedule is told: when and where games are, and what a practice covers.
 // 'film' is the Filmroom: the game videos, clips and cuts a coach has put on the team's page.
 // 'live' is watching a game's live video, and 'broadcast' sending it; 'pbp' is following a game play by play while it is scored.
 // 'availability' is saying whether their own player can make a practice or a game; 'contact' is changing their own name and phone number.
-export const FAMILY_SECTIONS = ['schedule', 'games', 'practices', 'live', 'broadcast', 'pbp', 'news', 'board', 'homework', 'playbook', 'drills', 'resources', 'film', 'roster', 'availability', 'contact', 'team_stats', 'own_stats'];
+export const FAMILY_SECTIONS = ['schedule', 'games', 'practices', 'live', 'broadcast', 'pbp', 'news', 'homework', 'playbook', 'drills', 'resources', 'film', 'roster', 'availability', 'contact', 'team_stats', 'own_stats'];
 // 'team_stats' is seeing the team's numbers: its scored games and each player's totals. 'own_stats' is
 // keeping stats of their own for a player on this team. Taking their own is open until a coach closes
 // it, as it always was; the team's numbers are closed until a coach opens them.
 // A parent sees most things, family a little, and a friend the schedule, until a coach says otherwise.
 const DEFAULTS = {
-  parent: { schedule: true, games: true, practices: false, live: true, broadcast: false, pbp: true, news: true, board: true, homework: true, playbook: true, drills: true, resources: true, film: true, roster: true, availability: true, contact: true, team_stats: false, own_stats: true },
-  family: { schedule: true, games: true, practices: false, live: true, broadcast: false, pbp: true, news: true, board: false, homework: false, playbook: false, drills: false, resources: true, film: false, roster: false, availability: false, contact: false, team_stats: false, own_stats: true },
-  friend: { schedule: true, games: true, practices: false, live: true, broadcast: false, pbp: true, news: false, board: false, homework: false, playbook: false, drills: false, resources: false, film: false, roster: false, availability: false, contact: false, team_stats: false, own_stats: true },
+  parent: { schedule: true, games: true, practices: false, live: true, broadcast: false, pbp: true, news: true, homework: true, playbook: true, drills: true, resources: true, film: true, roster: true, availability: true, contact: true, team_stats: false, own_stats: true },
+  family: { schedule: true, games: true, practices: false, live: true, broadcast: false, pbp: true, news: true, homework: false, playbook: false, drills: false, resources: true, film: false, roster: false, availability: false, contact: false, team_stats: false, own_stats: true },
+  friend: { schedule: true, games: true, practices: false, live: true, broadcast: false, pbp: true, news: false, homework: false, playbook: false, drills: false, resources: false, film: false, roster: false, availability: false, contact: false, team_stats: false, own_stats: true },
 };
 /**
  * How much families can do, as an organization sets it for all its teams at once. Each level is the
@@ -95,7 +96,7 @@ export const PORTAL_LEVELS = ['messages', 'view', 'interactive'];
 const LEVEL_ON = {
   messages: { parent: [], family: [], friend: [] },
   view: { parent: ['schedule', 'games', 'pbp', 'live', 'news', 'roster', 'own_stats'], family: ['schedule', 'games', 'pbp', 'live', 'news', 'own_stats'], friend: ['schedule', 'games', 'own_stats'] },
-  interactive: { parent: ['schedule', 'games', 'pbp', 'live', 'news', 'roster', 'board', 'homework', 'resources', 'playbook', 'drills', 'film', 'availability', 'contact', 'own_stats'], family: ['schedule', 'games', 'pbp', 'live', 'news', 'resources', 'own_stats'], friend: ['schedule', 'games', 'own_stats'] },
+  interactive: { parent: ['schedule', 'games', 'pbp', 'live', 'news', 'roster', 'homework', 'resources', 'playbook', 'drills', 'film', 'availability', 'contact', 'own_stats'], family: ['schedule', 'games', 'pbp', 'live', 'news', 'resources', 'own_stats'], friend: ['schedule', 'games', 'own_stats'] },
 };
 /** The parts a level opens, in the shape a team keeps them. */
 export const levelAccess = (level) => Object.fromEntries(FAMILY_KINDS.map((k) => [k, Object.fromEntries(FAMILY_SECTIONS.map((sec) => [sec, (LEVEL_ON[level] ?? LEVEL_ON.view)[k].includes(sec)]))]));
@@ -695,7 +696,8 @@ export function mountFamilyCoach(app) {
   app.post('/api/teams/:id/family/posts', (req, res) => {
     const team = enter(req, res);
     if (!team) return;
-    const problem = addPost(team, req.user, 'coach', req.body.kind === 'news' ? 'news' : 'board', req.body, publicBase(req));
+    if (req.body.kind !== 'news') return res.status(400).json({ error: 'The message board is gone. Talk in the team’s chat.' });
+    const problem = addPost(team, req.user, 'coach', 'news', req.body, publicBase(req));
     if (problem) return res.status(400).json({ error: problem });
     res.json(out(req, team));
   });

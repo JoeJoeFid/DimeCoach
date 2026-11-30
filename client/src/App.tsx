@@ -364,6 +364,24 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
   // checking when the page changes and once a minute covers a dropped connection.
   const [communityUnread, setUnread] = useState(0);
   const chatUnread = useChatUnread();
+  // Whether a game is being broadcast for the team that is open, for the red dot beside Dashboard in the menu.
+  const liveTeam = data ? ((data.access ? data.teams[0] : data.teams.find((t) => t.id === teamId))?.id ?? 0) : 0;
+  const [liveNow, setLiveNow] = useState(false);
+  useEffect(() => {
+    setLiveNow(false);
+    if (!liveTeam) return;
+    let gone = false;
+    const look = () => api.streams(liveTeam).then((l) => !gone && setLiveNow(l.can.watch && l.live.length > 0), () => {});
+    look();
+    // Someone going live, or stopping, shows at once.
+    window.addEventListener('dime:news', look);
+    const timer = window.setInterval(look, 30_000);
+    return () => {
+      gone = true;
+      window.removeEventListener('dime:news', look);
+      window.clearInterval(timer);
+    };
+  }, [liveTeam]);
   // The same count goes on the app's icon, where it has one.
   useAppBadge(communityUnread + chatUnread);
   /** Unread messages already known about, so only one that has just arrived gets a notice in the corner. */
@@ -671,6 +689,7 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
         <path d={n.icon} />
       </svg>
       {n.label}
+      {n.to === '/' && liveNow && <span className="nav-live" role="img" aria-label="Live now" title="A game is being broadcast now" />}
       {LOCKABLE[n.to] && !has(LOCKABLE[n.to]) && <LockMark />}
       {n.to === '/messages' && communityUnread > 0 && (
         <span className="nav-badge" title={`${communityUnread} unread message${communityUnread === 1 ? '' : 's'}`}>
@@ -949,8 +968,8 @@ function GoToPlan() {
 /** The same for a team's message board, which sits with its parents and family. */
 function GoToBoard() {
   const { teamId } = useParams();
-  const post = new URLSearchParams(window.location.search).get('post');
-  return <GoToTeam team={Number(teamId)} to={`/teams?tab=access&view=messages&show=board${post ? `&post=${encodeURIComponent(post)}` : ''}`} />;
+  // The board is gone: an old link to something written on it opens the team's chat, where people talk now.
+  return <GoToTeam team={Number(teamId)} to="/chat" />;
 }
 function GoToTeam({ team, to }: { team: number; to: string }) {
   const app = useApp();

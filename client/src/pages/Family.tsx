@@ -3,7 +3,7 @@
 import NextUpBoard from '../components/NextUpBoard';
 import MonthGrid from '../components/MonthGrid';
 import { SCHEDULE_ICONS, ScheduleIcon, ScheduleShell, type ScheduleViewMode } from '../components/ScheduleShell';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { SharedPlay } from '../api';
 import Chat, { useChatUnread } from '../components/Chat';
@@ -31,7 +31,6 @@ import LivePlays from '../components/LivePlays';
 import { SharedFilms } from '../components/Film';
 import { useAppBadge } from '../push';
 import { partName, scoringFor, scoringOfCode } from '../sportOf';
-import { MentionArea, MentionText, useFocusPost } from '../components/Mentions';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const AS: Record<FamilyKind | 'guest', string> = { parent: 'a parent', family: 'family', friend: 'a friend of the team', guest: 'a guest, to watch video shared with you' };
@@ -151,10 +150,10 @@ function StartCoaching({ user, onBack, onSignOut }: { user: User; onBack: () => 
 /** The parts of a team's page in the menu at the side, grouped as a coach's menu is. */
 // Worked out when it is drawn: the icons belong to the app's own file, which is still loading when this one is read.
 const sideGroups = (): { title: string; /** For its button in the bar across the bottom of a small screen. */ icon: string; items: [Tab, string][] }[] => [
-  { title: 'Plan', icon: NAV_ICONS.practices, items: [['schedule', NAV_ICONS.practices], ['homework', NAV_ICONS.homework], ['video', NAV_ICONS.video]] },
+  { title: 'Plan', icon: NAV_ICONS.practices, items: [['schedule', NAV_ICONS.practices], ['homework', NAV_ICONS.homework]] },
   { title: 'Library', icon: NAV_ICONS.library, items: [['drills', NAV_ICONS.library], ['playbook', NAV_ICONS.playbook], ['resources', NAV_ICONS.resources], ['film', NAV_ICONS.filmroom]] },
   { title: 'Team', icon: NAV_ICONS.teams, items: [['roster', NAV_ICONS.teams], ['teamstats', NAV_ICONS.stats], ['stats', NAV_ICONS.stats]] },
-  { title: 'Community', icon: NAV_ICONS.community, items: [['chat', NAV_ICONS.chat], ['inbox', NAV_ICONS.messages], ['messages', NAV_ICONS.community]] },
+  { title: 'Community', icon: NAV_ICONS.community, items: [['chat', NAV_ICONS.chat], ['inbox', NAV_ICONS.messages]] },
 ];
 
 /**
@@ -182,7 +181,7 @@ function NotInPreview({ title, children }: { title: string; children: ReactNode 
   );
 }
 
-function FamilyFrame({ frame, team, as, tabs, tab, go, onAccount, preview, children }: { frame: Frame; /** Set while a coach looks at the page as a follower would. */ preview?: Preview; team?: FamilyTeam['team']; /** What the person is to the team, for the top of the menu. */ as?: FamilyKind | 'guest'; tabs: [Tab, string, number?][]; tab: Tab; go: (t: Tab) => void; /** Opens the person's account, once the team is known. */ onAccount?: () => void; children: ReactNode }) {
+function FamilyFrame({ frame, team, as, tabs, tab, go, onAccount, preview, live, children }: { frame: Frame; /** Something is going out live for this team now: the dashboard is marked in the menu. */ live?: boolean; /** Set while a coach looks at the page as a follower would. */ preview?: Preview; team?: FamilyTeam['team']; /** What the person is to the team, for the top of the menu. */ as?: FamilyKind | 'guest'; tabs: [Tab, string, number?][]; tab: Tab; go: (t: Tab) => void; /** Opens the person's account, once the team is known. */ onAccount?: () => void; children: ReactNode }) {
   const navigate = useNavigate();
   // Unread messages light up Messages in the menu, as they do for a coach.
   const ownChatUnread = useChatUnread();
@@ -244,6 +243,7 @@ function FamilyFrame({ frame, team, as, tabs, tab, go, onAccount, preview, child
           <path d={icon} />
         </svg>
         {found[1]}
+        {t === 'home' && live && <span className="nav-live" role="img" aria-label="Live now" title="Something is live now" />}
         {t === 'inbox' && unread > 0 && (
           <span className="nav-badge" title={`${unread} unread message${unread === 1 ? '' : 's'}`}>
             {unread > 9 ? '9+' : unread}
@@ -466,7 +466,7 @@ function BoxIcon({ kind }: { kind: 'schedule' | 'live' | 'news' | 'homework' }) 
   );
 }
 
-type Tab = 'home' | 'schedule' | 'chat' | 'messages' | 'inbox' | 'stats' | 'teamstats' | 'video' | 'homework' | 'playbook' | 'drills' | 'resources' | 'film' | 'roster';
+type Tab = 'home' | 'schedule' | 'chat' | 'inbox' | 'stats' | 'teamstats' | 'video' | 'homework' | 'playbook' | 'drills' | 'resources' | 'film' | 'roster';
 
 /** One team, as a follower sees it. */
 export function FamilyTeamPage({ frame }: { /** Present for an account that only follows teams: the page then wears the menu at the side. */ frame?: Frame } = {}) {
@@ -519,7 +519,7 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
   }, [load]);
   const framed = (inner: ReactNode, team?: FamilyTeam['team'], tabs: [Tab, string, number?][] = [], tab: Tab = 'home', go: (t: Tab) => void = () => {}) =>
     frame ? (
-      <FamilyFrame frame={frame} preview={preview} team={team} as={team ? data?.me.kind : undefined} tabs={tabs} tab={tab} go={go} onAccount={team && !preview ? () => setDetails(true) : undefined}>
+      <FamilyFrame frame={frame} preview={preview} live={!!data && (!!data.video.live || !!data.live_game)} team={team} as={team ? data?.me.kind : undefined} tabs={tabs} tab={tab} go={go} onAccount={team && !preview ? () => setDetails(true) : undefined}>
         {inner}
       </FamilyFrame>
     ) : (
@@ -552,8 +552,7 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
     ...(can.schedule ? [['schedule', 'Schedule'] as [Tab, string]] : []),
     // Chat is the person's own, like their inbox: the team's chat and any they started with other people.
     ...(frame ? [['chat', 'Chat'] as [Tab, string]] : []),
-    // The coaches' announcements are in the person's own Messages, marked as team news. The board has a place of its own.
-    ...(can.board ? [['messages', 'Message board'] as [Tab, string]] : []),
+    // The coaches' announcements are in the person's own Messages, marked as team news. People talk in the chat.
     // Their own inbox, which is not about this team alone. A coach who also follows the team has theirs in the coach's menu.
     ...(frame ? [['inbox', 'Messages'] as [Tab, string]] : []),
     // The team's numbers, where the coaches have opened them; and keeping their own, where that is open.
@@ -570,7 +569,8 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
     ...(can.film || data.film > 0 || data.me.kind === 'guest' ? [['film', 'Filmroom', data.film] as [Tab, string, number]] : []),
     ...(can.roster ? [['roster', 'Team'] as [Tab, string]] : []),
   ];
-  const asked = params.get('tab') as Tab | null;
+  // An old link to the message board, which is gone, opens the chat, where people talk now.
+  const asked = (params.get('tab') === 'messages' ? 'chat' : params.get('tab')) as Tab | null;
   const tab: Tab = tabs.some(([t]) => t === asked) ? asked! : data.me.kind === 'guest' ? 'film' : 'home';
   const go = (t: Tab, extra: Record<string, string> = {}) => setParams(t === 'home' ? {} : { tab: t, ...extra }, { replace: true });
   const openChat = (chatId: number) => go('chat', chatId ? { chat: String(chatId) } : {});
@@ -583,6 +583,12 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
               {!data.video.live && !data.live_game ? (
                 <BroadcastQuiet title="Nothing is live right now.">
                   <span className="muted small">A game's video or play by play shows here the moment it starts.</span>
+                  {/* Someone who may send a game's video starts from here. */}
+                  {data.video.broadcast && (
+                    <button type="button" className="btn small" onClick={() => go('video', { mode: 'video' })}>
+                      Broadcast a game
+                    </button>
+                  )}
                 </BroadcastQuiet>
               ) : (
                 <ul className="fam-now-list">
@@ -710,7 +716,6 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
       {tab === 'schedule' && <Schedule preview={!!preview} days={data.schedule} today={today} teamId={team.id} availability={data.availability} onMarks={(marks) => setData((d) => (d && d.availability ? { ...d, availability: { ...d.availability, marks } } : d))} onAway={(away) => setData((d) => (d && d.availability ? { ...d, availability: { ...d.availability, away } } : d))} />}
       {details && (frame || data.me.contact) && <MyDetails teamId={team.id} email={frame?.user.email} password={!!frame} contact={data.me.contact} onClose={() => setDetails(false)} onSaved={(contact) => setData((d) => (d ? { ...d, me: { ...d.me, contact } } : d))} />}
       {tab === 'film' && (preview ? <NotInPreview title="Filmroom">Video you share with someone from the Filmroom shows here. Each person sees only what was shared with them, so the preview has none.</NotInPreview> : <SharedFilms teamId={team.id} openId={Number(params.get('share')) || undefined} />)}
-      {tab === 'messages' && <Messages teamId={id} data={{ ...data, can: { ...can, news: false } }} me={frame?.user.name} start="board" setBoard={(board) => setData({ ...data, board })} />}
       {tab === 'chat' && frame && (preview ? <NotInPreview title="Chat">Each person’s own chats show here: the team’s chat, where it is open to them, and any they start with other people.</NotInPreview> : <Chat me={frame.user} openId={Number(params.get('chat')) || 0} onOpen={openChat} />)}
       {tab === 'teamstats' && <FamilyTeamStats teamId={id} sport={team.sport} />}
       {tab === 'stats' && frame && (preview ? <NotInPreview title="Stats">Each person’s own stats show here: the games they have scored themselves.</NotInPreview> : <MyStats />)}
@@ -1367,84 +1372,17 @@ function FamilyCalendar({ days, today }: { days: FamilyDay[]; today: string }) {
   );
 }
 
-function Post({ post, onDelete, people, me }: { post: TeamPost; onDelete?: () => void; /** On the board: the names that stand out when written with "@". */ people?: string[]; me?: string }) {
+function Post({ post }: { post: TeamPost }) {
   return (
     <article className={`fam-post ${post.role === 'coach' ? 'coach' : ''}`} data-post={post.id}>
       <header>
         <strong>{post.author}</strong>
         <span className="kind">{ROLE[post.role]}</span>
         <span className="muted small">{when(post.at)}</span>
-        {onDelete && (
-          <button type="button" className="link small" onClick={onDelete}>
-            Delete
-          </button>
-        )}
       </header>
       {post.title && <h3>{post.title}</h3>}
-      <p>{people ? <MentionText text={post.body} people={people} me={me} /> : post.body}</p>
+      <p>{post.body}</p>
     </article>
   );
 }
 
-/** What the coaches announced, and the board where the team's people talk. */
-function Messages({ teamId, data, me, start, setBoard }: { teamId: string; data: FamilyTeam; me?: string; start: 'news' | 'board'; setBoard: (posts: TeamPost[]) => void }) {
-  const both = data.can.news && data.can.board;
-  const [show, setShow] = useState<'news' | 'board'>(start);
-  useFocusPost(show === 'board');
-  const [body, setBody] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const act = async (work: () => Promise<TeamPost[]>) => {
-    setBusy(true);
-    try {
-      setBoard(await work());
-      setError('');
-      setBusy(false);
-      return true;
-    } catch (e) {
-      setError((e as Error).message);
-      setBusy(false);
-      return false;
-    }
-  };
-  const send = async (e: FormEvent) => {
-    e.preventDefault();
-    if (await act(() => api.familyPost(teamId, body))) setBody('');
-  };
-  return (
-    <>
-      {both && (
-        <div className="cx-subtabs" role="tablist" aria-label="Messages">
-          <button type="button" role="tab" aria-selected={show === 'news'} className={show === 'news' ? 'on' : ''} onClick={() => setShow('news')}>
-            Announcements
-            {data.news.length > 0 && <span className="cm-count">{data.news.length}</span>}
-          </button>
-          <button type="button" role="tab" aria-selected={show === 'board'} className={show === 'board' ? 'on' : ''} onClick={() => setShow('board')}>
-            Message board
-            {data.board.length > 0 && <span className="cm-count">{data.board.length}</span>}
-          </button>
-        </div>
-      )}
-      {show === 'news' && (
-        <section className="card cx-card">
-          <h2>Announcements from the coaches</h2>
-          {data.news.length === 0 ? <p className="muted">No announcements yet.</p> : data.news.map((p) => <Post key={p.id} post={p} />)}
-        </section>
-      )}
-      {show === 'board' && (
-        <section className="card cx-card">
-          <h2>Message board</h2>
-          <p className="muted small">Seen by the coaches and by everyone the board is open to on this team.</p>
-          <form className="fam-write" onSubmit={send}>
-            <MentionArea people={data.board_people.filter((n) => n !== me)} className="input" rows={2} maxLength={4000} aria-label="Your message" placeholder="Write to the team… Type @ to name someone." value={body} onChange={setBody} />
-            <button className="btn primary" disabled={busy || !body.trim()}>
-              Post
-            </button>
-          </form>
-          {error && <p className="error">{error}</p>}
-          {data.board.length === 0 ? <p className="muted">Nobody has written yet.</p> : data.board.map((p) => <Post key={p.id} post={p} people={data.board_people} me={me} onDelete={p.mine ? () => act(() => api.familyDeletePost(teamId, p.id)) : undefined} />)}
-        </section>
-      )}
-    </>
-  );
-}

@@ -3,8 +3,6 @@
 // the coaches write to them.
 import { Fragment, useEffect, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { useApp } from '../App';
-import { MentionArea, MentionText, useFocusPost } from '../components/Mentions';
 import { api, previewPath, PREVIEW_FROM_KEY, type Audience, type FamilyKind, type FamilySection, type FamilySettings, type TeamPost, type StreamPerson } from '../api';
 import type { Team } from '../types';
 import { SubTabs } from '../components/cx';
@@ -88,7 +86,6 @@ function BroadcastPeople({ teamId, open, canEdit }: { teamId: number; open: Fami
 
 /** What a part gives someone who does not coach, where it is more than looking: the words on its tag, and how the tag is colored. */
 const GIVES: Partial<Record<FamilySection, [string, 'view' | 'write' | 'act']>> = {
-  board: ['Read & write', 'write'],
   availability: ['Can answer', 'act'],
   contact: ['Can change', 'write'],
   own_stats: ['Can record', 'write'],
@@ -121,10 +118,9 @@ const ACCESS: { group: string; /** The line drawing beside its name. */ icon: st
   {
     group: 'Communication',
     icon: 'M4 5.500h16v11H9l-5 4Z',
-    about: 'Hearing from the coaches, and talking with the team.',
+    about: 'Hearing from the coaches. Talking with the team happens in its chat.',
     rows: [
       ['news', 'Announcements', 'What the coaches post for the people around the team.'],
-      ['board', 'Message board', 'Reading it and writing on it.'],
     ],
   },
   {
@@ -197,10 +193,8 @@ export function FamilyPageCard({ team, canEdit }: { team: Team; canEdit: boolean
   const [error, setError] = useState('');
   // A link to a message on the board ("you were mentioned") opens the board itself.
   const [params] = useSearchParams();
-  const me = useApp().user.name;
   const seeAsParent = usePortalPreview();
   const [view, setView] = useState<View>(params.get('view') === 'messages' ? 'messages' : 'access');
-  const [show, setShow] = useState<'news' | 'board'>(params.get('show') === 'board' ? 'board' : 'news');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [sendTo, setSendTo] = useState<Audience[]>(DEFAULT_AUDIENCE);
@@ -222,7 +216,6 @@ export function FamilyPageCard({ team, canEdit }: { team: Team; canEdit: boolean
       return false;
     }
   };
-  useFocusPost(!!data && view === 'messages' && show === 'board');
   if (!data)
     return (
       <div className="card">
@@ -238,12 +231,12 @@ export function FamilyPageCard({ team, canEdit }: { team: Team; canEdit: boolean
   };
   const post = async (e: FormEvent) => {
     e.preventDefault();
-    if (await act(() => api.teamFamilyPost(team.id, { kind: show, title: show === 'news' ? title : '', body, to: show === 'news' ? sendTo : undefined }))) {
+    if (await act(() => api.teamFamilyPost(team.id, { kind: 'news', title, body, to: sendTo }))) {
       setTitle('');
       setBody('');
     }
   };
-  const posts = show === 'news' ? data.news : data.board;
+  const posts = data.news;
   const anyone = (section: FamilySection) => KINDS.some(([k]) => data.access[k][section]);
 
   return (
@@ -264,7 +257,7 @@ export function FamilyPageCard({ team, canEdit }: { team: Team; canEdit: boolean
         onChange={setView}
         tabs={[
           ['access', 'What each group can do'],
-          ['messages', 'Announcements & board', data.news.length + data.board.length],
+          ['messages', 'Announcements', data.news.length],
         ]}
       />
 
@@ -354,38 +347,20 @@ export function FamilyPageCard({ team, canEdit }: { team: Team; canEdit: boolean
 
       {view === 'messages' && (
         <>
-          <div className="seg tf-seg" role="group" aria-label="Which messages">
-            <button type="button" className={show === 'news' ? 'on' : ''} aria-pressed={show === 'news'} onClick={() => setShow('news')}>
-              Announcements
-            </button>
-            <button type="button" className={show === 'board' ? 'on' : ''} aria-pressed={show === 'board'} onClick={() => setShow('board')}>
-              Message board
-            </button>
-          </div>
           <p className="muted small">
-            {show === 'news'
-              ? anyone('news')
-                ? 'Only coaches write announcements. They show first on the team’s page for everyone who may see them.'
-                : 'Announcements are not open to anyone yet. Turn them on under "What each group can do".'
-              : anyone('board')
-                ? 'Everyone the board is open to can read it and write on it, and so can the team’s coaches.'
-                : 'The message board is not open to anyone yet. Turn it on under "What each group can do".'}
+            {anyone('news') ? 'Only coaches write announcements. Each one goes to the Messages of everyone it is sent to, marked as team news.' : 'Announcements are not open to anyone yet. Turn them on under "What each group can do".'}
           </p>
           <form className="fields stack tf-write" onSubmit={post}>
-            {show === 'news' && <input className="input" maxLength={120} aria-label="Headline" placeholder="Headline (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />}
-            {show === 'news' ? (
-              <textarea className="input" rows={3} maxLength={4000} aria-label="Message" placeholder="What do the team’s parents, family and friends need to know?" value={body} onChange={(e) => setBody(e.target.value)} />
-            ) : (
-              <MentionArea people={data.board_people.filter((n) => n !== me)} className="input" rows={3} maxLength={4000} aria-label="Message" placeholder="Write on the board… Type @ to name someone." value={body} onChange={setBody} />
-            )}
-            {show === 'news' && <AudiencePick value={sendTo} onChange={setSendTo} />}
+            <input className="input" maxLength={120} aria-label="Headline" placeholder="Headline (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
+            <textarea className="input" rows={3} maxLength={4000} aria-label="Message" placeholder="What do the team’s parents, family and friends need to know?" value={body} onChange={(e) => setBody(e.target.value)} />
+            <AudiencePick value={sendTo} onChange={setSendTo} />
             <div className="modal-actions">
-              <button className="btn primary" disabled={busy || !body.trim() || (show === 'news' && sendTo.length === 0)}>
-                {show === 'news' ? 'Post announcement' : 'Post'}
+              <button className="btn primary" disabled={busy || !body.trim() || sendTo.length === 0}>
+                Post announcement
               </button>
             </div>
           </form>
-          {posts.length === 0 && <p className="muted">{show === 'news' ? 'No announcements yet.' : 'Nobody has written on the board yet.'}</p>}
+          {posts.length === 0 && <p className="muted">No announcements yet.</p>}
           {posts.map((p) => (
             <article key={p.id} className={`fam-post ${p.role === 'coach' ? 'coach' : ''}`} data-post={p.id}>
               <header>
@@ -397,8 +372,8 @@ export function FamilyPageCard({ team, canEdit }: { team: Team; canEdit: boolean
                 </button>
               </header>
               {p.title && <h3>{p.title}</h3>}
-              {show === 'news' && !!p.audience?.length && <span className="muted small">Sent to {audienceWords(p.audience)}</span>}
-              <p>{show === 'board' ? <MentionText text={p.body} people={data.board_people} me={me} /> : p.body}</p>
+              {!!p.audience?.length && <span className="muted small">Sent to {audienceWords(p.audience)}</span>}
+              <p>{p.body}</p>
             </article>
           ))}
         </>

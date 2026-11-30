@@ -26160,3 +26160,33 @@ body {
   color: var(--accent-ink);
   white-space: nowrap;
 }
+
+/* Something is going out live: a red dot beside Dashboard in the menu, pulsing. */
+.nav-live {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: nav-live 1.4s ease-out infinite;
+}
+@keyframes nav-live {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 70%, transparent);
+  }
+  80%,
+  100% {
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--danger) 0%, transparent);
+  }
+}
+.nav-folded .nav-live {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-live {
+    animation: none;
+  }
+}

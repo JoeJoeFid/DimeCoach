@@ -236,7 +236,7 @@ export function OrgPlanCard({ org }: Pick<OrgPanelProps, 'org'>) {
 const LEVELS: ['messages' | 'view' | 'interactive', string, string][] = [
   ['messages', 'Messages only', 'Families get email. No login, nothing to learn.'],
   ['view', 'View', 'Families sign in to see their team, schedule, scores, and what was sent.'],
-  ['interactive', 'Interactive', 'Everything in View, plus the team message board, homework, and what coaches share.'],
+  ['interactive', 'Interactive', 'Everything in View, plus homework, what coaches share, and saying who can come.'],
 ];
 /** How much families can do, set for every team at once. A coach can still open or close a part for their own team afterwards. */
 export function OrgPortalCard({ c, org, act }: Pick<OrgPanelProps, 'c' | 'org' | 'act'>) {
