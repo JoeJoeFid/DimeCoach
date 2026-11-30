@@ -26358,3 +26358,52 @@ body {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+/* The drill's extras, folded away under one heading until they are wanted. */
+.ib-advanced {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+.ib-advanced > summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 11px 14px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.ib-advanced > summary::-webkit-details-marker {
+  display: none;
+}
+.ib-advanced > summary::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+.ib-advanced[open] > summary::before {
+  transform: rotate(45deg);
+}
+.ib-adv-title {
+  font-weight: 700;
+}
+.ib-advanced > summary .hint {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+.ib-advanced > summary .chip-num {
+  margin-left: auto;
+}
+.ib-advanced > .ib-grid {
+  padding: 2px 14px 14px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ib-advanced > summary::before {
+    transition: none;
+  }
+}

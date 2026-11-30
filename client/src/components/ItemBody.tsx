@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Group, ItemContent, Play, Player, PlayerNote, Tag } from '../types';
 import { PlayDiagram } from './PlayDiagram';
@@ -34,6 +34,26 @@ const Sign = ({ d }: { d: string }) => (
   </svg>
 );
 
+/**
+ * Where a drill is edited on its own, the extras are folded away under "Advanced", so the name, the
+ * categories and the notes are what is seen first. It starts open when any of them has something in
+ * it, so nothing a coach wrote is hidden. Anywhere else the extras are shown as they are.
+ */
+function Advanced({ on, filled, children }: { on: boolean; filled: number; children: ReactNode }) {
+  const [open, setOpen] = useState(filled > 0);
+  if (!on) return <>{children}</>;
+  return (
+    <details className="ib-advanced" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        <span className="ib-adv-title">Advanced</span>
+        <span className="hint">Resources, plays, stations and groups, and coach-only notes.</span>
+        {filled > 0 && <span className="chip-num">{filled}</span>}
+      </summary>
+      {children}
+    </details>
+  );
+}
+
 /** The editable content shared by practice items and library drills. */
 export default function ItemBody({ value, onChange, tags, players, plays, cards, tiles }: Props) {
   const playIds = value.play_ids || [];
@@ -48,6 +68,9 @@ export default function ItemBody({ value, onChange, tags, players, plays, cards,
   const setGroup = (i: number, patch: Partial<Group>) =>
     onChange({ groups: value.groups.map((g, j) => (j === i ? { ...g, ...patch } : g)) });
 
+  // How many of the extras have something in them.
+  const filled = [(value.images || []).length + (value.videos || []).length + (value.links || []).length, attached.length, value.groups.length, isBlankHtml(value.coach_notes_html) ? 0 : 1].filter((n) => n > 0).length;
+
   return (
     <div className={`item-body ${cards ? 'cards' : ''} ${cards || tiles ? 'ib-tiles' : ''}`}>
       <section>
@@ -61,6 +84,7 @@ export default function ItemBody({ value, onChange, tags, players, plays, cards,
       </section>
 
       {/* In the card layout these four sit two by two. One that has something in it takes the full width. */}
+      <Advanced on={!!cards} filled={filled}>
       <div className="ib-grid">
       <section className={(value.images || []).length + (value.videos || []).length + (value.links || []).length > 0 ? 'full' : ''}>
         <h4>
@@ -236,6 +260,7 @@ export default function ItemBody({ value, onChange, tags, players, plays, cards,
         </div>
       )}
       </div>
+      </Advanced>
     </div>
   );
 }
