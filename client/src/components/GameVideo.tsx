@@ -6,7 +6,7 @@
 // server/streams.js.
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { api, type GameStream, type StreamList, type StreamPerson } from '../api';
-import { LIVE_BACK, PICKS, QUALITIES, RUNGS, STRAIN_PIECES, Stopped, strained, cannotJoin, autoStart, autoStep, bringInVideo, cameraSize, joinedPlayer, openBroadcast, pieceBroadcaster, pieceFetcher, type Auto, type Bringing, type Broadcaster, type JoinedPlayer, type Quality } from '../video';
+import { uploadSpeed, LIVE_BACK, PICKS, QUALITIES, RUNGS, STRAIN_PIECES, Stopped, strained, cannotJoin, autoStart, autoStep, bringInVideo, cameraSize, joinedPlayer, openBroadcast, pieceBroadcaster, pieceFetcher, type Auto, type Bringing, type Broadcaster, type JoinedPlayer, type Quality } from '../video';
 import { BinIcon, Modal, PlayIcon } from './bits';
 import { confirmDialog } from './dialogs';
 import { BroadcastArt, BroadcastHead } from './cx';
@@ -66,8 +66,10 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
   const [error, setError] = useState('');
   const [sent, setSent] = useState(0);
   const [behind, setBehind] = useState(0);
-  /** How fast the video is getting out, in bits a second, evened out over the last few pieces. Nothing yet is 0. */
+  /** How many times faster than it is made the video is getting out, evened out over the last few pieces. Nothing yet is 0. */
   const [upload, setUpload] = useState(0);
+  /** The upload speed measured as the broadcast began, in bits a second. Null while it is being measured, 0 when it could not be. */
+  const [tested, setTested] = useState<number | null>(null);
   /** The device has been failing to make the video as fast as its camera gives it: how many pieces in a row. */
   const [strain, setStrain] = useState(0);
   const [started, setStarted] = useState(0);
@@ -191,11 +193,11 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
       const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
       const r = await api.startStream({ team_id: teamId, plan_id: planId, title, mime: type, date, layout: open.layout, tell });
       // The server says how the pieces are to be sent. How the broadcast is getting on comes back as it goes.
-      const heard = (s: { sent: number; behind: number; rate?: number; stalled?: boolean; error?: string; made?: number; given?: number }) => {
+      const heard = (s: { sent: number; behind: number; rate?: number; ahead?: number; stalled?: boolean; error?: string; made?: number; given?: number }) => {
         setSent(s.sent);
         setBehind(s.behind);
         // Each piece is weighed in with the ones before it, so the needle does not jump about. One that never got out counts as a slow one.
-        if (s.rate) setUpload((was) => (was ? was * 0.6 + s.rate! * 0.4 : s.rate!));
+        if (s.ahead) setUpload((was) => (was ? was * 0.6 + s.ahead! * 0.4 : s.ahead!));
         else if (s.stalled) setUpload((was) => was * 0.5);
         if (s.rate !== undefined) setStrain((was) => (strained(s) ? was + 1 : 0));
         if (s.error) setError(s.error);
@@ -217,6 +219,9 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
       setSent(0);
       setUpload(0);
       setStrain(0);
+      // The speed of the connection is measured once, now, before the first of the video has anything to send.
+      setTested(null);
+      uploadSpeed().then(setTested, () => setTested(0));
       setError('');
       // Keeps the screen on, where the browser can: a phone that sleeps stops its camera.
       (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request('screen').then((l) => (lock.current = l), () => {});
@@ -319,7 +324,7 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
       {error && <p className="error">{error}</p>}
       {live ? (
         <>
-          <UploadGauge rate={upload} />
+          <UploadGauge ahead={upload} tested={tested} />
           {/* Chosen by hand, the quality stays where it was put: the person is told, and can lower it. On Auto it is lowered for them. */}
           {!auto && strain >= STRAIN_PIECES && quality !== RUNGS[0] && (
             <p className="gv-strain" role="status">

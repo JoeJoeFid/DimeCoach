@@ -26256,7 +26256,7 @@ body {
 }
 .up-unit {
   fill: var(--muted);
-  font-size: 9.5px;
+  font-size: 8.5px;
   font-family: var(--mono);
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -26317,4 +26317,8 @@ body {
   background: var(--warn-soft);
   color: var(--ink);
   font-size: 0.92rem;
+}
+
+.up-tested b {
+  font-weight: 800;
 }

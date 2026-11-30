@@ -27,6 +27,8 @@ export interface Signal {
   behind: number;
   /** Bits a second the last piece went out at. Only said when a piece has just gone. */
   rate?: number;
+  /** How many times faster than it was made the last piece went out: its seconds of video against the time it took to send. */
+  ahead?: number;
   /** A piece did not go in the time it was given, and was let go. */
   stalled?: boolean;
   /** Pictures a second the recorder has been making, and what the camera has been giving it. Only said where both can be counted. */
@@ -151,13 +153,13 @@ function outbox(stream: GameStream, how: SendHow, type: string, onSignal: (s: Si
   const send = how === 'links' ? byLinks(stream.id, type.split(';')[0]) : toServer(stream.id);
   const st = { queue: [] as { init: boolean; blob: Blob }[], sending: false, sent: 0, next: 0, dead: false };
   const waiting = () => st.queue.filter((q) => !q.init).length;
-  const tell = (error?: string, more: { rate?: number; stalled?: boolean } = {}) => onSignal({ sent: st.sent, behind: waiting(), error, ...more });
+  const tell = (error?: string, more: { rate?: number; ahead?: number; stalled?: boolean } = {}) => onSignal({ sent: st.sent, behind: waiting(), error, ...more });
   const pump = async () => {
     if (st.sending) return;
     st.sending = true;
     while (st.queue.length > 0 && !st.dead) {
       const item = st.queue[0];
-      const more: { rate?: number; stalled?: boolean } = {};
+      const more: { rate?: number; ahead?: number; stalled?: boolean } = {};
       const stop = new AbortController();
       const timer = setTimeout(() => stop.abort(), patience(item.blob.size));
       const began = Date.now();
@@ -167,6 +169,7 @@ function outbox(stream: GameStream, how: SendHow, type: string, onSignal: (s: Si
           st.next = await send.piece(st.next, item.blob, stop.signal);
           st.sent += 1;
           more.rate = (item.blob.size * 8000) / Math.max(1, Date.now() - began);
+          more.ahead = (stream.segment_seconds * 1000) / Math.max(1, Date.now() - began);
         }
         if (st.queue[0] === item) st.queue.shift();
       } catch (e) {
@@ -640,6 +643,49 @@ export function openBroadcast(camera: () => MediaStream | null, type: string, qu
         },
       });
     };
+  });
+}
+
+/**
+ * Measures the upload speed of the connection, in bits a second: throwaway bytes are sent for a few
+ * seconds at most, and what got out is timed from the first of it leaving to the last, which leaves
+ * out the moment it takes for the server to be reached and to answer. 0 when it cannot be measured.
+ */
+export function uploadSpeed(bytes = 4_000_000, mostMs = 3000): Promise<number> {
+  return new Promise((resolve) => {
+    // Bytes that cannot be squeezed smaller on the way, or the speed would be flattered.
+    const body = new Uint8Array(bytes);
+    for (let at = 0; at < bytes; at += 65536) crypto.getRandomValues(body.subarray(at, Math.min(bytes, at + 65536)));
+    const xhr = new XMLHttpRequest();
+    const began = Date.now();
+    let first: { at: number; loaded: number } | null = null;
+    let last: { at: number; loaded: number } | null = null;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      if (!last) return resolve(0);
+      // Between the first report and the last where there were two apart; else all of it over all of the time.
+      const span = first && last.at - first.at >= 200 ? { bytes: last.loaded - first.loaded, ms: last.at - first.at } : { bytes: last.loaded, ms: last.at - began };
+      resolve(span.ms > 0 && span.bytes > 0 ? (span.bytes * 8000) / span.ms : 0);
+    };
+    xhr.upload.onprogress = (e) => {
+      last = { at: Date.now(), loaded: e.loaded };
+      first ??= last;
+    };
+    xhr.onloadend = finish;
+    const timer = window.setTimeout(() => {
+      finish();
+      xhr.abort();
+    }, mostMs);
+    xhr.open('POST', '/api/streams/speed');
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    try {
+      xhr.send(body);
+    } catch {
+      finish();
+    }
   });
 }
 

@@ -378,6 +378,18 @@ export function mountStreams(app) {
     }
   };
   // One piece of video, as the bytes of a small file, for a stream kept on this disk.
+  // For measuring someone's upload speed as they begin to broadcast: what is sent is counted and thrown away.
+  const TEST_BYTES_MOST = 8 * 1024 * 1024;
+  app.post('/api/streams/speed', (req, res) => {
+    let bytes = 0;
+    req.on('data', (d) => {
+      bytes += d.length;
+      // More than a measurement needs is somebody sending for the sake of it.
+      if (bytes > TEST_BYTES_MOST) req.destroy();
+    });
+    req.on('end', () => res.json({ bytes }));
+    req.on('error', () => {});
+  });
   app.post('/api/streams/:id/segments', express.raw({ type: () => true, limit: MAX_SEGMENT_BYTES }), (req, res) => {
     const s = own(req, res);
     if (!s) return;
