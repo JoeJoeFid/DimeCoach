@@ -88,6 +88,7 @@ export default function Library() {
         <div>
           <PageTitle
             about={{
+              tour: 'drills',
               lead: 'Your library of drills, built once and used again and again.',
               points: ['Add a drill to any practice from here or from the practice itself.', 'Adding one to a practice makes a copy, so editing a drill here never changes past practices.', 'Give a drill a diagram, links, video and categories so it is easy to find and to teach.'],
             }}

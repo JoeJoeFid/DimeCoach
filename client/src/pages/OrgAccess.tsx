@@ -1,6 +1,7 @@
 // An organization's settings: who can do what, and the plan it is on.
 import { useState } from 'react';
 import { api, type CommunityDetail } from '../api';
+import { usePortalPreview } from './TeamFamily';
 import { Field } from '../components/bits';
 import { confirmDialog } from '../components/dialogs';
 import { Pill } from '../components/cx';
@@ -240,6 +241,10 @@ const LEVELS: ['messages' | 'view' | 'interactive', string, string][] = [
 /** How much families can do, set for every team at once. A coach can still open or close a part for their own team afterwards. */
 export function OrgPortalCard({ c, org, act }: Pick<OrgPanelProps, 'c' | 'org' | 'act'>) {
   const now = org.org.portal_level;
+  const seeAsParent = usePortalPreview();
+  const teams = [...org.teams].sort((a, b) => a.name.localeCompare(b.name));
+  const [teamId, setTeamId] = useState(0);
+  const seeing = teams.find((t) => t.id === teamId) ?? teams[0];
   const choose = async (level: 'messages' | 'view' | 'interactive', name: string) => {
     if (level === now) return;
     if (!(await confirmDialog({ title: `Set every team to "${name}"?`, body: `This changes what families can see on all ${org.teams.length} of your teams' pages, replacing what any coach has set for their own team.`, confirmLabel: 'Set every team' }))) return;
@@ -258,6 +263,25 @@ export function OrgPortalCard({ c, org, act }: Pick<OrgPanelProps, 'c' | 'org' |
         ))}
       </div>
       {!now && <p className="muted small">No level is set: each team is as its coach left it.</p>}
+      {seeing && (
+        <div className="org-preview">
+          <label className="field-label" htmlFor="org-preview-team">
+            See a team’s page as a parent does
+          </label>
+          <div className="org-preview-row">
+            <select id="org-preview-team" className="input" value={seeing.id} onChange={(e) => setTeamId(Number(e.target.value))}>
+              {teams.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="btn" onClick={() => seeAsParent(seeing.id)}>
+              Preview portal
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, GENDER_WORD, type ImportResult, type OrgLeague, type OrgSignup, type OrgSignups, type OrgTeam, type SeedOptions, type SeedPlan, type SignupDraft } from '../api';
 import { Field, Modal, MoreMenu, type MenuItem } from '../components/bits';
 import { confirmDialog } from '../components/dialogs';
-import { Crumbs, PageHead, Pill, SubTabs, type Crumb } from '../components/cx';
+import { Alert, Crumbs, PageHead, Pill, SubTabs, type Crumb } from '../components/cx';
 import { useReportScope, type OrgPanelProps } from './OrgPanels';
 import { DuplicatesModal, FEE_WORD, FeePill, PublishModal, UploadModal } from './OrgPeopleTools';
 
@@ -78,6 +78,8 @@ export function OrgPlayers({ c, org, act, fail, say, focus, scope, onScope, toMe
   const waiting = inDivision.filter((g) => !g.team_id && !g.waitlist);
   const waitlisted = inDivision.filter((g) => g.waitlist);
   const term = q.trim().toLowerCase();
+  /** Everyone in this season with no team who is not on a waitlist, whatever division is chosen. */
+  const seasonWaiting = all.filter((g) => !g.team_id && !g.waitlist).length;
   const shown = inDivision.filter((g) => (show === 'all' || (show === 'waitlist' ? g.waitlist : show === 'waiting' ? !g.team_id && !g.waitlist : !!g.team_id)) && (!fee || g.fee === fee) && (!source || g.source === source) && (!term || `${g.name} ${g.grade} ${g.parent_name} ${g.parent_email} ${g.parent2_name} ${g.parent2_email} ${teamName(g.team_id)}`.toLowerCase().includes(term)));
   const pickedRows = all.filter((g) => picked.includes(g.id));
 
@@ -179,6 +181,25 @@ export function OrgPlayers({ c, org, act, fail, say, focus, scope, onScope, toMe
           ['teams', 'Put on teams', all.filter((g) => !g.team_id && !g.waitlist).length],
         ]}
       />
+      {/* What the number beside People in the menu is counting, with a way straight to them. */}
+      {data && view === 'list' && seasonWaiting > 0 && !(show === 'waiting' && !leagueId && !sportId) && (
+        <Alert
+          title={`${plural(seasonWaiting, 'player')} ${seasonWaiting === 1 ? 'is' : 'are'} waiting for a team`}
+          sub="This is the number beside People in the menu. It goes away once each one is on a team or on a waitlist."
+          action="Show them"
+          onAction={() => {
+            setSportId(0);
+            setLeagueId(0);
+            setQ('');
+            setFee('');
+            setSource('');
+            setShow('waiting');
+          }}
+        />
+      )}
+      {data && view === 'list' && seasonWaiting === 0 && org.waiting > 0 && (
+        <Alert title={`${plural(org.waiting, 'player')} ${org.waiting === 1 ? 'is' : 'are'} waiting for a team in another season`} sub="This is the number beside People in the menu. Choose the season above to find them." />
+      )}
       {!data && <p className="muted">Loading…</p>}
 
       {data && view === 'list' && (

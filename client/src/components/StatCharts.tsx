@@ -1,7 +1,7 @@
 // Game by game: one stat as a line across the games picked, for the team and then for each
 // player in a small chart of their own. Every chart shares the same games along the bottom, and
 // pointing at a game marks it in all of them at once.
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { linesOf, scoreOf, type Scoresheet, type StatLine } from '../scoring';
 import { fmtDateShort } from '../util';
 
@@ -55,8 +55,21 @@ function Line({
   onAt: (i: number | null) => void;
   big?: boolean;
 }) {
-  const W = big ? 720 : 260;
-  const H = big ? 220 : 130;
+  // Drawn at the size it is shown, one unit to a pixel. Stretched up from a small drawing, the
+  // letters grow and the glow round the line turns to blocks on a wide screen.
+  const box = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(0);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => setWide(Math.round(el.clientWidth));
+    measure();
+    const seen = new ResizeObserver(measure);
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, []);
+  const W = wide || (big ? 720 : 260);
+  const H = big ? Math.round(Math.min(320, Math.max(220, W * 0.22))) : 130;
   const pad = { l: 30, r: big ? 34 : 12, t: big ? 18 : 12, b: 22 };
   // Letters and numbers only: some browsers will not follow url(#...) to an id with other marks in it.
   const fade = `scfade${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
@@ -80,8 +93,11 @@ function Line({
           {shown !== null ? `${labels[shown].name}, ${fmtDateShort(labels[shown].date)}: ${series.map((s) => `${series.length > 1 ? `${s.name} ` : ''}${s.values[shown]}`).join(' · ')}` : `${series[0].values.reduce((a, b) => a + b, 0)} in ${n} ${n === 1 ? 'game' : 'games'}`}
         </span>
       </figcaption>
+      <div ref={box} className="sc-box">
       <svg
         viewBox={`0 0 ${W} ${H}`}
+        width={W}
+        height={H}
         role="img"
         aria-label={`${title}, game by game: ${labels.map((l, i) => `${l.name} ${series[0].values[i]}`).join(', ')}`}
         onMouseMove={(e) => onAt(nearest(e.clientX, e.currentTarget.getBoundingClientRect()))}
@@ -134,6 +150,7 @@ function Line({
           );
         })}
       </svg>
+      </div>
       {series.length > 1 && (
         <p className="sc-legend muted small">
           {series.map((s, i) => (

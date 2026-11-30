@@ -3,6 +3,7 @@ import { api, type RecordGame } from '../api';
 import { useApp } from '../App';
 import { fmtDateShort } from '../util';
 import SportIcon from './SportIcon';
+import { Modal } from './bits';
 
 /** What a part of the app is for, said when its "i" is pressed: one line, then the points worth knowing. */
 export interface About {
@@ -10,6 +11,8 @@ export interface About {
   points?: string[];
   /** Something to press at the foot of it, such as a longer explanation to open. */
   action?: { label: string; onClick: () => void };
+  /** A short video that shows this part of the app in use: the name of its file in /media/tutorials, without the ending. */
+  tour?: string;
 }
 
 /** The games last read for each team, so the record is there at once when the next page opens. */
@@ -108,6 +111,7 @@ export default function PageTitle({ children, about, beside }: { children: React
   const { team, sport } = useApp();
   // Pointing at the "i" shows what it has to say. Pressing it keeps that showing, which is how it is read on a phone.
   const [telling, setTelling] = useState(false);
+  const [watching, setWatching] = useState(false);
   const name = typeof children === 'string' ? children : 'this page';
   return (
     <>
@@ -129,6 +133,12 @@ export default function PageTitle({ children, about, beside }: { children: React
                   ))}
                 </span>
               )}
+              {about.tour && (
+                // Pressing it must not first take the focus from the "i", which would close this before the press landed.
+                <button type="button" className="btn small primary about-action" onMouseDown={(e) => e.preventDefault()} onClick={() => (setTelling(false), setWatching(true))}>
+                  <span aria-hidden="true">▶</span> Watch the quick tour
+                </button>
+              )}
               {about.action && (
                 // Pressing it must not first take the focus from the "i", which would close this before the press landed.
                 <button type="button" className="btn small about-action" onMouseDown={(e) => e.preventDefault()} onClick={() => (setTelling(false), about.action!.onClick())}>
@@ -140,6 +150,12 @@ export default function PageTitle({ children, about, beside }: { children: React
         )}
         {beside && <span className="section-beside">{beside}</span>}
       </h1>
+      {watching && about?.tour && (
+        <Modal wide title={`${name}: quick tour`} onClose={() => setWatching(false)}>
+          {/* No sound: what is happening is written along the bottom. */}
+          <video className="tour-video" src={`/media/tutorials/${about.tour}.mp4`} controls autoPlay muted playsInline />
+        </Modal>
+      )}
     </>
   );
 }

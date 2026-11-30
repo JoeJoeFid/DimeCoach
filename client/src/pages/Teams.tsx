@@ -12,7 +12,7 @@ import PageTitle from '../components/PageTitle';
 import { fmtSynced, roomyScreen } from '../util';
 import { SPORT_CHOICES, sportKind, surfaceWord } from '../sports';
 import { confirmDialog } from '../components/dialogs';
-import { FamilyPageCard } from './TeamFamily';
+import { FamilyPageCard, usePortalPreview } from './TeamFamily';
 import { deleteLater, usePendingDeletes, Done } from '../components/toasts';
 
 type Cell = string | number | boolean | Date | null | undefined;
@@ -133,6 +133,7 @@ const fmtDay = (iso: string) => new Date(iso).toLocaleDateString(undefined, { mo
  */
 function FamilyCard({ team, players, canSee, canEdit }: { team: Team; players: Player[] | null; canSee: boolean; canEdit: boolean }) {
   const [data, setData] = useState<TeamContacts | null>(null);
+  const seeAsParent = usePortalPreview();
   const [error, setError] = useState('');
   const [said, setSaid] = useState('');
   const [adding, setAdding] = useState(false);
@@ -187,6 +188,9 @@ function FamilyCard({ team, players, canSee, canEdit }: { team: Team; players: P
         <h2>Parents, family &amp; friends {canSee && total > 0 && <span className="muted">({total})</span>}</h2>
         {canSee && (
           <span className="row-actions">
+            <button type="button" className="btn small" title="See the team's page as a parent does. Nothing you do there is saved." onClick={() => seeAsParent(team.id)}>
+              Preview portal
+            </button>
             {emails.length > 0 && (
               <a className="btn small" href={`mailto:?bcc=${encodeURIComponent(emails.join(','))}`}>
                 Email everyone

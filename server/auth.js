@@ -143,7 +143,13 @@ function prefsOf(u) {
  * anyone can change from inside the app: PP_SYSTEM_ADMIN, or the owner's address by default.
  */
 const SYSTEM_ADMIN_EMAIL = String(process.env.PP_SYSTEM_ADMIN || 'fid.joe@gmail.com').trim().toLowerCase();
-export const isSystemAdmin = (u) => !!u && String(u.email).trim().toLowerCase() === SYSTEM_ADMIN_EMAIL && u.status === 'active';
+// That account can give the same powers to others, and take them back. It cannot lose its own.
+if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'system_admin')) db.exec('ALTER TABLE users ADD COLUMN system_admin INTEGER DEFAULT 0');
+/** The account named by email address, which is always a system administrator. */
+const isSystemOwner = (u) => !!u && String(u.email).trim().toLowerCase() === SYSTEM_ADMIN_EMAIL;
+export const isSystemAdmin = (u) => !!u && u.status === 'active' && (isSystemOwner(u) || !!u.system_admin);
+/** Whether the coach library is shown. An administrator can put it away for everyone. */
+export const coachLibraryShown = () => get("SELECT value FROM system_settings WHERE key='coach_library'")?.value !== '0';
 
 /**
  * The whole name from what a form sent: the first and last name from their own boxes, or one
@@ -165,7 +171,7 @@ const periodOf = (userId) => {
   return get('SELECT paid_until FROM users WHERE id=?', userId)?.paid_until || '';
 };
 const userOut = (u) => ({
-  id: u.id, email: u.email, name: u.name, first_name: u.first_name || '', last_name: u.last_name || '', is_admin: !!u.is_admin, can_import: !!u.can_import, is_system_admin: isSystemAdmin(u),
+  id: u.id, email: u.email, name: u.name, first_name: u.first_name || '', last_name: u.last_name || '', is_admin: !!u.is_admin, can_import: !!u.can_import, is_system_admin: isSystemAdmin(u), is_system_owner: isSystemOwner(u),
   must_change_password: !!u.must_change_password, prefs: prefsOf(u),
   // An account that follows teams as a parent, family or a friend, and coaches nothing.
   follower: !!u.follower,
@@ -724,6 +730,7 @@ export function mountAuth(app) {
     registration_enabled: registrationMode() !== 'closed',
     keyboard_access: setting('keyboard_access') === '1',
     play_import: setting('play_import') === '1',
+    coach_library: coachLibraryShown(),
     registration_open: registrationOpen(),
     mailer: mailerStatus(),
     unsent_emails: get('SELECT COUNT(*) AS n FROM outbox WHERE sent_at IS NULL').n,
@@ -976,6 +983,17 @@ export function mountAuth(app) {
       if (target.email.toLowerCase() === SYSTEM_ADMIN_EMAIL && !b.is_admin) return res.status(400).json({ error: 'The system administrator account cannot be demoted.' });
       run('UPDATE users SET is_admin=? WHERE id=?', b.is_admin ? 1 : 0, target.id);
     }
+    // The powers of a system administrator, given to someone else or taken back.
+    if (typeof b.system_admin === 'boolean' && b.system_admin !== !!target.system_admin) {
+      if (isSystemOwner(target)) return res.status(400).json({ error: 'This account is always a system administrator.' });
+      if (target.id === req.user.id) return res.status(400).json({ error: 'Someone else has to take this away from you.' });
+      if (b.system_admin && target.status !== 'active') return res.status(400).json({ error: 'Only an account that is turned on and signed up can be a system administrator.' });
+      if (b.system_admin && target.follower) return res.status(400).json({ error: 'This account follows teams as a parent, family or a friend. It cannot be a system administrator.' });
+      run('UPDATE users SET system_admin=? WHERE id=?', b.system_admin ? 1 : 0, target.id);
+      // Anything they have open is signed out when it is taken away, so it stops at once.
+      if (!b.system_admin) endSessions(target.id);
+      else notify(target.id, { kind: 'account', ref: 'system-admin', title: 'You are now a system administrator', body: `${req.user.name} gave you the run of the whole system: every account, every organization and the settings.`, link: '/system' });
+    }
     // A new password for someone. They are signed out everywhere. Unless told otherwise they must
     // replace it with one of their own at their next sign-in.
     if (b.password !== undefined) {
@@ -1210,6 +1228,7 @@ export function mountAuth(app) {
   app.put('/api/admin/settings', admin, (req, res) => {
     if (typeof req.body.keyboard_access === 'boolean') setSetting('keyboard_access', req.body.keyboard_access ? '1' : '0');
     if (typeof req.body.play_import === 'boolean') setSetting('play_import', req.body.play_import ? '1' : '0');
+    if (typeof req.body.coach_library === 'boolean') setSetting('coach_library', req.body.coach_library ? '1' : '0');
     const mode = typeof req.body.registration_enabled === 'boolean' ? (req.body.registration_enabled ? 'verify' : 'closed') : req.body.registration_mode;
     if (mode !== undefined) {
       if (!['closed', 'open', 'verify'].includes(mode)) return res.status(400).json({ error: 'Choose how people sign up.' });

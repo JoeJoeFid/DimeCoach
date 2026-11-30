@@ -6,7 +6,7 @@ import { Field, Modal, MoreMenu, NameFields } from '../components/bits';
 import { TopTabs } from '../components/TopTabs';
 import RegistrationCard from '../components/RegistrationCard';
 import SportIcon from '../components/SportIcon';
-import AccessibilityCard, { PlayImportCard, SavedVideoCard } from '../components/AccessibilityCard';
+import AccessibilityCard, { CoachLibraryCard, PlayImportCard, SavedVideoCard } from '../components/AccessibilityCard';
 import CommunityPlans from '../components/CommunityPlans';
 import { CoachPlanModal, TiersCard } from '../components/Tiers';
 import EmailLog from '../components/EmailLog';
@@ -191,6 +191,14 @@ export default function SystemAdmin() {
     run(() => api.systemSetDefaults({ default_cap_mb: value }), `The default storage is now ${fmtSpace(value * MB)}.`);
   };
   /** Plan import runs Claude on the computer hosting Dime Coach, so it is granted person by person. */
+  const setSystemAdmin = async (u: SystemUser, on: boolean) => {
+    const ok = await confirmDialog(
+      on
+        ? { title: `Make ${u.name} a system administrator?`, body: 'They will be able to do everything you can here: see and change every account, set passwords, delete accounts, run every organization, and make other people system administrators.', confirmLabel: 'Make system administrator' }
+        : { title: `Stop ${u.name} being a system administrator?`, body: 'They keep their account, teams and everything they made. They are signed out, and lose this page and everything on it.', confirmLabel: 'Take it away' },
+    );
+    if (ok) run(() => api.systemUpdateUser(u.id, { system_admin: on }), on ? `${u.name} is now a system administrator. They have been told.` : `${u.name} is no longer a system administrator.`);
+  };
   const setImport = (u: SystemUser, on: boolean) => run(() => api.adminUpdateUser(u.id, { can_import: on }), on ? `${u.name} can now import plans.` : `${u.name} can no longer import plans.`);
   const setStatus = async (u: SystemUser, status: 'active' | 'disabled') => {
     if (status === 'disabled') {
@@ -526,6 +534,8 @@ export default function SystemAdmin() {
                             ...(u.id !== me.id && u.status !== 'invited' ? [{ label: 'Set password', onSelect: () => setPasswordFor(u) }] : []),
                             { label: 'Subscription and payments', onSelect: () => setPlanFor(u) },
                             ...(u.follower ? [] : [{ label: u.can_import ? 'Stop plan import' : 'Allow plan import', onSelect: () => setImport(u, !u.can_import) }]),
+                            // The account named in the server's settings is always one, and nobody takes their own away.
+                            ...(!u.follower && !u.is_system_owner && u.id !== me.id && u.status === 'active' ? [{ label: u.is_system_admin ? 'Stop being system admin' : 'Make system admin', onSelect: () => setSystemAdmin(u, !u.is_system_admin) }] : []),
                             ...(!u.is_system_admin && u.status !== 'pending' && u.status !== 'invited'
                               ? [{ label: u.status === 'active' ? 'Turn off account' : 'Turn on account', onSelect: () => setStatus(u, u.status === 'active' ? 'disabled' : 'active') }]
                               : []),
@@ -689,6 +699,7 @@ export default function SystemAdmin() {
           </h2>
           {settings && <AccessibilityCard settings={settings} run={run} />}
           {settings && <PlayImportCard settings={settings} run={run} />}
+          {settings && <CoachLibraryCard settings={settings} run={run} />}
           <SavedVideoCard run={run} />
             </>
           )}

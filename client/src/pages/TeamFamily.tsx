@@ -2,13 +2,26 @@
 // which parts each kind of follower gets, the plays and resources picked out for them, and what
 // the coaches write to them.
 import { Fragment, useEffect, useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../App';
 import { MentionArea, MentionText, useFocusPost } from '../components/Mentions';
-import { api, type Audience, type FamilyKind, type FamilySection, type FamilySettings, type TeamPost, type StreamPerson } from '../api';
+import { api, previewPath, PREVIEW_FROM_KEY, type Audience, type FamilyKind, type FamilySection, type FamilySettings, type TeamPost, type StreamPerson } from '../api';
 import type { Team } from '../types';
 import { SubTabs } from '../components/cx';
 
+/** Opens a team's page as a parent finds it, for someone who runs the team, with a way back to where they were. */
+export function usePortalPreview() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  return (teamId: number) => {
+    try {
+      sessionStorage.setItem(PREVIEW_FROM_KEY, location.pathname + location.search);
+    } catch {
+      // Without it, leaving the preview goes to the front page.
+    }
+    navigate(previewPath(teamId));
+  };
+}
 const KINDS: [FamilyKind, string][] = [
   ['parent', 'Parents'],
   ['family', 'Family'],
@@ -175,6 +188,7 @@ export function FamilyPageCard({ team, canEdit }: { team: Team; canEdit: boolean
   // A link to a message on the board ("you were mentioned") opens the board itself.
   const [params] = useSearchParams();
   const me = useApp().user.name;
+  const seeAsParent = usePortalPreview();
   const [view, setView] = useState<View>(params.get('view') === 'messages' ? 'messages' : 'access');
   const [show, setShow] = useState<'news' | 'board'>(params.get('show') === 'board' ? 'board' : 'news');
   const [title, setTitle] = useState('');
@@ -226,6 +240,9 @@ export function FamilyPageCard({ team, canEdit }: { team: Team; canEdit: boolean
     <div className="card tf">
       <div className="card-head">
         <h2>Access &amp; permissions</h2>
+        <button type="button" className="btn small" title="See the team's page as a parent does. Nothing you do there is saved." onClick={() => seeAsParent(team.id)}>
+          Preview portal
+        </button>
       </div>
       <p className="muted small">
         What each kind of person on {team.name} can see and do. Coaches and helpers can do everything here, always. The tag beside each line says what turning it on gives a parent, a relative or a friend: most are to look at only. Parents, family and friends each have their own page for the team, and you choose what it opens to them. They can never change the team.

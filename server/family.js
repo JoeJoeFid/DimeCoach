@@ -19,6 +19,8 @@ import { publicBase } from './invites.js';
 import { scoreOfPlan } from './games.js';
 import { liveNow } from './streams.js';
 import { livePlays } from './liveFeed.js';
+import { orgAccess } from './orgs.js';
+import { isSystemAdmin } from './auth.js';
 
 const addColumn = (table, column, ddl) => {
   if (!all(`PRAGMA table_info(${table})`).some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
@@ -228,6 +230,25 @@ function follow(userId, ref) {
   const kind = FAMILY_KINDS.includes(c.kind) ? c.kind : 'friend';
   return { team, kind, players, settings: settingsOf(team), can: settingsOf(team).access[kind] };
 }
+/** How a preview of a team's page is named in an address: who to be, then the team's number. */
+const PREVIEW = /^preview__(parent|family|friend)__(\d+)$/;
+/** The made-up player a preview's parent or relative is here for; a friend has none. No real player has this number, so nothing of a real family's shows. */
+const SAMPLE_PLAYER = { id: 0, name: 'Sample Player' };
+/**
+ * A team's page as one kind of follower would find it, for someone who runs the team: its owner,
+ * a coach on its staff, or an admin of its organization. They are nobody on the team's list, so
+ * nothing a real family wrote is shown as theirs, and `enter` lets them change nothing.
+ */
+function previewOf(req, ref) {
+  const { user } = req;
+  const m = PREVIEW.exec(String(ref ?? ''));
+  const team = m && get('SELECT * FROM teams WHERE id=?', Number(m[2]));
+  if (!team) return null;
+  const runs = team.owner_id === req.ownerId || get('SELECT 1 AS ok FROM team_staff WHERE team_id=? AND user_id=?', team.id, user.id) || orgAccess(user, team.id) || isSystemAdmin(user);
+  if (!runs) return null;
+  const settings = settingsOf(team);
+  return { team, kind: m[1], players: m[1] === 'friend' ? [] : [SAMPLE_PLAYER], settings, can: settings.access[m[1]], preview: `preview__${m[1]}__${team.id}` };
+}
 /**
  * The days a team's players are away that have not all passed, soonest first. `own` is the players
  * the reader speaks for: theirs can be taken back by them. With `only`, nothing of anyone else's is told.
@@ -387,7 +408,12 @@ export function mountFamily(app) {
     );
   });
   const enter = (req, res) => {
-    const f = follow(req.user.id, req.params.id);
+    const f = PREVIEW.test(req.params.id) ? previewOf(req, req.params.id) : follow(req.user.id, req.params.id);
+    // A preview is for looking: nothing done in it is kept.
+    if (f?.preview && req.method !== 'GET') {
+      res.status(403).json({ error: 'This is a preview. Nothing you do here is saved.' });
+      return null;
+    }
     if (!f) res.status(404).json({ error: 'You are not on this team’s list of parents, family and friends. Ask its coach to add you.' });
     return f;
   };
@@ -411,16 +437,20 @@ export function mountFamily(app) {
     const f = enter(req, res);
     if (!f) return;
     const { team, can, settings } = f;
+    // In a preview the reader is nobody on the team's list.
+    const me = f.preview ? 0 : req.user.id;
     res.json({
-      team: { id: team.id, slug: slugOf(team), name: team.name, sport: sportOf(team), season: team.season || '', logo: team.logo || '', organization: team.community_id ? get('SELECT name FROM communities WHERE id=?', team.community_id)?.name || '' : '', coaches: coachesOf(team) },
-      me: { kind: f.kind, players: f.players.map((p) => p.name), ...(can.contact ? { contact: myContact(req.user.id, team.id) } : {}) },
+      ...(f.preview ? { preview: f.kind } : {}),
+      team: { id: team.id, slug: f.preview || slugOf(team), name: team.name, sport: sportOf(team), season: team.season || '', logo: team.logo || '', organization: team.community_id ? get('SELECT name FROM communities WHERE id=?', team.community_id)?.name || '' : '', coaches: coachesOf(team) },
+      me: { kind: f.kind, players: f.players.map((p) => p.name), ...(can.contact ? { contact: f.preview ? { name: 'Sample Parent', email: 'parent@example.com', phone: '' } : myContact(me, team.id) } : {}) },
       // What they have said about whether each of their players can come, by the schedule's name for the thing.
       availability: can.schedule && can.availability ? { players: f.players.map((p) => ({ id: p.id, name: p.name })), marks: all('SELECT player_id, key, status, note FROM availability WHERE team_id=? AND player_id IN (' + (f.players.map((p) => p.id).join(',') || 'NULL') + ')', team.id), away: awayOf(team.id, f.players, true) } : null,
       // How many videos from the Filmroom have been shared with this person.
-      film: filmFor(req.user.id, team.id).length,
+      film: f.preview ? 0 : filmFor(me, team.id).length,
       // Live video: whether this person may watch or broadcast, and whether something is going out now.
       video: (() => {
-        const mine = all('SELECT can_watch, can_broadcast FROM team_contacts WHERE team_id=? AND user_id=?', team.id, req.user.id);
+        // A preview shows what their kind is given, with nothing set for one person alone.
+        const mine = f.preview ? [{ can_watch: 1, can_broadcast: 0 }] : all('SELECT can_watch, can_broadcast FROM team_contacts WHERE team_id=? AND user_id=?', team.id, me);
         // Live video is open to their kind of follower, and has not been turned off for them alone.
         const watch = !!can.live && mine.some((c) => c.can_watch);
         // Broadcasting is open to their kind of follower, or was given to them alone.
@@ -436,8 +466,8 @@ export function mountFamily(app) {
           }))
         : [],
       schedule: can.schedule ? scheduleOf(team, can) : [],
-      news: can.news ? postsOf(team.id, 'news', req.user.id, f.kind) : [],
-      board: can.board ? postsOf(team.id, 'board', req.user.id) : [],
+      news: can.news ? postsOf(team.id, 'news', me, f.kind) : [],
+      board: can.board ? postsOf(team.id, 'board', me) : [],
       // The names that can be written with "@" on the board.
       board_people: can.board ? boardNames(team) : [],
       // Shut to their kind, homework set for their own players by name still reaches them.

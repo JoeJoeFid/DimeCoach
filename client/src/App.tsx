@@ -567,7 +567,8 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
   if (leaving) return <div className="page muted">Loading…</div>;
   // Choosing a team comes first: after signing in, when asked for from the menu, and whenever no team is chosen.
   // Someone with no team of their own who is on a team they follow stays there.
-  const following = !state.team && !picking && /^\/portal\/[^/]+/.test(location.pathname);
+  // So does someone looking at their team's page as a parent would, whatever team they have open.
+  const following = /^\/portal\/preview__/.test(location.pathname) || (!state.team && !picking && /^\/portal\/[^/]+/.test(location.pathname));
   if (following) return <FamilyApp user={user} onChanged={onChanged} />;
   // Someone running an organization with no team of their own open stays in it, wherever a link took them.
   if (theOrg && !picking && !orgPage && !state.team && !printing) return <Navigate to={`/org/${theOrg.id}`} replace />;
@@ -653,7 +654,7 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
           <Route path="/messages" element={<Messages />} />
           <Route path="/chat" element={<ChatPage />} />
           <Route path="/chat/:id" element={<ChatPage />} />
-          <Route path="/coach-library" element={<CoachLibraryPage />} />
+          {data?.coach_library !== false && <Route path="/coach-library" element={<CoachLibraryPage />} />}
           <Route path="/communities" element={<Communities />} />
           <Route path="/communities/:id" element={<CommunityPage />} />
           <Route path="/org/:id" element={<CommunityPage />} />
@@ -662,6 +663,8 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
       )}
     </Routes>
   );
+  /** What an administrator has put away for everyone is not in the menu. */
+  const inMenu = (n: NavItem) => n.to !== '/coach-library' || data?.coach_library !== false;
   const navLink = (n: NavItem) => (
     <NavLink key={n.to} to={n.to} end={n.end} title={navFolded ? n.label : undefined}>
       <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -695,12 +698,15 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
       ...l,
       active: onOrgPage && l.tabs.includes(tabNow),
       badge: l.key === 'people' ? (seen?.waiting ?? 0) : l.key === 'community' || l.key === 'library' ? (seen?.pending ?? 0) : 0,
+      // What the number counts, said when it is pointed at. These are things left to do, not news, so they do not pulse.
+      hint: l.key === 'people' ? 'waiting for a team' : 'shared and waiting for approval',
+      steady: true,
       // Each press is told apart, so a section pressed again opens fresh.
       go: () => navigate(`${home}?tab=${l.tab}`, { state: { fresh: Date.now() } }),
     }));
     const mine = [
-      { key: '/messages', label: 'Inbox', icon: icons.messages, active: location.pathname === '/messages', badge: communityUnread, go: () => navigate('/messages') },
-      { key: '/chat', label: 'Chat', icon: icons.chat, active: location.pathname.startsWith('/chat'), badge: chatUnread, go: () => navigate('/chat') },
+      { key: '/messages', label: 'Inbox', icon: icons.messages, active: location.pathname === '/messages', badge: communityUnread, hint: 'unread', steady: false, go: () => navigate('/messages') },
+      { key: '/chat', label: 'Chat', icon: icons.chat, active: location.pathname.startsWith('/chat'), badge: chatUnread, hint: 'unread in your chats', steady: false, go: () => navigate('/chat') },
     ];
     const line = (l: (typeof mine)[number]) => (
       <a
@@ -719,9 +725,9 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
         </svg>
         {l.label}
         {l.badge > 0 && (
-          <span className="nav-badge">
+          <span className={`nav-badge ${l.steady ? 'steady' : ''}`} title={`${l.badge} ${l.hint}`}>
             {l.badge > 9 ? '9+' : l.badge}
-            <span className="sr-only"> new</span>
+            <span className="sr-only"> {l.hint}</span>
           </span>
         )}
       </a>
@@ -852,7 +858,7 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
               {NAV_GROUPS.map((g) => (
                 <div className="nav-group" key={g.title} role="group" aria-label={g.title}>
                   <span className="side-label">{g.title}</span>
-                  {g.items.map(navLink)}
+                  {g.items.filter(inMenu).map(navLink)}
                 </div>
               ))}
               {/* For a coach who is also a parent on someone else's team. */}
@@ -875,7 +881,7 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
               title: g.title,
               icon: g.icon,
               active: g.also?.test(location.pathname),
-              items: g.items.map((n) => ({
+              items: g.items.filter(inMenu).map((n) => ({
                 key: n.to,
                 label: n.label,
                 icon: n.icon,

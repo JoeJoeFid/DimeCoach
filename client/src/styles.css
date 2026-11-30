@@ -7898,6 +7898,10 @@ fieldset.perm-list:disabled .check.perm {
   line-height: 1;
   animation: nav-pulse 1.8s ease-out infinite;
 }
+/* A count of things left to do, not of news: it stays still. */
+.nav-badge.steady {
+  animation: none;
+}
 .nav-badge.still {
   margin-left: 8px;
   vertical-align: 2px;
@@ -26035,4 +26039,54 @@ body {
     margin-inline: -40px;
     padding-inline: 40px;
   }
+}
+
+/* A coach looking at a team's page as a parent would: a band across the top that says so, lime behind dark text. */
+.fam-preview {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 10px 40px;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.fam-preview p {
+  margin: 0;
+  flex: 1 1 260px;
+}
+.fam-preview p strong {
+  margin-right: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 12px;
+}
+@media (max-width: 900px) {
+  .fam-preview {
+    padding: 10px 16px;
+  }
+}
+.org-preview {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.org-preview-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.org-preview-row .input {
+  flex: 1 1 200px;
+  max-width: 320px;
+}
+
+/* A quick tour of a part of the app, opened from its "i". */
+.tour-video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-sm);
+  background: #000;
 }

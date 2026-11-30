@@ -3,7 +3,7 @@
 // belongs to nobody, so what is published does not change or vanish when the original does. Packs
 // are named collections of published things.
 import { all, get, run, tx } from './db.js';
-import { isSystemAdmin } from './auth.js';
+import { coachLibraryShown, isSystemAdmin } from './auth.js';
 import { copyDrill, copyPlan, copyPlay, drillView, planView, playView, summaryOf, tagNames, titleOf } from './communities.js';
 
 const str = (v, max = 200) => String(v ?? '').slice(0, max).trim();
@@ -102,6 +102,8 @@ export function mountCoachLibrary(app) {
   };
 
   // --- For every coach ----------------------------------------------------------
+  // Put away by an administrator, it is there for nobody but them.
+  app.use('/api/coach-library', (req, res, next) => (coachLibraryShown() || isSystemAdmin(req.user) ? next() : res.status(404).json({ error: 'The coach library is not available.' })));
   app.get('/api/coach-library', (req, res) => res.json(listOut(req)));
   app.get('/api/coach-library/items/:id', (req, res) => {
     const at = found(req, res);

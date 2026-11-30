@@ -7,7 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEve
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { SharedPlay } from '../api';
 import Chat, { useChatUnread } from '../components/Chat';
-import { api, listenLive, type AvailabilityMark, type AwayTime, type FamilyDay, type FamilyKind, type FamilyResource, type FamilyTeam, type FollowedTeam, type TeamPost, type User } from '../api';
+import { api, listenLive, previewPath, PREVIEW_FROM_KEY, setPreviewing, type AvailabilityMark, type AwayTime, type FamilyDay, type FamilyKind, type FamilyResource, type FamilyTeam, type FollowedTeam, type TeamPost, type User } from '../api';
 import { fmtClock, fmtDateShort, parseClock, todayISO } from '../util';
 import { Field, Modal } from '../components/bits';
 import { SharedPreview } from '../components/community';
@@ -158,13 +158,37 @@ const sideGroups = (): { title: string; /** For its button in the bar across the
  * The frame around a follower's team: the same menu down the side that a coach has, with only
  * the parts of the team's page the coaches have opened to them.
  */
-function FamilyFrame({ frame, team, as, tabs, tab, go, onAccount, children }: { frame: Frame; team?: FamilyTeam['team']; /** What the person is to the team, for the top of the menu. */ as?: FamilyKind | 'guest'; tabs: [Tab, string, number?][]; tab: Tab; go: (t: Tab) => void; /** Opens the person's account, once the team is known. */ onAccount?: () => void; children: ReactNode }) {
+/** What a preview adds to the frame: who the page is being seen as, and the ways to change that and to leave. */
+interface Preview {
+  kind: FamilyKind;
+  pick: (k: FamilyKind) => void;
+  exit: () => void;
+}
+const PREVIEW_AS: [FamilyKind, string][] = [
+  ['parent', 'Parent'],
+  ['family', 'Family'],
+  ['friend', 'Friend'],
+];
+/** A part of the page that is each person's own, and so has nothing to show in a preview. */
+function NotInPreview({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="empty">
+      <h2>{title}</h2>
+      <p>{children}</p>
+    </div>
+  );
+}
+
+function FamilyFrame({ frame, team, as, tabs, tab, go, onAccount, preview, children }: { frame: Frame; /** Set while a coach looks at the page as a follower would. */ preview?: Preview; team?: FamilyTeam['team']; /** What the person is to the team, for the top of the menu. */ as?: FamilyKind | 'guest'; tabs: [Tab, string, number?][]; tab: Tab; go: (t: Tab) => void; /** Opens the person's account, once the team is known. */ onAccount?: () => void; children: ReactNode }) {
   const navigate = useNavigate();
   // Unread messages light up Messages in the menu, as they do for a coach.
-  const chatUnread = useChatUnread();
-  const [unread, setUnread] = useState(0);
+  const ownChatUnread = useChatUnread();
+  const [ownUnread, setUnread] = useState(0);
+  // A preview's made-up parent has no messages: the coach's own counts are not theirs.
+  const chatUnread = preview ? 0 : ownChatUnread;
+  const unread = preview ? 0 : ownUnread;
   // The same count goes on the app's icon, where it has one.
-  useAppBadge(unread + chatUnread);
+  useAppBadge(ownUnread + ownChatUnread);
   useEffect(() => {
     const look = () => api.messages().then((n) => setUnread(n.unread), () => {});
     look();
@@ -226,9 +250,11 @@ function FamilyFrame({ frame, team, as, tabs, tab, go, onAccount, children }: { 
           <strong>{team?.name ?? 'Your teams'}</strong>
           {as && <span className="org-now-tag">{TAG[as]}</span>}
           {team && <span className="muted small">{[team.sport, team.season].filter(Boolean).join(' · ')}</span>}
-          <button type="button" className="btn small" onClick={() => navigate('/portal')}>
-            Switch team
-          </button>
+          {!preview && (
+            <button type="button" className="btn small" onClick={() => navigate('/portal')}>
+              Switch team
+            </button>
+          )}
         </div>
         <nav className="side-nav" aria-label="Main">
           {item('home', NAV_ICONS.dashboard)}
@@ -242,12 +268,20 @@ function FamilyFrame({ frame, team, as, tabs, tab, go, onAccount, children }: { 
             ) : null;
           })}
         </nav>
-        <div className="side-foot fam-foot">
-          <button type="button" className="btn small" onClick={frame.onNewTeam}>
-            + New team
-          </button>
-          <UserMenu user={frame.user} onPassword={frame.onPassword} onAccount={onAccount} onSignOut={frame.onSignOut} />
-        </div>
+        {preview ? (
+          <div className="side-foot fam-foot">
+            <button type="button" className="btn small" onClick={preview.exit}>
+              Exit preview
+            </button>
+          </div>
+        ) : (
+          <div className="side-foot fam-foot">
+            <button type="button" className="btn small" onClick={frame.onNewTeam}>
+              + New team
+            </button>
+            <UserMenu user={frame.user} onPassword={frame.onPassword} onAccount={onAccount} onSignOut={frame.onSignOut} />
+          </div>
+        )}
       </aside>
       {/* The same menu for a tablet or phone, drawn by what draws a coach's. */}
       <BottomNav
@@ -261,7 +295,16 @@ function FamilyFrame({ frame, team, as, tabs, tab, go, onAccount, children }: { 
             return found ? [{ key: t, label: found[1], icon, active: tab === t, go: () => go(t), badge: t === 'inbox' ? unread : t === 'chat' ? chatUnread : 0 }] : [];
           }),
         }))}
-        profile={(close, install) => (
+        profile={(close, install) => preview ? (
+          <BottomRow
+            icon="M15 6l-6 6 6 6"
+            label="Exit preview"
+            onClick={() => {
+              close();
+              preview.exit();
+            }}
+          />
+        ) : (
           <>
             <div className="bn-team">
               <div>
@@ -293,7 +336,27 @@ function FamilyFrame({ frame, team, as, tabs, tab, go, onAccount, children }: { 
           </>
         )}
       />
-      <main className="main">{children}</main>
+      <main className="main">
+        {preview && (
+          <div className="fam-preview" role="status">
+            <p>
+              <strong>Preview</strong>
+              {team ? `This is what ${preview.kind === 'parent' ? 'a parent' : preview.kind === 'family' ? 'family' : 'a friend'} of ${team.name} sees.` : 'This is what the team’s followers see.'} Nothing you do here is saved.
+            </p>
+            <div className="seg" role="group" aria-label="See the page as">
+              {PREVIEW_AS.map(([k, word]) => (
+                <button key={k} type="button" className={preview.kind === k ? 'on' : ''} aria-pressed={preview.kind === k} onClick={() => preview.pick(k)}>
+                  {word}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="btn small" onClick={preview.exit}>
+              Exit preview
+            </button>
+          </div>
+        )}
+        {children}
+      </main>
     </div>
   );
 }
@@ -401,18 +464,42 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
   useEffect(() => {
     if (slug && slug !== id) navigate({ pathname: `/portal/${slug}`, search: window.location.search }, { replace: true });
   }, [slug, id, navigate]);
+  // A coach looking at the page as a follower would: who as, and for which team, is in the address.
+  const asked0 = /^preview__(parent|family|friend)__(\d+)$/.exec(id);
+  const previewKind = asked0 ? (asked0[1] as FamilyKind) : undefined;
+  const previewTeam = asked0 ? Number(asked0[2]) : 0;
+  // While they look, nothing that would change the team or their own account is sent.
+  useLayoutEffect(() => {
+    setPreviewing(!!previewKind);
+    return () => setPreviewing(false);
+  }, [previewKind]);
+  const preview: Preview | undefined = previewKind && {
+    kind: previewKind,
+    pick: (k) => navigate({ pathname: previewPath(previewTeam, k), search: window.location.search }, { replace: true }),
+    exit: () => {
+      let from = '/';
+      try {
+        from = sessionStorage.getItem(PREVIEW_FROM_KEY) || '/';
+        sessionStorage.removeItem(PREVIEW_FROM_KEY);
+      } catch {
+        // Without it, the way out is the front page.
+      }
+      navigate(from);
+    },
+  };
   useEffect(() => {
     setData(null);
     setError('');
     load();
-    api.followedTeams().then((t) => setOthers(t.length - 1), () => {});
+    if (!previewKind) api.followedTeams().then((t) => setOthers(t.length - 1), () => {});
     // A score that moves while the page is open shows without loading it again.
     window.addEventListener('dime:news', load);
     return () => window.removeEventListener('dime:news', load);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
   const framed = (inner: ReactNode, team?: FamilyTeam['team'], tabs: [Tab, string, number?][] = [], tab: Tab = 'home', go: (t: Tab) => void = () => {}) =>
     frame ? (
-      <FamilyFrame frame={frame} team={team} as={team ? data?.me.kind : undefined} tabs={tabs} tab={tab} go={go} onAccount={team ? () => setDetails(true) : undefined}>
+      <FamilyFrame frame={frame} preview={preview} team={team} as={team ? data?.me.kind : undefined} tabs={tabs} tab={tab} go={go} onAccount={team && !preview ? () => setDetails(true) : undefined}>
         {inner}
       </FamilyFrame>
     ) : (
@@ -424,9 +511,15 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
         <div className="card">
           <h2>This team's page is not open to you</h2>
           <p className="muted">{error}</p>
-          <Link className="btn" to="/portal">
-            Your teams
-          </Link>
+          {preview ? (
+            <button type="button" className="btn" onClick={preview.exit}>
+              Exit preview
+            </button>
+          ) : (
+            <Link className="btn" to="/portal">
+              Your teams
+            </Link>
+          )}
         </div>
       </div>,
     );
@@ -590,12 +683,12 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
         </>
       )}
 
-      {tab === 'schedule' && <Schedule days={data.schedule} today={today} teamId={team.id} availability={data.availability} onMarks={(marks) => setData((d) => (d && d.availability ? { ...d, availability: { ...d.availability, marks } } : d))} onAway={(away) => setData((d) => (d && d.availability ? { ...d, availability: { ...d.availability, away } } : d))} />}
+      {tab === 'schedule' && <Schedule preview={!!preview} days={data.schedule} today={today} teamId={team.id} availability={data.availability} onMarks={(marks) => setData((d) => (d && d.availability ? { ...d, availability: { ...d.availability, marks } } : d))} onAway={(away) => setData((d) => (d && d.availability ? { ...d, availability: { ...d.availability, away } } : d))} />}
       {details && (frame || data.me.contact) && <MyDetails teamId={team.id} email={frame?.user.email} password={!!frame} contact={data.me.contact} onClose={() => setDetails(false)} onSaved={(contact) => setData((d) => (d ? { ...d, me: { ...d.me, contact } } : d))} />}
-      {tab === 'film' && <SharedFilms teamId={team.id} openId={Number(params.get('share')) || undefined} />}
+      {tab === 'film' && (preview ? <NotInPreview title="Filmroom">Video you share with someone from the Filmroom shows here. Each person sees only what was shared with them, so the preview has none.</NotInPreview> : <SharedFilms teamId={team.id} openId={Number(params.get('share')) || undefined} />)}
       {tab === 'messages' && <Messages teamId={id} data={data} me={frame?.user.name} start={params.get('show') === 'board' || !can.news ? 'board' : 'news'} setBoard={(board) => setData({ ...data, board })} />}
-      {tab === 'chat' && frame && <Chat me={frame.user} openId={Number(params.get('chat')) || 0} onOpen={openChat} />}
-      {tab === 'stats' && frame && <MyStats />}
+      {tab === 'chat' && frame && (preview ? <NotInPreview title="Chat">Each person’s own chats show here: the team’s chat, where it is open to them, and any they start with other people.</NotInPreview> : <Chat me={frame.user} openId={Number(params.get('chat')) || 0} onOpen={openChat} />)}
+      {tab === 'stats' && frame && (preview ? <NotInPreview title="Stats">Each person’s own stats show here: the games they have scored themselves.</NotInPreview> : <MyStats />)}
       {tab === 'video' &&
         (() => {
           // Two ways to follow a game. Whichever this person has; play by play first when a game is being scored and no video is out.
@@ -613,11 +706,12 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
                   </button>
                 </div>
               )}
-              {mode === 'plays' ? <LivePlays teamId={id} teamName={team.name} /> : <GameVideo teamId={team.id} />}
+              {mode === 'plays' ? <LivePlays teamId={id} teamName={team.name} /> : preview ? <NotInPreview title="Game video">{data.video.broadcast ? 'A game’s video plays here while it is being broadcast, and this person can broadcast one themselves.' : 'A game’s video plays here while it is being broadcast.'} It is left out of the preview.</NotInPreview> : <GameVideo teamId={team.id} />}
             </>
           );
         })()}
-      {tab === 'inbox' && frame && (
+      {tab === 'inbox' && frame && preview && <NotInPreview title="Messages">Each person’s own inbox shows here: what the coaches and the app have sent them.</NotInPreview>}
+      {tab === 'inbox' && frame && !preview && (
         <Inbox
           user={frame.user}
           onUserChanged={frame.onChanged}
@@ -1016,11 +1110,16 @@ function MyDetails({ teamId, contact, email, password, onClose, onSaved }: { tea
   );
 }
 
-function Schedule({ days, today, teamId, availability, onMarks, onAway }: { days: FamilyDay[]; today: string; teamId: number; availability: FamilyTeam['availability']; onMarks: (m: AvailabilityMark[]) => void; onAway: (a: AwayTime[]) => void }) {
+function Schedule({ days, today, teamId, availability, onMarks, onAway, preview }: { /** A coach trying the page out: what they press shows, and is not kept. */ preview?: boolean; days: FamilyDay[]; today: string; teamId: number; availability: FamilyTeam['availability']; onMarks: (m: AvailabilityMark[]) => void; onAway: (a: AwayTime[]) => void }) {
   /** What was said about a player for a day, under the day's own name or that of the event it was written for. */
   const markOf = (d: FamilyDay, playerId: number) => availability?.marks.find((m) => m.player_id === playerId && (m.key === d.key || (!!d.alt && m.key === d.alt)));
   const say = async (d: FamilyDay, playerId: number, status: 'in' | 'out') => {
     const now = markOf(d, playerId);
+    if (preview) {
+      const key = now?.key ?? d.key;
+      const rest = (availability?.marks ?? []).filter((m) => !(m.player_id === playerId && m.key === key));
+      return onMarks(now?.status === status ? rest : [...rest, { ...now, player_id: playerId, key, status } as AvailabilityMark]);
+    }
     try {
       // Pressing the one already chosen takes it back.
       onMarks((await api.setAvailability(teamId, { player_id: playerId, key: now?.key ?? d.key, status: now?.status === status ? '' : status })).marks);

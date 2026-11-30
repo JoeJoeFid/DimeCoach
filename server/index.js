@@ -6,7 +6,7 @@ import { all, get, run, tx } from './db.js';
 import { seedIfEmpty, seedSport } from './seed.js';
 import { ImportError, analyzePlan, claudeStatus, manualPrompt, parseDraft } from './ai.js';
 import { CalendarError, fetchCalendar, normalizeCalendarUrl, sharedOpening, validZone, withoutOpening } from './calendar.js';
-import { mountAuth, requireImport, isSystemAdmin } from './auth.js';
+import { coachLibraryShown, mountAuth, requireImport, isSystemAdmin } from './auth.js';
 import { mountCoachLibrary } from './coachLibrary.js';
 import { mountCommunities } from './communities.js';
 import { mountOrgPublic, mountOrgs } from './orgs.js';
@@ -119,6 +119,8 @@ app.get('/api/bootstrap', (req, res) => {
     keyboard_access: get("SELECT value FROM system_settings WHERE key='keyboard_access'")?.value === '1',
     // Whether this person may bring a play in from another designer's PDF.
     play_import: canImportPlays(req.user),
+    // Whether the coach library is in the menu. Put away, a system administrator still has it, to keep it up.
+    coach_library: coachLibraryShown() || isSystemAdmin(req.user),
     // The teams this person follows as a parent, family or a friend.
     following: followingCount(req.user.id),
     // The organizations this person belongs to, to choose from beside their teams. Anyone but a plain member helps run it.

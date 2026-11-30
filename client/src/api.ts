@@ -5,7 +5,19 @@ import type { Drill, ImportDraft, InviteInfo, Item, Plan, PlanKind, PlanSummary,
 /** Fired when the server says the session is gone, so the app can show the sign-in screen. */
 export const SIGNED_OUT_EVENT = 'practiceplan:signed-out';
 
+/** Whether a coach is looking at a team's page as a parent would. */
+let previewing = false;
+/** While a coach looks at a team's page as a parent would, nothing is sent that would change anything. */
+export const setPreviewing = (on: boolean) => {
+  previewing = on;
+};
+/** Where "Preview portal" takes someone who runs a team: the team's page as one kind of follower finds it. */
+export const previewPath = (teamId: number, kind: FamilyKind = 'parent') => `/portal/preview__${kind}__${teamId}`;
+/** Where "Exit preview" goes back to. */
+export const PREVIEW_FROM_KEY = 'pp.previewFrom';
+
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
+  if (previewing && method !== 'GET' && url !== '/auth/logout') throw new Error('This is a preview. Nothing you do here is saved.');
   const res = await fetch('/api' + url, {
     method,
     // A delete still on its way when the tab closes is allowed to finish.
@@ -101,6 +113,8 @@ export interface Bootstrap {
   keyboard_access: boolean;
   /** Whether this person may bring a play in from another play designer's PDF. */
   play_import: boolean;
+  /** Whether the coach library is in the menu. An administrator can put it away for everyone. */
+  coach_library: boolean;
 }
 
 /** Whether the Claude Code program is installed on this computer for automatic plan import. */
@@ -124,6 +138,8 @@ export interface User {
   can_import: boolean;
   /** The one account that runs the whole system: other people's accounts and their upload space. */
   is_system_admin: boolean;
+  /** The one account that is always a system administrator, and gave the others theirs. */
+  is_system_owner?: boolean;
   /** Has Dime Coach in their own right, as set by the system administrator. It is also what lets an account that only follows teams start a team of its own. */
   paid: boolean;
   /** The last day of the period the account is paid for, as YYYY-MM-DD, or '' when it is not paid. */
@@ -1245,6 +1261,8 @@ export interface FamilyResource {
 }
 /** A team as one of its followers sees it. A part they may not see comes back empty. */
 export interface FamilyTeam {
+  /** Present when a coach is looking at the page as this kind of follower would: nothing in it is theirs, and nothing is saved. */
+  preview?: FamilyKind;
   team: { id: number; slug: string; name: string; sport: string; season: string; /** Its logo as a picture, or ''. */ logo: string; organization: string; coaches: { name: string; title: string }[] };
   /** Its finished games, for the record of wins and losses. Empty where games are not told to this person. */
   record: RecordGame[];
@@ -1281,6 +1299,8 @@ export interface AdminSettings {
   keyboard_access: boolean;
   /** Bringing a play in from a PDF: on for everyone, or only for the system administrator. */
   play_import: boolean;
+  /** Whether the coach library is shown to everyone. */
+  coach_library: boolean;
   registration_enabled: boolean;
   registration_open: boolean;
   mailer: { configured: boolean; transport: string };
@@ -1337,7 +1357,7 @@ export const api = {
   /** Takes the disk copy away from every file that is also in R2. */
   clearDiskUploads: () => req<UploadStorage & { cleared: number; kept: number }>('POST', '/system/uploads/clear-disk', {}),
   systemSetDefaults: (b: { default_cap_mb: number }) => req<SystemState>('PUT', '/system/settings', b),
-  systemUpdateUser: (id: number, b: { upload_cap_mb?: number | null; is_admin?: boolean; password?: string; must_change?: boolean }) => req<SystemState>('PUT', `/system/users/${id}`, b),
+  systemUpdateUser: (id: number, b: { upload_cap_mb?: number | null; is_admin?: boolean; system_admin?: boolean; password?: string; must_change?: boolean }) => req<SystemState>('PUT', `/system/users/${id}`, b),
   storage: () => req<StorageSpace>('GET', '/storage'),
   /** First visit only: fills an empty site from a backup file made by another copy of Dime Coach. */
   restore: async (file: File, setupToken: string) => {
@@ -1613,7 +1633,7 @@ export const api = {
   addTier: (b: { name: string; features: Partial<Record<FeatureKey, boolean>> }) => req<TierList>('POST', '/system/tiers', b),
   updateTier: (id: number, b: { name?: string; features?: Partial<Record<FeatureKey, boolean>> }) => req<TierList>('PUT', `/system/tiers/${id}`, b),
   deleteTier: (id: number) => req<TierList>('DELETE', `/system/tiers/${id}`),
-  adminSetSettings: (b: { registration_mode?: AdminSettings['registration_mode']; keyboard_access?: boolean; play_import?: boolean }) => req<AdminSettings>('PUT', '/admin/settings', b),
+  adminSetSettings: (b: { registration_mode?: AdminSettings['registration_mode']; keyboard_access?: boolean; play_import?: boolean; coach_library?: boolean }) => req<AdminSettings>('PUT', '/admin/settings', b),
   mailRules: () => req<MailRules>('GET', '/admin/mail-rules'),
   addMailRule: (d: MailRuleDraft) => req<MailRules>('POST', '/admin/mail-rules', d),
   updateMailRule: (id: number, d: MailRuleDraft | { enabled: boolean }) => req<MailRules>('PUT', `/admin/mail-rules/${id}`, d),

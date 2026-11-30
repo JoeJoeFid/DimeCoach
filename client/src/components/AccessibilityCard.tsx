@@ -37,6 +37,35 @@ export default function AccessibilityCard({ settings, run }: { settings: AdminSe
 }
 
 /** Who may bring a play in from another play designer's PDF: only the system administrator, or everyone. */
+/** Whether the coach library is in everyone's menu. */
+export function CoachLibraryCard({ settings, run }: { settings: AdminSettings; run: (fn: () => Promise<unknown>, done?: string) => void }) {
+  const app = useApp();
+  return (
+    <div className="card">
+      <h2>Coach library</h2>
+      <label className="check setting">
+        <input
+          type="checkbox"
+          checked={settings.coach_library}
+          onChange={(e) =>
+            run(
+              async () => {
+                await api.adminSetSettings({ coach_library: e.target.checked });
+                await app.reload();
+              },
+              e.target.checked ? 'The coach library is back in everyone’s menu.' : 'The coach library is put away for everyone.',
+            )
+          }
+        />
+        <span>
+          <strong>Show the coach library to everyone</strong>
+          <span className="muted small">Turned off, it leaves every coach’s menu and cannot be opened. System administrators still see it, so it can be kept up while it is put away. Nothing in it is deleted.</span>
+        </span>
+      </label>
+    </div>
+  );
+}
+
 export function PlayImportCard({ settings, run }: { settings: AdminSettings; run: (fn: () => Promise<unknown>, done?: string) => void }) {
   const app = useApp();
   return (
