@@ -26420,3 +26420,41 @@ body {
 .fav-btn.on {
   border-color: var(--warn);
 }
+
+/* A plan's title, with practice or game to its right, level with the box and not its label. */
+.plan-title-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.plan-title-row > .field {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.plan-kind {
+  flex: none;
+  align-self: flex-end;
+}
+
+/* A practice's discussion: editing and deleting a message are small signs beside Reply. */
+.pd-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.pd-icon:hover,
+.pd-icon:focus-visible {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.pd-icon.danger:hover,
+.pd-icon.danger:focus-visible {
+  color: var(--danger, #c0392b);
+}

@@ -123,13 +123,17 @@ function Node({
             Reply
           </button>
           {p.mine && !editing && (
-            <button type="button" className="link small cm-reply-del" onClick={() => setEditing(true)}>
-              Edit
+            <button type="button" className="pd-icon" aria-label="Edit your message" title="Edit" onClick={() => setEditing(true)}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 20l1-4.500L16.500 4l3.500 3.500L8.500 19zM14.500 6l3.500 3.500" />
+              </svg>
             </button>
           )}
           {p.can_delete && (
-            <button type="button" className="link small cm-reply-del" onClick={() => onDelete(p)}>
-              Delete
+            <button type="button" className="pd-icon danger" aria-label={`Delete ${p.mine ? 'your message' : `the message from ${p.by}`}`} title="Delete" onClick={() => onDelete(p)}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500M10 11v5M14 11v5" />
+              </svg>
             </button>
           )}
         </div>

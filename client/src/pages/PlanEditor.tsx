@@ -187,6 +187,17 @@ export default function PlanEditor() {
   const isHomework = plan.kind === 'homework';
   // A game has its own screen. A template or a homework sheet never does.
   const gameMode = plan.is_game && !plan.is_template && !isHomework;
+  // Practice or game: it stands to the right of the title, and says what it is by itself.
+  const kindSwitch = !isHomework && (
+    <div className="seg plan-kind" role="group" aria-label="Practice or game">
+      <button type="button" className={plan.is_game ? '' : 'on'} aria-pressed={!plan.is_game} onClick={() => update({ is_game: false })}>
+        Practice
+      </button>
+      <button type="button" className={plan.is_game ? 'on' : ''} aria-pressed={plan.is_game} onClick={() => update({ is_game: true })}>
+        Game
+      </button>
+    </div>
+  );
   // Which part of a game is showing. It is in the address, so a link can open the score or the video.
   const askedView = searchParams.get('view');
   const gameView: 'plan' | 'score' | 'video' = gameMode && (askedView === 'score' || askedView === 'video') ? askedView : 'plan';
@@ -552,6 +563,7 @@ export default function PlanEditor() {
                     <Field label="Title" grow>
                       <input className="input" value={plan.title} onChange={(e) => update({ title: e.target.value })} />
                     </Field>
+                    {kindSwitch}
                     <Field label="Opponent" grow>
                       <input className="input" value={plan.game?.opponent ?? ''} placeholder="Who you are playing" onChange={(e) => update({ game: { ...plan.game, opponent: e.target.value } })} />
                     </Field>
@@ -591,9 +603,12 @@ export default function PlanEditor() {
                 </div>
               ) : (
                 <>
-              <Field label={plan.is_template ? 'Template name' : 'Title'}>
-                <input className="input" value={plan.title} onChange={(e) => update({ title: e.target.value })} />
-              </Field>
+              <div className="plan-title-row">
+                <Field label={plan.is_template ? 'Template name' : 'Title'} grow>
+                  <input className="input" value={plan.title} onChange={(e) => update({ title: e.target.value })} />
+                </Field>
+                {kindSwitch}
+              </div>
               <div className="fields plan-when">
                 {!plan.is_template && (
                   <Field label={isHomework ? 'Date assigned' : 'Date'}>
@@ -622,19 +637,6 @@ export default function PlanEditor() {
                 </Field>
               )}
                 </>
-              )}
-              {!isHomework && (
-                <div className="field game-switch">
-                  <span className="field-label">This is a</span>
-                  <div className="seg" role="group" aria-label="Practice or game">
-                    <button type="button" className={plan.is_game ? '' : 'on'} aria-pressed={!plan.is_game} onClick={() => update({ is_game: false })}>
-                      Practice
-                    </button>
-                    <button type="button" className={plan.is_game ? 'on' : ''} aria-pressed={plan.is_game} onClick={() => update({ is_game: true })}>
-                      Game
-                    </button>
-                  </div>
-                </div>
               )}
               {/* Earlier ones are for building this one: what was done, and where the time went. */}
               <button type="button" className="btn small plan-previous-btn" onClick={() => setLookingBack(true)}>
