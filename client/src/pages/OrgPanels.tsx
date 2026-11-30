@@ -1,6 +1,7 @@
 // The organization side of a community: coach seats, leagues and teams, the schedule,
 // announcements, requirements, the record of what admins did, and the public page.
 // Each panel is one tab (or part of one) on the community page.
+import SeasonPicker from '../components/SeasonPicker';
 import { TopTabs } from '../components/TopTabs';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { api, type CommunityShare, type CommunityDetail, type Org, type OrgAnnouncement, type OrgAudience, type OrgCheck, type OrgGame, type OrgGames, type OrgLeague, type OrgPerson, type OrgSignup, type OrgSport, type OrgTeam, GENDER_WORD, type LeagueGender } from '../api';
@@ -2040,9 +2041,11 @@ function RolloverModal({ c, season, act, onClose }: { c: CommunityDetail; season
         <p className="muted small">
           The new season gets the same divisions and the same teams, new and empty. Rosters, practices and games are not carried over, since players move up: the old teams keep theirs.
         </p>
-        <Field label="Name of the new season">
-          <input className="input" required autoFocus maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="Spring 2027" />
-        </Field>
+        {/* Not a label: pressing between the choices would press the first of them. */}
+        <div className="field">
+          <span className="field-label">Name of the new season</span>
+          <SeasonPicker value={name} onChange={setName} label="Name of the new season" />
+        </div>
         <label className="check">
           <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Keep each team's coaches
         </label>
@@ -2050,7 +2053,9 @@ function RolloverModal({ c, season, act, onClose }: { c: CommunityDetail; season
           <input type="checkbox" checked={archive} onChange={(e) => setArchive(e.target.checked)} /> Archive {season.name}
         </label>
         <div className="modal-actions">
-          <button className="btn primary">Start the season</button>
+          <button className="btn primary" disabled={!name.trim()}>
+            Start the season
+          </button>
         </div>
       </form>
     </Modal>

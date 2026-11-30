@@ -1,5 +1,6 @@
 // Setting up a new program in four short steps: the sport and season, its divisions, how players
 // will come in, and a last look. Creating it makes the divisions and empty teams in one go.
+import SeasonPicker from '../components/SeasonPicker';
 import { useMemo, useState } from 'react';
 import { api, type LeagueGender, type Org, type ProgramDivision } from '../api';
 import { Field, InfoTip } from '../components/bits';
@@ -80,7 +81,7 @@ export function ProgramWizard({ c, org, act, seasonId: firstSeason = 0, onClose,
   const missing = (at: number) => {
     if (at === 0) {
       if (!sportName) return 'Choose the sport.';
-      if (!seasonLabel) return 'Name the season, such as "Winter 2027".';
+      if (!seasonLabel) return 'Choose the season, or write your own under "Custom".';
       if (season && org.sports.some((s) => s.season_id === season.id && s.name.toLowerCase() === sportName.toLowerCase())) return `${season.name} already has ${sportName}. Open it under Programs to add divisions.`;
       if (starts && ends && ends < starts) return 'The last day comes before the first.';
     }
@@ -186,9 +187,10 @@ export function ProgramWizard({ c, org, act, seasonId: firstSeason = 0, onClose,
               </Field>
             )}
             {!season && (
-              <Field label="Name of the season">
-                <input className="input" maxLength={60} placeholder="Winter 2027" value={seasonName} onChange={(e) => setSeasonName(e.target.value)} />
-              </Field>
+              <div className="field">
+                <span className="field-label">Name of the season</span>
+                <SeasonPicker value={seasonName} onChange={setSeasonName} label="Name of the season" />
+              </div>
             )}
             <Field label="First day (optional)">
               <input className="input" type="date" value={starts} onChange={(e) => setStarts(e.target.value)} />

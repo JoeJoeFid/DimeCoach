@@ -1,3 +1,4 @@
+import SeasonPicker from '../components/SeasonPicker';
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import LogoPlacer from '../components/LogoPlacer';
 import { useSearchParams } from 'react-router-dom';
@@ -7,6 +8,7 @@ import { useApp } from '../App';
 import type { Player, StaffMember, Team, TeamInvite, TeamPerm } from '../types';
 import { Field, Modal } from '../components/bits';
 import { TopTabs } from '../components/TopTabs';
+import OpponentsCard from './TeamOpponents';
 import SportIcon from '../components/SportIcon';
 import PageTitle from '../components/PageTitle';
 import { fmtSynced, roomyScreen } from '../util';
@@ -710,9 +712,11 @@ export function NewTeam({ onClose, onCreated }: { onClose: () => void; onCreated
         <Field label="Team name">
           <input className="input" autoFocus={!other && roomyScreen()} placeholder="5th grade boys" value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label="Season or year">
-          <input className="input" placeholder="2026-27" value={season} onChange={(e) => setSeason(e.target.value)} />
-        </Field>
+        {/* Not a label: pressing between the choices would press the first of them. */}
+        <div className="field">
+          <span className="field-label">Season or year</span>
+          <SeasonPicker value={season} onChange={setSeason} label="Season or year" />
+        </div>
       </div>
       {!have && kind && (
         <p className="muted small">
@@ -732,12 +736,13 @@ export function NewTeam({ onClose, onCreated }: { onClose: () => void; onCreated
   );
 }
 
-type TeamTab = 'team' | 'people' | 'family' | 'access' | 'schedule';
+type TeamTab = 'team' | 'people' | 'family' | 'access' | 'opponents' | 'schedule';
 const TABS: [TeamTab, string][] = [
   ['team', 'Team info & roster'],
   ['people', 'Coaches & helpers'],
   ['family', 'Parents & family'],
   ['access', 'Access & permissions'],
+  ['opponents', 'Opponents'],
   ['schedule', 'Schedule integration'],
 ];
 
@@ -956,6 +961,8 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
       )}
       {/* What coaches, parents, family and friends can each see and do, with the announcements and the live video settings beside it. */}
       {tab === 'access' && <FamilyPageCard team={team} canEdit={app.can('roster')} />}
+
+      {tab === 'opponents' && <OpponentsCard team={team} canEdit={app.can('plans')} />}
 
       {tab === 'schedule' && (
         <fieldset className="plain" disabled={!app.can('schedule')}>

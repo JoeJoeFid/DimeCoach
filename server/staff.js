@@ -122,6 +122,8 @@ function gate(req) {
       if (seg[2] === 'family') return seg[3] === 'posts' ? null : need('roster');
       // Position names are part of planning games.
       if (seg[2] === 'positions') return need('plans');
+      // Opponents come from the team's games, and are changed by whoever plans them.
+      if (seg[2] === 'opponents') return need('plans');
       if (seg[2] === 'players') return need('roster');
       // The parents, family and friends of the team go with its roster.
       if (seg[2] === 'contacts') return need('roster');

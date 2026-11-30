@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Tag } from '../types';
 
 export function TagChip({ tag, minutes }: { tag: Tag; minutes?: number }) {
@@ -99,10 +99,26 @@ export function MoreMenu({ items, label = 'More options', caret = false }: { ite
   /** True when there is not room for the list under the button, so it opens above it instead. */
   const [up, setUp] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  /** Where the list goes when it cannot hang from the button. */
+  const [place, setPlace] = useState<CSSProperties | undefined>(undefined);
   const toggle = () => {
     const r = root.current?.getBoundingClientRect();
     const needed = items.length * 38 + 24;
-    setUp(!!r && r.bottom + needed > window.innerHeight && r.top > needed);
+    const above = !!r && r.bottom + needed > window.innerHeight && r.top > needed;
+    setUp(above);
+    // Inside something that cuts off what hangs out of it, such as a table that scrolls sideways,
+    // the list is placed on the screen itself, from where the button is.
+    let clipped = false;
+    for (let el = root.current?.parentElement; el && el !== document.body; el = el.parentElement) {
+      const s = getComputedStyle(el);
+      if (/(auto|scroll|hidden|clip)/.test(s.overflowX + s.overflowY)) clipped = true;
+      // A moved or filtered box would become what "fixed" is measured from, so the usual place is kept.
+      if (s.transform !== 'none' || s.filter !== 'none') {
+        clipped = false;
+        break;
+      }
+    }
+    setPlace(clipped && r ? { position: 'fixed', right: Math.max(8, window.innerWidth - r.right), ...(above ? { top: 'auto', bottom: window.innerHeight - r.top + 6 } : { top: r.bottom + 6, bottom: 'auto' }) } : undefined);
     setOpen(!open);
   };
   useEffect(() => {
@@ -112,11 +128,21 @@ export function MoreMenu({ items, label = 'More options', caret = false }: { ite
     };
     window.addEventListener('pointerdown', away);
     window.addEventListener('keydown', away);
+    // Placed on the screen, it would stay put while the page moved under it.
+    // A scroll that was already under way when it opened does not count.
+    const since = Date.now();
+    const shut = () => Date.now() - since > 250 && setOpen(false);
+    if (place) {
+      window.addEventListener('scroll', shut, true);
+      window.addEventListener('resize', shut);
+    }
     return () => {
       window.removeEventListener('pointerdown', away);
       window.removeEventListener('keydown', away);
+      window.removeEventListener('scroll', shut, true);
+      window.removeEventListener('resize', shut);
     };
-  }, [open]);
+  }, [open, place]);
   if (items.length === 0) return null;
   return (
     <div className="more-menu" ref={root}>
@@ -134,7 +160,7 @@ export function MoreMenu({ items, label = 'More options', caret = false }: { ite
         )}
       </button>
       {open && (
-        <div className={`more-list ${up ? 'up' : ''}`} role="menu">
+        <div className={`more-list ${up ? 'up' : ''}`} role="menu" style={place}>
           {items.map((it) => (
             <button
               key={it.label}

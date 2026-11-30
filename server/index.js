@@ -30,6 +30,7 @@ import { mountStreams } from './streams.js';
 import { mountFilm } from './film.js';
 import { mountPush } from './push.js';
 import { mountChat } from './chat.js';
+import { mountOpponents } from './opponents.js';
 
 seedIfEmpty();
 
@@ -142,6 +143,7 @@ app.post('/api/sports', (req, res) => {
 
 // --- Teams ----------------------------------------------------------------
 const ownTeam = (req, teamId) => get('SELECT * FROM teams WHERE id=? AND owner_id=?', id(teamId), req.ownerId);
+mountOpponents(app, { ownTeam, notFound });
 
 app.post('/api/teams', (req, res) => {
   const b = req.body;

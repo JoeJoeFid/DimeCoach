@@ -26760,3 +26760,70 @@ body {
     padding-left: 10px;
   }
 }
+
+/* Naming a season: one press for the usual ones, or "Custom" and a box to write in. */
+.season-pick {
+  display: grid;
+  gap: 8px;
+}
+.season-pick .chips {
+  flex-wrap: wrap;
+}
+
+/* A team's opponents: one line each, opened to fill in. */
+.opp-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.opp-list li {
+  border-bottom: 1px solid var(--line);
+}
+.opp-list button {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 6px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.opp-list button:disabled {
+  cursor: default;
+}
+.opp-list button:not(:disabled):hover {
+  background: var(--surface-2);
+}
+.opp-name {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.opp-go {
+  color: var(--muted);
+}
+.opp-roster {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  justify-items: start;
+}
+.opp-roster-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.opp-player {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: 8px;
+  width: 100%;
+}

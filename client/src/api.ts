@@ -1287,6 +1287,18 @@ export interface FamilyTeam {
   resources: FamilyResource[];
   roster: { name: string; number: string }[];
 }
+/** A team the caller's team plays: named on a game, or added by hand. `id` is null until something is written about it. */
+export interface Opponent {
+  id: number | null;
+  name: string;
+  /** Where they are from: a town, school or club. */
+  home: string;
+  notes: string;
+  players: { number: string; name: string }[];
+  /** How many of the team's games name them, and the date of the latest. */
+  games: number;
+  last: string;
+}
 export interface TeamContacts {
   /** Whether this site can send email, and so invitations. */
   mail: boolean;
@@ -1690,6 +1702,10 @@ export const api = {
   events: (teamId: number, from: string) => req<ScheduleEvent[]>('GET', `/teams/${teamId}/events?from=${from}`),
 
   players: (teamId: number) => req<Player[]>('GET', `/teams/${teamId}/players`),
+  opponents: (teamId: number) => req<Opponent[]>('GET', `/teams/${teamId}/opponents`),
+  /** Saves one opponent. `was` is the name it had in the list, or '' for a new one. */
+  saveOpponent: (teamId: number, o: Pick<Opponent, 'name' | 'home' | 'notes' | 'players'> & { was: string }) => req<Opponent[]>('PUT', `/teams/${teamId}/opponents`, o),
+  deleteOpponent: (teamId: number, id: number) => req<Opponent[]>('DELETE', `/teams/${teamId}/opponents/${id}`),
   teamContacts: (teamId: number) => req<TeamContacts>('GET', `/teams/${teamId}/contacts`),
   teamFamily: (teamId: number) => req<FamilySettings>('GET', `/teams/${teamId}/family`),
   saveTeamFamily: (teamId: number, b: { access?: Partial<Record<FamilyKind, Partial<Record<FamilySection, boolean>>>>; plays?: number[]; drills?: number[]; resources?: string[] }) => req<FamilySettings>('PUT', `/teams/${teamId}/family`, b),

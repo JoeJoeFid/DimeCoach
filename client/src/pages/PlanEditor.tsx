@@ -1,3 +1,4 @@
+import { OpponentNames } from './TeamOpponents';
 import SportIcon from '../components/SportIcon';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEventHandler, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -549,8 +550,10 @@ export default function PlanEditor() {
                       <input className="input" value={plan.title} onChange={(e) => update({ title: e.target.value })} />
                     </Field>
                     {kindSwitch}
+                    {/* The team's opponents so far are offered as the name is typed. */}
+                    <OpponentNames teamId={plan.team_id} />
                     <Field label="Opponent" grow>
-                      <input className="input" value={plan.game?.opponent ?? ''} placeholder="Who you are playing" onChange={(e) => update({ game: { ...plan.game, opponent: e.target.value } })} />
+                      <input className="input" list="opponent-names" value={plan.game?.opponent ?? ''} placeholder="Who you are playing" onChange={(e) => update({ game: { ...plan.game, opponent: e.target.value } })} />
                     </Field>
                     <div className="field">
                       <span className="field-label">Where</span>
