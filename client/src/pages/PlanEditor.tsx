@@ -486,6 +486,7 @@ export default function PlanEditor() {
         {/* Sharing and printing are of the plan. A game's score and video have neither. */}
         {!plan.is_template && gameView === 'plan' && (
           <div className="plan-topbar-actions">
+            <PlanCollaborators planId={plan.id} />
             <button type="button" className="btn" title="Share: send it to coaches, put it in a community, or make a link" onClick={() => setSharing(true)}>
               <ShareIcon size={16} />
               Share
@@ -697,7 +698,6 @@ export default function PlanEditor() {
           {/* Coaches talk about the plan here, beside its details. A template is not a day anyone is planning, so it has none. */}
           {!plan.is_template && (
             <div className="plan-top-side">
-              <PlanCollaborators planId={plan.id} />
               <PlanDiscussion planId={plan.id} what={gameMode ? 'game' : isHomework ? 'homework sheet' : 'practice'} />
             </div>
           )}

@@ -162,7 +162,9 @@ function Node({
   );
 }
 
-/** Who can work on this plan with you: the team's owner and the people the team is shared with. */
+/** How many people are shown as a circle before the rest are counted. */
+const MOST_SHOWN = 5;
+/** Who can work on this plan with you: the team's owner and the people the team is shared with. Each is a circle with their initials. */
 export function PlanCollaborators({ planId }: { planId: number }) {
   const app = useApp();
   const [people, setPeople] = useState<PlanCollaborator[] | null>(null);
@@ -172,37 +174,42 @@ export function PlanCollaborators({ planId }: { planId: number }) {
   }, [planId]);
   // The owner, or a helper who manages the team, decides who is on it.
   const manages = !app.access || app.can('manage');
+  if (!people || people.length === 0) return null;
+  const hueOf = (name: string) => {
+    let n = 0;
+    for (const ch of name) n = (n * 31 + ch.charCodeAt(0)) % 360;
+    return n;
+  };
+  /** The first letters of the first and last names. */
+  const initials = (name: string) => {
+    const words = name.trim().split(/\s+/).filter(Boolean);
+    return ((words[0]?.[0] ?? '?') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase();
+  };
+  const said = (p: PlanCollaborator) => `${p.you ? `${p.name} (you)` : p.name} · ${p.role} · ${p.can_edit ? 'Can edit' : 'Can comment'}`;
+  // A long list is cut short, and the rest are named under the count.
+  const first = people.slice(0, MOST_SHOWN);
+  const rest = people.slice(MOST_SHOWN);
   return (
-    <section className="plan-collab" aria-label="Collaborators">
-      <div className="plan-collab-head">
-        <h2>
-          Collaborators {people && people.length > 0 && <span className="muted">({people.length})</span>}
-        </h2>
-        {manages && (
-          <Link className="link small" to="/teams?tab=people">
-            {people && people.length > 1 ? 'Manage' : 'Add a coach'}
-          </Link>
-        )}
-      </div>
-      {people === null ? (
-        <p className="muted small">Loading…</p>
-      ) : (
-        <ul>
-          {people.map((p) => (
-            <li key={p.id}>
-              <Avatar name={p.name} />
-              <span className="plan-collab-name">
-                <strong>{p.you ? 'You' : p.name}</strong>
-                <span className="muted small">{p.role}</span>
-              </span>
-              <span className={`plan-collab-can ${p.can_edit ? 'edit' : ''}`} title={p.can_edit ? 'Can change this plan and take part in the discussion' : 'Can read this plan and take part in the discussion'}>
-                {p.can_edit ? 'Can edit' : 'Can comment'}
-              </span>
-            </li>
-          ))}
-        </ul>
+    <ul className="plan-collab-dots" aria-label="Collaborators">
+      {first.map((p) => (
+        // Hovering, or pressing on a phone, says who it is.
+        <li key={p.id} className="pc-dot" tabIndex={0} data-tip={said(p)} aria-label={said(p)} style={{ '--hue': hueOf(p.name) } as React.CSSProperties}>
+          <span aria-hidden="true">{initials(p.name)}</span>
+        </li>
+      ))}
+      {rest.length > 0 && (
+        <li className="pc-dot more" tabIndex={0} data-tip={rest.map((p) => p.name).join(', ')} aria-label={`And ${rest.map((p) => p.name).join(', ')}`}>
+          <span aria-hidden="true">+{rest.length}</span>
+        </li>
       )}
-    </section>
+      {manages && (
+        <li>
+          <Link className="pc-dot add" to="/teams?tab=people" data-tip={people.length > 1 ? 'Manage who is on the team' : 'Add a coach'} aria-label={people.length > 1 ? 'Manage who is on the team' : 'Add a coach'}>
+            <span aria-hidden="true">+</span>
+          </Link>
+        </li>
+      )}
+    </ul>
   );
 }
 

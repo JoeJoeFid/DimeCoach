@@ -26458,3 +26458,77 @@ body {
 .pd-icon.danger:focus-visible {
   color: var(--danger, #c0392b);
 }
+
+/* Who is on the plan: a row of circles with initials, to the left of Share. Hovering one, or pressing it, says who. */
+.plan-collab-dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pc-dot {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: hsl(var(--hue) 42% 42%);
+  color: #fff;
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  cursor: default;
+}
+.pc-dot.more {
+  background: var(--surface-2);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+}
+.pc-dot.add {
+  background: none;
+  color: var(--ink-2);
+  border: 1px dashed var(--line-strong);
+  font-size: 1rem;
+  cursor: pointer;
+}
+.pc-dot.add:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.pc-dot::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  width: max-content;
+  max-width: 260px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.35;
+  white-space: normal;
+  opacity: 0;
+  pointer-events: none;
+}
+.pc-dot:hover::after,
+.pc-dot:focus-visible::after,
+.pc-dot:focus::after {
+  opacity: 1;
+}
+/* On a phone the circles sit at the left, so what they say opens to the right and stays on the screen. */
+@media (max-width: 700px) {
+  .pc-dot::after {
+    right: auto;
+    left: 0;
+    max-width: min(260px, 70vw);
+  }
+}
