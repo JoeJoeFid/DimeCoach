@@ -56,13 +56,14 @@ const FAMILY_WORD: Record<string, string> = { parent: 'Parent', family: 'Family'
 const isFamily = (u: SystemUser) => u.follower || u.follows.length > 0;
 
 /** The columns the people can be put in order of. */
-type PeopleSort = 'person' | 'status' | 'active' | 'signins' | 'time' | 'used' | 'cap';
+type PeopleSort = 'person' | 'paid' | 'status' | 'active' | 'signins' | 'time' | 'used' | 'cap';
 /** The word a person's status shows, for putting them in order of it. */
 const statusWord = (u: SystemUser) =>
   u.status === 'disabled' ? 'Turned off' : u.status === 'invited' ? 'Invited' : u.status === 'pending' ? 'Signing up' : u.presence === 'active' ? 'Active' : u.presence === 'inactive' ? 'Inactive' : u.sign_ins === 0 ? 'Never signed in' : 'Logged out';
 /** What a person is worth in a column. Someone with nothing to show there comes below everyone who has. */
 function sortOf(u: SystemUser, key: PeopleSort): string | number {
   if (key === 'person') return u.name || u.email;
+  if (key === 'paid') return u.paid ? 1 : 0;
   if (key === 'status') return statusWord(u);
   if (key === 'active') {
     if (u.status === 'invited' || u.status === 'pending') return 0;
@@ -491,6 +492,7 @@ export default function SystemAdmin() {
                 <thead>
                   <tr>
                     {head('person', 'Person')}
+                    {head('paid', 'Paid')}
                     {head('status', 'Status')}
                     {head('active', 'Last active')}
                     {head('signins', 'Sign-ins', true)}
@@ -512,12 +514,6 @@ export default function SystemAdmin() {
                           <span className="muted small">{u.email}</span>
                           <span className="badges">
                             {u.is_system_admin && <span className="kind system">System admin</span>}
-                            {u.paid && (
-                              <span className="kind paid" title={u.paid_until ? `Paid until ${u.paid_until}` : undefined}>
-                                {u.plan ? `Paid · ${u.plan.name}` : 'Paid'}
-                                {u.paid_until ? ` · to ${u.paid_until.slice(0, 7)}` : ''}
-                              </span>
-                            )}
                             {u.can_import && <span className="kind">Plan import</span>}
                             {u.id === me.id && <span className="kind">You</span>}
                             {/* Everything they are, each with where: a coach of one team can be a parent on another. */}
@@ -536,6 +532,16 @@ export default function SystemAdmin() {
                             ))}
                           </span>
                         </span>
+                      </td>
+                      <td>
+                        {u.paid ? (
+                          <span className="kind paid" title={u.paid_until ? `Paid until ${u.paid_until}` : undefined}>
+                            {u.plan ? `Paid · ${u.plan.name}` : 'Paid'}
+                            {u.paid_until ? ` · to ${u.paid_until.slice(0, 7)}` : ''}
+                          </span>
+                        ) : (
+                          <span className="muted">—</span>
+                        )}
                       </td>
                       <td>
                         <StatusCell u={u} />
@@ -604,6 +610,7 @@ export default function SystemAdmin() {
                           </span>
                         </span>
                       </td>
+                      <td className="muted">—</td>
                       <td>
                         <span className="status-cell">
                           <span className="presence waiting" title={w.invited_at ? 'Sent an invitation by the team’s coach and has not made an account yet' : 'On the team’s list, and not sent an invitation'}>
@@ -623,7 +630,7 @@ export default function SystemAdmin() {
                   )}
                   {shownUsers.length + shownWaiting.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="muted">
+                      <td colSpan={9} className="muted">
                         Nobody here yet.
                       </td>
                     </tr>
