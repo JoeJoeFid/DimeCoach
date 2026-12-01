@@ -14,7 +14,7 @@ import { featureGate } from './tiers.js';
 import { leagueGameFor } from './orgScores.js';
 import { mountPlanSends, mountPlanSendsPublic } from './planSends.js';
 import { mountItemShares, mountItemSharesPublic } from './itemShares.js';
-import { followingCount, mountFamily, mountFamilyCoach } from './family.js';
+import { announceGame, followingCount, gameAudience, mountFamily, mountFamilyCoach } from './family.js';
 import { mountContacts } from './contacts.js';
 import { mountInviteAsks } from './inviteAsks.js';
 import { mountLive } from './live.js';
@@ -659,6 +659,36 @@ app.put('/api/plans/:id', (req, res) => {
   });
   res.json(planOut(get('SELECT * FROM plans WHERE id=?', p.id)));
 });
+// Tells the team about a game as it now stands: who it is against, when and where, and what the coaches wrote for parents.
+app.post('/api/plans/:id/notify', (req, res) => {
+  const p = ownPlan(req, req.params.id);
+  const team = p && get('SELECT * FROM teams WHERE id=?', p.team_id);
+  if (!team || !p.is_game || p.is_template) return notFound(res);
+  const g = parse(p.game_json, {}) || {};
+  const clock = (t) => {
+    const m = /^(\d{1,2}):(\d{2})/.exec(String(t || ''));
+    return m ? `${Number(m[1]) % 12 || 12}:${m[2]} ${Number(m[1]) < 12 ? 'AM' : 'PM'}` : '';
+  };
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') ? new Date(`${p.date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) : '';
+  const opponent = str(g.opponent).trim();
+  const versus = opponent ? `${g.side === 'away' ? 'at' : 'vs.'} ${opponent}` : '';
+  const side = { home: 'Home game', away: 'Away game', neutral: 'Neutral site' }[g.side] || '';
+  const lines = [
+    [versus || str(p.title).trim(), side].filter(Boolean).join(' · '),
+    [day, clock(g.arrive) && `arrive by ${clock(g.arrive)}`, clock(p.start_time) && `starts ${clock(p.start_time)}`].filter(Boolean).join(', '),
+    str(p.location).trim() && `Where: ${str(p.location).trim()}`,
+    str(g.uniform).trim() && `Uniform: ${str(g.uniform).trim()}`,
+    str(g.bring).trim() && `Bring: ${str(g.bring).trim()}`,
+    str(g.parent_notes).trim() && `\n${str(g.parent_notes).trim()}`,
+  ].filter(Boolean);
+  const message = { title: `Game update: ${str(p.title).trim() || versus || 'game'}`.slice(0, 120), body: lines.join('\n') };
+  // Asked only what would be sent, and to whom: nothing goes out.
+  if (req.body.preview === true) return res.json({ ...message, to: gameAudience(team) });
+  const problem = announceGame(team, req.user, message);
+  if (problem) return res.status(400).json({ error: problem });
+  res.json({ ok: true });
+});
+
 app.delete('/api/plans/:id', (req, res) => {
   run('DELETE FROM plans WHERE id=? AND owner_id=?', id(req.params.id), req.ownerId);
   res.json({ ok: true });

@@ -33,6 +33,7 @@ export default function GamePlanner({
   actions,
   onChange,
   onPractice,
+  notes,
 }: {
   plan: Plan;
   players: Player[];
@@ -43,6 +44,8 @@ export default function GamePlanner({
   onChange: (game: GamePlan) => void;
   /** Goes back to the practice screen for this plan. */
   onPractice: () => void;
+  /** The coaches' own notes for the day, drawn where the game plan starts. */
+  notes: ReactNode;
 }) {
   const app = useApp();
   const kind = sportKind(app.sport?.name);
@@ -54,6 +57,9 @@ export default function GamePlanner({
   const lineup = segments.map((_, i) => game.lineup?.[i] ?? []);
   const roster = players.filter((p) => p.active);
   const here = availablePlayers(players, game);
+  const statusOf = (id: number) => (game.availability || {})[String(id)] ?? 'in';
+  // Everyone on the roster, with anyone marked out moved to the bottom.
+  const rows = [...roster.filter((p) => statusOf(p.id) !== 'out'), ...roster.filter((p) => statusOf(p.id) === 'out')];
   const nameOf = (id: number) => players.find((p) => p.id === id)?.name ?? 'Removed player';
   const [fromCalendar, setFromCalendar] = useState('');
 
@@ -177,6 +183,12 @@ export default function GamePlanner({
 
   return (
     <div className="plan-column game-plan">
+      {/* What this part is, and that none of it reaches parents: only the details at the top are sent. */}
+      <div className="gp-prep">
+        <strong>Coach prep</strong>
+        <span className="gp-prep-tag">Not sent to parents</span>
+        <span className="muted small">The lineup, keys and notes here are for the coaches. "Notify team" sends only the details at the top.</span>
+      </div>
       <div className="plan-column-head">
         <h2 className="plan-column-title">
           {game.opponent ? `${game.side === 'away' ? 'at' : 'vs.'} ${game.opponent}` : 'Game plan'}
@@ -195,33 +207,8 @@ export default function GamePlanner({
       {fromCalendar && <p className="banner ok">{fromCalendar}</p>}
 
       <div className="gp-grid">
-        <Card title="Who is here" hint="Anyone marked out is left off the lineup.">
-          {roster.length === 0 ? (
-            <p className="muted small">
-              There is nobody on the roster yet. <Link to="/teams">Add players</Link> to plan a lineup.
-            </p>
-          ) : (
-            <ul className="gp-avail">
-              {roster.map((p) => {
-                const status = (game.availability || {})[String(p.id)] ?? 'in';
-                return (
-                  <li key={p.id} className={status}>
-                    <span className="gp-avail-name">
-                      {p.number && <b>{p.number}</b>}
-                      {p.name}
-                    </span>
-                    <span className="seg" role="group" aria-label={`Is ${p.name} playing`}>
-                      {(['in', 'late', 'out'] as const).map((s) => (
-                        <button key={s} type="button" className={status === s ? 'on' : ''} aria-pressed={status === s} onClick={() => setStatus(p.id, s)}>
-                          {s[0].toUpperCase() + s.slice(1)}
-                        </button>
-                      ))}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+        <Card title="Coach notes" hint="Only the coaches see these.">
+          {notes}
         </Card>
 
         <Card title="Keys to the game" hint="Three short points each. These print large on the bench card.">
@@ -252,7 +239,7 @@ export default function GamePlanner({
                   className="btn small"
                   onClick={async () => {
                     if (!lineup.some((x) => x.length > 0)) return;
-                    if (await confirmDialog({ title: 'Clear the whole lineup?', body: 'Everyone is taken off in every stretch, along with their positions. Who is here, and the rest of the game plan, stays.', confirmLabel: 'Clear the lineup', danger: true }))
+                    if (await confirmDialog({ title: 'Clear the whole lineup?', body: 'Everyone is taken off in every stretch, along with their positions. Who is in, late or out, and the rest of the game plan, stays.', confirmLabel: 'Clear the lineup', danger: true }))
                       set({ lineup: [], spots: [] });
                   }}
                 >
@@ -345,8 +332,10 @@ export default function GamePlanner({
             )}
             {editingNames && <span className="muted small">Separate them with commas, in the order you want them listed. They become this team's names for every game.</span>}
           </div>
-          {here.length === 0 ? (
-            <p className="muted small">Nobody is marked as here yet.</p>
+          {roster.length === 0 ? (
+            <p className="muted small">
+              There is nobody on the roster yet. <Link to="/teams">Add players</Link> to plan a lineup.
+            </p>
           ) : (
             <div className="gp-lineup-wrap">
             <div className="table-scroll">
@@ -354,6 +343,7 @@ export default function GamePlanner({
                 <thead>
                   <tr>
                     <th>Player</th>
+                    <th className="gp-here-head">Playing</th>
                     {segments.map((s, i) => (
                       <th key={i} title={s.name}>
                         {s.label}
@@ -363,16 +353,32 @@ export default function GamePlanner({
                   </tr>
                 </thead>
                 <tbody>
-                  {here.map((p) => {
+                  {rows.map((p) => {
                     const time = playingTime(p.id, lineup, segments, subs);
+                    const status = statusOf(p.id);
                     return (
-                      <tr key={p.id}>
+                      <tr key={p.id} className={status}>
                         <th scope="row">
                           {p.number && <b>{p.number}</b>}
                           {p.name}
-                          {(game.availability || {})[String(p.id)] === 'late' && <span className="kind">Late</span>}
                         </th>
+                        <td className="gp-here">
+                          <span className="seg" role="group" aria-label={`Is ${p.name} playing`}>
+                            {(['in', 'late', 'out'] as const).map((s) => (
+                              <button key={s} type="button" className={status === s ? 'on' : ''} aria-pressed={status === s} onClick={() => setStatus(p.id, s)}>
+                                {s[0].toUpperCase() + s.slice(1)}
+                              </button>
+                            ))}
+                          </span>
+                        </td>
                         {segments.map((s, i) => {
+                          // Someone who is out is on in no stretch, and cannot be put on until they are back in.
+                          if (status === 'out')
+                            return (
+                              <td key={i} className="gp-out-cell" aria-label={`${p.name} is out`}>
+                                –
+                              </td>
+                            );
                           const on = lineup[i].includes(p.id);
                           const spot = spotOf(game, i, p.id);
                           // A position chosen before the names were changed stays selectable.
@@ -397,7 +403,7 @@ export default function GamePlanner({
                             </td>
                           );
                         })}
-                        <td className={`gp-time ${time.count === 0 ? 'none' : ''}`}>{time.text}</td>
+                        <td className={`gp-time ${time.count === 0 ? 'none' : ''}`}>{status === 'out' ? 'Out' : time.text}</td>
                       </tr>
                     );
                   })}
@@ -405,6 +411,7 @@ export default function GamePlanner({
                 <tfoot>
                   <tr>
                     <th scope="row">On at once</th>
+                    <td />
                     {segments.map((_, i) => {
                       const n = lineup[i].filter((id) => here.some((p) => p.id === id)).length;
                       return (

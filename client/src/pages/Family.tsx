@@ -1075,14 +1075,38 @@ function DayDetails({ day, onClose }: { day: FamilyDay; onClose: () => void }) {
               <dd>{day.summary.minutes} minutes</dd>
             </>
           )}
+          {day.info?.arrive && (
+            <>
+              <dt>Arrive by</dt>
+              <dd>{clock(day.info.arrive)}</dd>
+            </>
+          )}
+          {day.info?.uniform && (
+            <>
+              <dt>Uniform</dt>
+              <dd>{day.info.uniform}</dd>
+            </>
+          )}
+          {day.info?.bring && (
+            <>
+              <dt>Bring</dt>
+              <dd>{day.info.bring}</dd>
+            </>
+          )}
         </dl>
+        {day.info?.notes && (
+          <>
+            <h3>From the coaches</h3>
+            <p className="fam-game-notes">{day.info.notes}</p>
+          </>
+        )}
         {day.summary ? (
           <>
             <h3>What it covers</h3>
             <Parts day={day} />
           </>
         ) : (
-          !timesOf(day) && !day.location && <p className="muted small">The coaches have not shared more about this {KIND_WORD[day.kind].toLowerCase()}.</p>
+          !timesOf(day) && !day.location && !day.info && <p className="muted small">The coaches have not shared more about this {KIND_WORD[day.kind].toLowerCase()}.</p>
         )}
       </div>
       <div className="modal-actions">

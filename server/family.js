@@ -215,6 +215,24 @@ function removePost(teamId, postId) {
   run('DELETE FROM team_posts WHERE id=?', p.id);
 }
 
+/**
+ * Tells the team about a game: its coaches, and each kind of follower who is told when and where
+ * games are. It goes out as an announcement, so it is in their Messages and on the team's page.
+ * Answers with what is wrong, or nothing.
+ */
+export const announceGame = (team, user, { title, body }) => addPost(team, user, 'coach', 'news', { title, body, to: gameAudience(team) });
+/** Who is told about a game: the coaches, and each kind of follower the team tells when and where its games are. */
+export function gameAudience(team) {
+  const access = settingsOf(team).access;
+  return ['coach', ...FAMILY_KINDS.filter((k) => access[k].schedule && access[k].games)];
+}
+/** What the coaches wrote for parents about a game, where there is anything: when to arrive, what to wear and bring, and their notes. */
+function gameInfo(gameJson) {
+  const g = parse(gameJson, {}) || {};
+  const info = { arrive: str(g.arrive, 10), uniform: str(g.uniform, 300).trim(), bring: str(g.bring, 300).trim(), notes: str(g.parent_notes, 4000).trim() };
+  return Object.values(info).some(Boolean) ? info : null;
+}
+
 /** How many teams a person follows, for the menu. */
 export const followingCount = (userId) => get('SELECT COUNT(DISTINCT team_id) AS n FROM team_contacts WHERE user_id=?', userId).n;
 
@@ -384,7 +402,7 @@ function scheduleOf(team, can) {
   ).map((p) => ({
     // A practice the coach has planned ends when its last part does, as the coach's own schedule shows it.
     key: `p${p.id}`, kind: p.is_game ? 'game' : 'practice', title: p.title || 'Practice', date: p.date, start_time: p.start_time || '', end_time: !p.is_game && p.items > 0 && planLength(p.id) > 0 ? clockAfter(p.start_time, planLength(p.id)) : '', location: p.location || '',
-    plan: p.id, filled: p.items > 0 || (!!p.is_game && String(p.game_json || '').length > 2), event: false, alt: '',
+    plan: p.id, filled: p.items > 0 || (!!p.is_game && String(p.game_json || '').length > 2), event: false, alt: '', info: p.is_game ? gameInfo(p.game_json) : null,
   }));
   const filledFirst = [...list].sort((x, y) => Number(y.filled) - Number(x.filled));
   for (const ev of all('SELECT * FROM events WHERE team_id=? AND gone=0 AND date>=? ORDER BY date, start_time, id', team.id, from)) {
@@ -403,7 +421,7 @@ function scheduleOf(team, can) {
     } else
       list.push({
         key: `e${ev.id}`, kind: ev.kind, title: short || (ev.kind === 'game' ? 'Game' : ev.kind === 'practice' ? 'Practice' : 'Event'),
-        date: ev.date, start_time: ev.start_time || '', end_time: ev.end_time || '', location: ev.location || '', plan: 0, filled: true, event: true, alt: '',
+        date: ev.date, start_time: ev.start_time || '', end_time: ev.end_time || '', location: ev.location || '', plan: 0, filled: true, event: true, alt: '', info: null,
       });
   }
   return list
@@ -413,7 +431,7 @@ function scheduleOf(team, can) {
     .map(({ plan, filled: _filled, event: _event, ...d }) => ({ ...d, plan }))
     .map((d) => {
       // Without the details, a game is only a game on its day.
-      if (d.kind === 'game' && !can.games) return { key: d.key, alt: d.alt, kind: d.kind, title: 'Game', date: d.date, start_time: '', end_time: '', location: '', summary: null };
+      if (d.kind === 'game' && !can.games) return { key: d.key, alt: d.alt, kind: d.kind, title: 'Game', date: d.date, start_time: '', end_time: '', location: '', summary: null, info: null };
       const { plan, ...day } = d;
       // A game someone is scoring, or has scored, comes with its score.
       return { ...day, summary: plan && day.kind === 'practice' && can.practices ? practiceSummary(plan) : null, score: plan && day.kind === 'game' ? scoreOfPlan(plan) : null };

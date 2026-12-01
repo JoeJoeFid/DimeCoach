@@ -1068,6 +1068,8 @@ export interface FamilyDay {
   start_time: string;
   end_time: string;
   location: string;
+  /** What the coaches wrote for parents about a game: when to arrive ("17:00"), what to wear and bring, and their notes. */
+  info?: { arrive: string; uniform: string; bring: string; notes: string } | null;
   /** What a practice covers, when the coach shares that: its parts and how long each runs. */
   summary: { minutes: number; items: { title: string; minutes: number; rest: boolean }[] } | null;
   /** A game that is being scored, or was: the score, how far along it is, and each period's points. */
@@ -1817,6 +1819,9 @@ export const api = {
     is_game?: boolean;
     from_plan_id?: number;
   }) => req<Plan>('POST', '/plans', p),
+  notifyGame: (planId: number) => req<{ ok: true }>('POST', `/plans/${planId}/notify`, {}),
+  /** The message telling the team about a game, as it would go out, and the groups it would go to. Nothing is sent. */
+  previewGameNotice: (planId: number) => req<{ title: string; body: string; to: Audience[] }>('POST', `/plans/${planId}/notify`, { preview: true }),
   savePlan: (p: Plan) =>
     req<Plan>('PUT', `/plans/${p.id}`, { ...p, items: p.items.map(({ key: _key, ...rest }: Item) => rest) }),
   deletePlan: (id: number) => req('DELETE', `/plans/${id}`),

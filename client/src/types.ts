@@ -273,6 +273,10 @@ export interface GamePlan {
   arrive?: string;
   uniform?: string;
   bring?: string;
+  /** What the coaches wrote for parents about this game. Shown with the game on the team's page. */
+  parent_notes?: string;
+  /** The game's details as they stood when the team was last told about them. */
+  notified?: string;
   /** Players marked out or late, by player id. Anyone not listed is in. */
   availability?: Record<string, 'out' | 'late'>;
   subs?: Partial<GameSubs>;

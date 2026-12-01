@@ -19,6 +19,8 @@ import CategoryRows from '../components/CategoryRows';
 import PlanDiscussion, { PlanCollaborators } from '../components/PlanDiscussion';
 import Hit from '../components/Hit';
 import GamePlanner from '../components/GamePlanner';
+import { audienceWords } from './TeamFamily';
+import type { Audience } from '../api';
 import GameVideo from '../components/GameVideo';
 import { ScoreGameView } from './ScoreGame';
 import { SubTabs } from '../components/cx';
@@ -103,6 +105,11 @@ export default function PlanEditor() {
 
   // --- Autosave ---------------------------------------------------------
   const latest = useRef<Plan | null>(null);
+  // A game's details as they stood when it was opened, and telling the team about them.
+  const opened = useRef<{ id: number; details: string } | null>(null);
+  const [telling, setTelling] = useState(false);
+  const [told, setTold] = useState('');
+  const [gameNotice, setGameNotice] = useState<{ title: string; body: string; to: Audience[] } | null>(null);
   const version = useRef(0);
   const timer = useRef<number | undefined>(undefined);
 
@@ -425,6 +432,55 @@ export default function PlanEditor() {
     { label: 'Delete', onSelect: remove, danger: true },
   ];
   const sheet = isHomework ? 'homework sheet' : 'practice';
+  // The coaches' own notes for the day. On a practice they sit at the top; on a game, down with the game plan.
+  const coachNotes = (
+    <>
+      {gameMode ? (
+        // On a game the box they sit in is already headed "Coach notes".
+        <textarea className="input" rows={6} aria-label="Coach notes" placeholder="Jot down anything for this game: the focus, who is out, what to remember" value={plan.notes} onChange={(e) => update({ notes: e.target.value })} />
+      ) : (
+        <Field label="Notes">
+          <textarea className="input" rows={3} placeholder="Jot down anything for this day: the focus, who is out, what to bring" value={plan.notes} onChange={(e) => update({ notes: e.target.value })} />
+        </Field>
+      )}
+      <label className="check small">
+        <input type="checkbox" checked={plan.print_notes} onChange={(e) => update({ print_notes: e.target.checked })} />
+        Show these notes on the printed {gameMode ? 'game sheet' : sheet}
+      </label>
+    </>
+  );
+  // What the team is told about a game. The button to tell them is ready when this differs from what they were last told,
+  // or, for a game they were never told about, from how it stood when it was opened.
+  const details = JSON.stringify([plan.title, plan.date, plan.start_time, plan.location, plan.game?.opponent ?? '', plan.game?.side ?? '', plan.game?.arrive ?? '', plan.game?.uniform ?? '', plan.game?.bring ?? '', plan.game?.parent_notes ?? '']);
+  if (opened.current?.id !== plan.id) opened.current = { id: plan.id, details };
+  const toTell = details !== (plan.game?.notified ?? opened.current.details);
+  // Pressing the button shows the message first. Nothing goes out until it is confirmed there.
+  const notifyTeam = async () => {
+    setTelling(true);
+    setTold('');
+    try {
+      // What is on the screen is saved first, so the message says what the coach sees.
+      await flush();
+      setGameNotice(await api.previewGameNotice(plan.id));
+    } catch (e) {
+      setError(`Could not prepare the message: ${(e as Error).message}`);
+    }
+    setTelling(false);
+  };
+  const sendNotice = async () => {
+    setTelling(true);
+    try {
+      await flush();
+      await api.notifyGame(plan.id);
+      update({ game: { ...latest.current?.game, notified: details } });
+      setTold('The team was told.');
+      setGameNotice(null);
+    } catch (e) {
+      setError(`Could not notify the team: ${(e as Error).message}`);
+      setGameNotice(null);
+    }
+    setTelling(false);
+  };
   /** Fills this (empty) plan with a copy of another plan's items. The other plan is not changed. */
   const startFrom = (source: Plan) => {
     setItems(source.items.map((it) => ({ ...structuredClone(it), key: newKey() })));
@@ -588,6 +644,18 @@ export default function PlanEditor() {
                       <input className="input" value={plan.game?.bring ?? ''} placeholder="Water, both jerseys…" onChange={(e) => update({ game: { ...plan.game, bring: e.target.value } })} />
                     </Field>
                   </div>
+                  {/* Sends the game as it now stands to the team. Ready whenever something here has changed since they were last told. */}
+                  <div className="gh-notify">
+                    <button type="button" className="btn primary" disabled={!toTell || telling} onClick={notifyTeam}>
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M4.5 10v4h3l7 4V6l-7 4ZM17.5 9.5a3.5 3.5 0 0 1 0 5" />
+                      </svg>
+                      Notify team
+                    </button>
+                    <span className="muted small" role="status">
+                      {told || (toTell ? 'These details have changed since the team was last told.' : 'Change anything here, and you can tell the team.')}
+                    </span>
+                  </div>
                 </div>
               ) : (
                 <>
@@ -665,21 +733,24 @@ export default function PlanEditor() {
                 </div>
               )}
             </div>
-            <div className="plan-notes">
-              <Field label="Notes">
-                <textarea
-                  className="input"
-                  rows={3}
-                  placeholder="Jot down anything for this day: the focus, who is out, what to bring"
-                  value={plan.notes}
-                  onChange={(e) => update({ notes: e.target.value })}
-                />
-              </Field>
-              <label className="check small">
-                <input type="checkbox" checked={plan.print_notes} onChange={(e) => update({ print_notes: e.target.checked })} />
-                Show these notes on the printed {sheet}
-              </label>
-            </div>
+            {gameMode ? (
+              /* A game: what the coaches want parents to know. The coaches' own notes are down with the game plan. */
+              <div className="plan-notes">
+                <Field label="Parent notes">
+                  <textarea
+                    className="input"
+                    rows={3}
+                    maxLength={4000}
+                    placeholder="What parents should know about this game: parking, snacks, who to call"
+                    value={plan.game?.parent_notes ?? ''}
+                    onChange={(e) => update({ game: { ...plan.game, parent_notes: e.target.value } })}
+                  />
+                </Field>
+                <span className="muted small">Parents see these with the game on the team's page.</span>
+              </div>
+            ) : (
+              <div className="plan-notes">{coachNotes}</div>
+            )}
           </div>
         </div>
           {/* Coaches talk about the plan here, beside its details. A template is not a day anyone is planning, so it has none. */}
@@ -690,6 +761,23 @@ export default function PlanEditor() {
           )}
         </div>
 
+        {gameNotice && (
+          <Modal title="Notify the team" onClose={() => setGameNotice(null)}>
+            <p className="muted small">This message goes to {audienceWords(gameNotice.to)}. It lands in their Messages and shows on the team's page.</p>
+            <div className="notice-preview">
+              <strong>{gameNotice.title}</strong>
+              <p>{gameNotice.body}</p>
+            </div>
+            <div className="modal-actions">
+              <button type="button" className="btn" onClick={() => setGameNotice(null)}>
+                Cancel
+              </button>
+              <button type="button" className="btn primary" disabled={telling} onClick={sendNotice}>
+                Send to the team
+              </button>
+            </div>
+          </Modal>
+        )}
         <div hidden={gameView !== 'plan'} className={`plan-layout ${gameMode ? 'game' : ''}`}>
           {gameMode ? (
             <GamePlanner
@@ -699,6 +787,7 @@ export default function PlanEditor() {
               drills={libraryDrills}
               onChange={(game) => update({ game })}
               onPractice={() => update({ is_game: false })}
+              notes={coachNotes}
               actions={
                 <>
                   <MoreMenu items={moreItems} />

@@ -26861,3 +26861,83 @@ body {
 .fam-head-acts .cm-count {
   margin-left: 6px;
 }
+
+/* The lineup: whether each player is in, late or out is chosen on their own row. Anyone out sits at the bottom, greyed. */
+.gp-lineup .gp-here {
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+.gp-lineup .gp-here .seg button {
+  padding: 3px 9px;
+  font-size: 12px;
+}
+.gp-lineup .gp-here-head {
+  text-align: left;
+}
+.gp-lineup tr.out th,
+.gp-lineup tr.out .gp-out-cell,
+.gp-lineup tr.out .gp-time {
+  color: var(--muted);
+  opacity: 0.55;
+}
+.gp-lineup tr.out th {
+  text-decoration: line-through;
+}
+.gp-lineup .gp-out-cell {
+  text-align: center;
+}
+/* Telling the team about a game, under its details. */
+.gh-notify {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 4px;
+}
+.gh-notify .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.fam-game-notes {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The heading of a game's plan: it is the coaches' own, and is not sent to parents. */
+.gp-prep {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 8px;
+}
+.gp-prep strong {
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.gp-prep-tag {
+  padding: 2px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+/* The message as it will go out, shown before it is sent. */
+.notice-preview {
+  margin: 10px 0 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2, var(--surface));
+}
+.notice-preview p {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
