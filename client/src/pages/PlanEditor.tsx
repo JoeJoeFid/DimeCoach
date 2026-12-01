@@ -626,11 +626,11 @@ export default function PlanEditor() {
                     <Field label="Date">
                       <input className="input" type="date" value={plan.date} onChange={(e) => update({ date: e.target.value })} />
                     </Field>
-                    <Field label="Arrive by">
-                      <input className="input" type="time" value={plan.game?.arrive ?? ''} onChange={(e) => update({ game: { ...plan.game, arrive: e.target.value } })} />
-                    </Field>
                     <Field label="Start time">
                       <input className="input" type="time" value={plan.start_time} onChange={(e) => update({ start_time: e.target.value || '17:30' })} />
+                    </Field>
+                    <Field label="Arrive by">
+                      <input className="input" type="time" value={plan.game?.arrive ?? ''} onChange={(e) => update({ game: { ...plan.game, arrive: e.target.value } })} />
                     </Field>
                     <Field label="Location" grow>
                       <input className="input" value={plan.location} onChange={(e) => update({ location: e.target.value })} />
@@ -695,12 +695,14 @@ export default function PlanEditor() {
                 </>
               )}
               {/* Earlier ones are for building this one: what was done, and where the time went. */}
-              <button type="button" className="btn small plan-previous-btn" onClick={() => setLookingBack(true)}>
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.900" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M4 12a8 8 0 1 0 2.600-5.900M4 5v4.500h4.500M12 8v4.500l3 1.800" />
-                </svg>
-                See previous {isHomework ? 'homework' : 'practices'}
-              </button>
+              {!gameMode && (
+                <button type="button" className="btn small plan-previous-btn" onClick={() => setLookingBack(true)}>
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.900" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M4 12a8 8 0 1 0 2.600-5.900M4 5v4.500h4.500M12 8v4.500l3 1.800" />
+                  </svg>
+                  See previous {isHomework ? 'homework' : 'practices'}
+                </button>
+              )}
               {isHomework && !plan.is_template && (
                 <div className="assigned">
                   <span className="field-label">For</span>

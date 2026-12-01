@@ -187,7 +187,6 @@ export default function GamePlanner({
       <div className="gp-prep">
         <strong>Coach prep</strong>
         <span className="gp-prep-tag">Not sent to parents</span>
-        <span className="muted small">The lineup, keys and notes here are for the coaches. "Notify team" sends only the details at the top.</span>
       </div>
       <div className="plan-column-head">
         <h2 className="plan-column-title">
