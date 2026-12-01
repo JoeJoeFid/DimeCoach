@@ -237,7 +237,7 @@ export function OrgGuardians({ c, seasonId, leagues, teams, fail }: { c: Communi
                           </div>
                         ))}
                       </td>
-                      <td>{g.portal === 'joined' ? <Pill tone="ok">Has an account</Pill> : g.portal === 'invited' ? <Pill tone="warn">Invited</Pill> : <span className="muted small">{g.email ? 'Not invited' : 'No email address'}</span>}</td>
+                      <td>{g.portal === 'joined' ? <Pill tone="ok">Has an account</Pill> : g.portal === 'invited' ? <span className="small">Invited</span> : <span className="muted small">{g.email ? 'Not invited' : 'No email address'}</span>}</td>
                     </tr>
                   ))}
                 </tbody>
