@@ -1355,7 +1355,9 @@ function PlayerFamily({ player, contacts, hidden, canEdit, onAdd, onUnlink, onCl
 
 /** Adding a parent or family member to one player from the roster: someone new, or someone already on the team's list. */
 function AddPlayerFamily({ team, player, data, onClose, act }: { team: Team; player: Player; data: TeamContacts | null; onClose: () => void; act: (work: () => Promise<TeamContacts>, done?: string) => Promise<boolean> }) {
-  const [name, setName] = useState('');
+  const [first, setFirst] = useState('');
+  const [last, setLast] = useState('');
+  const name = [first.trim(), last.trim()].filter(Boolean).join(' ');
   const [email, setEmail] = useState('');
   const [kind, setKind] = useState<TeamContact['kind']>('parent');
   const [invite, setInvite] = useState(true);
@@ -1382,8 +1384,11 @@ function AddPlayerFamily({ team, player, data, onClose, act }: { team: Team; pla
           run(() => api.addTeamContact(team.id, { name, email, kind, player_ids: [player.id], invite: sending, note }), sending ? `${name || email} was added for ${player.name} and sent an invitation.` : `${name || email} was added for ${player.name}.`);
         }}
       >
-        <Field label="Name">
-          <input className="input" autoFocus value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
+        <Field label="First name">
+          <input className="input" autoFocus autoComplete="off" value={first} maxLength={60} onChange={(e) => setFirst(e.target.value)} />
+        </Field>
+        <Field label="Last name">
+          <input className="input" autoComplete="off" value={last} maxLength={60} onChange={(e) => setLast(e.target.value)} />
         </Field>
         <Field label="Email">
           <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -1405,7 +1410,7 @@ function AddPlayerFamily({ team, player, data, onClose, act }: { team: Team; pla
           <p className="muted small family-wide">Email is not set up on this site, so they are added without an invitation.</p>
         )}
         {data?.mail && invite && (
-          <label className="family-wide">
+          <label className="family-wide family-note">
             <span className="field-label">Add a note to the invitation (optional)</span>
             <textarea className="input" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
@@ -1415,7 +1420,7 @@ function AddPlayerFamily({ team, player, data, onClose, act }: { team: Team; pla
           <button type="button" className="btn" onClick={onClose}>
             Cancel
           </button>
-          <button className="btn primary" disabled={busy || (!name.trim() && !email.trim())}>
+          <button className="btn primary" disabled={busy || (!name && !email.trim())}>
             {sending ? 'Add and invite' : 'Add'}
           </button>
         </div>

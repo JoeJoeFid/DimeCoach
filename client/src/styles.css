@@ -27062,3 +27062,40 @@ body {
     display: none;
   }
 }
+
+/* Adding someone for a player: two boxes to a row, the note right across, and the button to link someone already here never off the edge. */
+.roster-add-form.family-add {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.family-note {
+  display: grid;
+  gap: 4px;
+}
+.family-note .input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.roster-add-existing .add-row {
+  flex-wrap: wrap;
+}
+.roster-add-existing .add-row .input {
+  flex: 1 1 220px;
+  max-width: 100%;
+}
+.roster-add-existing .add-row .btn {
+  flex: 0 1 auto;
+  max-width: 100%;
+  white-space: normal;
+}
+@media (max-width: 700px) {
+  .roster-add-form.family-add {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.roster-add-existing {
+  grid-template-columns: minmax(0, 1fr);
+}
+.roster-add-existing .add-row .input {
+  width: 0;
+  min-width: 0;
+}
