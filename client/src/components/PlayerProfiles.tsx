@@ -692,6 +692,7 @@ function SkillSettings({ summary, onClose, save }: { summary: ProfileSummary; on
   return (
     <Modal title="Skills and scale" onClose={onClose}>
       {error && <p className="error">{error}</p>}
+      <div className="fields stack pp-set">
       <div className="field">
         <span className="field-label">Players are rated with</span>
         <span className="seg" role="group" aria-label="Kind of scale">
@@ -728,7 +729,7 @@ function SkillSettings({ summary, onClose, save }: { summary: ProfileSummary; on
               </span>
             ))}
             {words.length < 10 && (
-              <button type="button" className="link small" onClick={() => setWords([...words, ''])}>
+              <button type="button" className="btn small pp-set-add" onClick={() => setWords([...words, ''])}>
                 + Add a level
               </button>
             )}
@@ -747,13 +748,14 @@ function SkillSettings({ summary, onClose, save }: { summary: ProfileSummary; on
             </span>
           ))}
           {skills.length < 12 && (
-            <button type="button" className="link small" onClick={() => setSkills([...skills, { name: '' }])}>
+            <button type="button" className="btn small pp-set-add" onClick={() => setSkills([...skills, { name: '' }])}>
               + Add a skill
             </button>
           )}
         </div>
       </div>
-      <p className="muted small">These are for the whole team. Ratings already given stay as they were given: after a change of scale they show with their old numbers, and a removed skill is no longer shown.</p>
+      </div>
+      <p className="muted small pp-set-note">These are for the whole team. Ratings already given stay as they were given: after a change of scale they show with their old numbers, and a removed skill is no longer shown.</p>
       <div className="modal-actions">
         <button type="button" className="btn" onClick={onClose}>
           Cancel

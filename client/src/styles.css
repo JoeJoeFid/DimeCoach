@@ -27838,3 +27838,26 @@ body {
 .pp-stats {
   grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
 }
+
+/* The skills and the scale: each part clear of the next, and a proper button to add to a list. */
+.pp-set {
+  gap: 18px;
+}
+.pp-set .seg {
+  align-self: flex-start;
+}
+.pp-set-list {
+  gap: 8px;
+}
+.pp-set-row {
+  align-items: center;
+}
+.pp-set-row .btn.ghost {
+  flex: none;
+}
+.pp-set-add {
+  margin-top: 2px;
+}
+.pp-set-note {
+  margin: 16px 0 0;
+}
