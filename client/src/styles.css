@@ -27765,3 +27765,76 @@ body {
 .pp-card {
   overflow: hidden;
 }
+
+/* The player whose profile is open: a tinted box round their line of the roster. */
+.pp-table tbody tr.on {
+  outline: 2px solid var(--accent-edge, var(--line-strong));
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+.pp-table tbody tr.on > td {
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+}
+/* The last player's profile, while the next one's is on its way. */
+.pp-grid.stale {
+  opacity: 0.5;
+  pointer-events: none;
+}
+/* Opened to rate: the skills are put ahead of the note. */
+.pp-ratings-first .pp-rate-field {
+  order: -1;
+}
+.pp-ratings-first > .field:first-child {
+  order: -2;
+}
+@media (min-width: 1100px) {
+  .pp-panel {
+    min-height: 620px;
+  }
+}
+
+/* The line for adding a player, over the roster. */
+.pp-add {
+  margin: 0 0 10px;
+}
+/* The skill profile: the shape, and beside it how often, how lately and how far. */
+.pp-profile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+.pp-profile-radar {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.pp-stats {
+  display: grid;
+  flex: 1 1 130px;
+  gap: 8px;
+  margin: 0;
+}
+.pp-stats > div {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.pp-stats dt {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.pp-stats dd {
+  margin: 2px 0 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.pp-stats small {
+  font-size: 0.74rem;
+  font-weight: 400;
+}
+.pp-up {
+  color: var(--good);
+}
+.pp-stats {
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+}

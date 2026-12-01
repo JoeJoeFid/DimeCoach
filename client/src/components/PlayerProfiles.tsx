@@ -34,10 +34,10 @@ const byNumber = (a: Player, b: Player) => {
 };
 const wide = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1100px)').matches;
 
-export default function RosterProfiles({ team, players, canEdit, canSee, onSave, onDelete }: { team: Team; players: Player[]; /** May change the roster, and so the profiles. */ canEdit: boolean; /** May see what coaches write about players. */ canSee: boolean; onSave: (p: Player) => void; onDelete: (p: Player) => void }) {
+export default function RosterProfiles({ team, players, canEdit, canSee, onSave, onAdd, onDelete }: { team: Team; players: Player[]; /** May change the roster, and so the profiles. */ canEdit: boolean; /** May see what coaches write about players. */ canSee: boolean; onSave: (p: Player) => void; /** Adds a player by name. */ onAdd: (name: string) => void; onDelete: (p: Player) => void }) {
   const [summary, setSummary] = useState<ProfileSummary | null>(null);
   const [error, setError] = useState('');
-  const [q, setQ] = useState('');
+  const [newName, setNewName] = useState('');
   const sorted = useMemo(() => [...players].sort(byNumber), [players]);
   // On a wide screen the first player is open from the start. On a narrow one the list comes first.
   const [openId, setOpenId] = useState<number | null>(() => (wide() ? (sorted[0]?.id ?? null) : null));
@@ -48,17 +48,31 @@ export default function RosterProfiles({ team, players, canEdit, canSee, onSave,
   }, [team.id, canSee]);
   useEffect(loadSummary, [loadSummary]);
 
-  const term = q.trim().toLowerCase();
-  const shown = sorted.filter((p) => !term || `${p.name} ${p.number} ${p.position}`.toLowerCase().includes(term));
+  const shown = sorted;
   const lastOf = (p: Player) => summary?.players.find((x) => x.player_id === p.id)?.last ?? null;
 
   return (
     <div className={`pp ${open ? 'has-open' : ''}`}>
       <div className="pp-list">
-        {players.length > 6 && <input className="input pp-search" type="search" placeholder="Search players" aria-label="Search players" value={q} onChange={(e) => setQ(e.target.value)} />}
+        {canEdit && (
+          <form
+            className="add-row pp-add"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!newName.trim()) return;
+              onAdd(newName.trim());
+              setNewName('');
+            }}
+          >
+            <input className="input grow" placeholder="Player name" aria-label="Name of a new player" value={newName} onChange={(e) => setNewName(e.target.value)} />
+            <button className="btn primary" type="submit" disabled={!newName.trim()}>
+              + Add player
+            </button>
+          </form>
+        )}
         {error && <p className="error">{error}</p>}
         {players.length === 0 ? (
-          <p className="muted">No players yet. Add them below or upload a roster file.</p>
+          <p className="muted">No players yet. Add them here or upload a roster file.</p>
         ) : (
           <table className="table pp-table">
             <thead>
@@ -107,7 +121,6 @@ export default function RosterProfiles({ team, players, canEdit, canSee, onSave,
       </div>
       {open && (
         <ProfilePanel
-          key={open.id}
           team={team}
           player={open}
           summary={summary}
@@ -139,15 +152,28 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onSave,
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
   // The check-in being written: a new one, or one being changed.
-  const [writing, setWriting] = useState<Checkin | 'new' | null>(null);
+  const [writing, setWriting] = useState<Checkin | 'note' | 'ratings' | null>(null);
   const [allNotes, setAllNotes] = useState(false);
   const [tagging, setTagging] = useState<'' | 'pick' | 'resource' | 'clip'>('');
   const [playing, setPlaying] = useState<TaggedVideo | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (canSee) api.profile(team.id, player.id).then(setProfile, (e) => setError((e as Error).message));
+    // Another player: what was open for the last one is shut. Their profile stays on the screen, dimmed,
+    // until this one's has come, so the page does not jump about.
+    setError('');
+    setWriting(null);
+    setEditing(false);
+    setTagging('');
+    setPlaying(null);
+    setAllNotes(false);
+    let alive = true;
+    if (canSee) api.profile(team.id, player.id).then((p) => alive && setProfile(p), (e) => alive && setError((e as Error).message));
+    return () => {
+      alive = false;
+    };
   }, [team.id, player.id, canSee]);
+  const stale = !!profile && profile.player_id !== player.id;
   const act = async (work: () => Promise<PlayerProfile>) => {
     try {
       setProfile(await work());
@@ -185,6 +211,13 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onSave,
       .map((c) => ({ date: c.date, level: c.ratings[s.id], top: c.top }))
       .reverse();
   const notes = checkins.filter((c) => c.note);
+  const rated = checkins.filter((c) => Object.keys(c.ratings).length > 0);
+  // How far the player has come: the average of their skills now against the first time each was rated.
+  const moved = skills.map(history).filter((h) => h.length > 1);
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const start = moved.length ? mean(moved.map((h) => h[0].level / h[0].top)) : 0;
+  const gain = start > 0 ? Math.round(((mean(moved.map((h) => h[h.length - 1].level / h[h.length - 1].top)) - start) / start) * 100) : null;
+  const since = moved.length ? moved.map((h) => h[0].date).sort()[0] : '';
   const chips = [player.number.trim() && `#${player.number.trim()}`, player.position.trim(), player.grade.trim() && `Grade ${player.grade.trim()}`].filter(Boolean) as string[];
 
   return (
@@ -207,11 +240,6 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onSave,
           </span>
         </div>
         <span className="pp-acts">
-          {canSee && canEdit && (
-            <button type="button" className="btn small primary" onClick={() => setWriting('new')}>
-              + Note or rating
-            </button>
-          )}
           {canEdit && (
             <MoreMenu
               label={`More for ${player.name}`}
@@ -231,14 +259,19 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onSave,
       ) : !profile || !scale ? (
         <p className="muted small">Loading…</p>
       ) : (
-        <div className="pp-grid">
+        <div className={`pp-grid ${stale ? 'stale' : ''}`} aria-busy={stale}>
           <div className="pp-card pp-notes">
             <h4>
               Coach notes {notes.length > 0 && <span className="muted">({notes.length})</span>}
+              {canEdit && (
+                <span className="pp-card-act">
+                  <button type="button" className="btn small" onClick={() => setWriting('note')}>
+                    + Note
+                  </button>
+                </span>
+              )}
             </h4>
-            {notes.length === 0 ? (
-              <p className="muted small">Nothing written yet. Add a note after a practice, a game, or whenever there is something worth keeping.</p>
-            ) : (
+            {notes.length > 0 && (
               <ul className="pp-note-list">
                 {(allNotes ? notes : notes.slice(0, 3)).map((c) => (
                   <li key={c.id}>
@@ -264,7 +297,16 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onSave,
           </div>
 
           <div className="pp-card pp-skills">
-            <h4>Skills</h4>
+            <h4>
+              Skills
+              {canEdit && (
+                <span className="pp-card-act">
+                  <button type="button" className="btn small" onClick={() => setWriting('ratings')}>
+                    + Ratings
+                  </button>
+                </span>
+              )}
+            </h4>
             <table className="pp-skill-table">
               <tbody>
                 {skills.map((s) => {
@@ -285,19 +327,50 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onSave,
                 })}
               </tbody>
             </table>
-            {checkins.every((c) => Object.keys(c.ratings).length === 0) && <p className="muted small">Not rated yet. Ratings are added with a note, and each skill's line shows how it has moved since the first one.</p>}
           </div>
 
-          {skills.length >= 3 && checkins.some((c) => Object.keys(c.ratings).length > 0) && (
+          {rated.length > 0 && (
             <div className="pp-card pp-radar">
               <h4>Skill profile</h4>
-              <Radar
-                skills={skills}
-                scale={scale}
-                name={player.name}
-                mine={Object.fromEntries(skills.map((s) => [s.id, history(s).pop()]).filter(([, v]) => v))}
-                average={summary!.average}
-              />
+              <div className="pp-profile">
+                {skills.length >= 3 && (
+                  <div className="pp-profile-radar">
+                    <Radar
+                      skills={skills}
+                      scale={scale}
+                      name={player.name}
+                      mine={Object.fromEntries(skills.map((s) => [s.id, history(s).pop()]).filter(([, v]) => v))}
+                      average={summary!.average}
+                    />
+                  </div>
+                )}
+                <dl className="pp-stats">
+                  <div>
+                    <dt>Times rated</dt>
+                    <dd>{rated.length}</dd>
+                  </div>
+                  <div>
+                    <dt>Last update</dt>
+                    <dd>{fmtDateShort(checkins[0].date)}</dd>
+                  </div>
+                  <div>
+                    <dt>Overall progress</dt>
+                    <dd>
+                      {gain === null ? (
+                        <span className="muted">—</span>
+                      ) : (
+                        <>
+                          <span className={gain > 0 ? 'pp-up' : ''}>
+                            {gain > 0 ? '+' : ''}
+                            {gain}%
+                          </span>
+                          <small className="muted"> since {fmtDateShort(since)}</small>
+                        </>
+                      )}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
             </div>
           )}
 
@@ -374,13 +447,14 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onSave,
           player={player}
           scale={scale}
           skills={skills}
-          was={writing === 'new' ? null : writing}
+          was={typeof writing === 'string' ? null : writing}
+          ratingsFirst={writing === 'ratings'}
           onClose={() => setWriting(null)}
           save={async (b) => {
-            if (await act(() => (writing === 'new' ? api.addCheckin(team.id, player.id, b) : api.saveCheckin(team.id, player.id, writing.id, b)))) setWriting(null);
+            if (await act(() => (typeof writing === 'string' ? api.addCheckin(team.id, player.id, b) : api.saveCheckin(team.id, player.id, writing.id, b)))) setWriting(null);
           }}
           remove={
-            writing === 'new'
+            typeof writing === 'string'
               ? undefined
               : async () => {
                   if (!(await confirmDialog({ title: 'Delete this note?', body: 'The note and any ratings given with it are deleted.', confirmLabel: 'Delete', danger: true }))) return;
@@ -539,7 +613,7 @@ function Radar({ skills, scale, name, mine, average }: { skills: TeamSkill[]; sc
 }
 
 /** Writing a check-in: a note, ratings, or both, for a day. */
-function CheckinForm({ player, scale, skills, was, onClose, save, remove }: { player: Player; scale: SkillScale; skills: TeamSkill[]; was: Checkin | null; onClose: () => void; save: (b: { date: string; note: string; ratings: Record<string, number> }) => Promise<void>; remove?: () => void }) {
+function CheckinForm({ player, scale, skills, was, ratingsFirst, onClose, save, remove }: { player: Player; scale: SkillScale; skills: TeamSkill[]; was: Checkin | null; /** Opened to rate: the skills come ahead of the note. */ ratingsFirst?: boolean; onClose: () => void; save: (b: { date: string; note: string; ratings: Record<string, number> }) => Promise<void>; remove?: () => void }) {
   const [date, setDate] = useState(was?.date ?? todayISO());
   const [note, setNote] = useState(was?.note ?? '');
   // Ratings given on a scale with a different number of levels cannot be carried onto this one.
@@ -547,9 +621,9 @@ function CheckinForm({ player, scale, skills, was, onClose, save, remove }: { pl
   const [busy, setBusy] = useState(false);
   const top = levels(scale);
   return (
-    <Modal title={was ? `Change the note for ${player.name}` : `Note or rating for ${player.name}`} onClose={onClose}>
+    <Modal title={was ? `Change the note for ${player.name}` : ratingsFirst ? `Rate ${player.name}` : `Note for ${player.name}`} onClose={onClose}>
       <form
-        className="fields stack"
+        className={`fields stack ${ratingsFirst ? 'pp-ratings-first' : ''}`}
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
@@ -560,11 +634,11 @@ function CheckinForm({ player, scale, skills, was, onClose, save, remove }: { pl
         <Field label="Date">
           <input className="input" type="date" value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} />
         </Field>
-        <Field label="Note">
-          <textarea className="input" rows={5} maxLength={4000} autoFocus placeholder="What you saw, and what to work on next" value={note} onChange={(e) => setNote(e.target.value)} />
+        <Field label={ratingsFirst ? 'Note (optional)' : 'Note'}>
+          <textarea className="input" rows={ratingsFirst ? 2 : 5} maxLength={4000} autoFocus={!ratingsFirst} placeholder="What you saw, and what to work on next" value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
-        <div className="field">
-          <span className="field-label">Skills (optional: rate any, all or none)</span>
+        <div className="field pp-rate-field">
+          <span className="field-label">{ratingsFirst ? 'Skills (rate any or all)' : 'Skills (optional: rate any, all or none)'}</span>
           <div className="pp-rate">
             {skills.map((s) => (
               <div key={s.id} className="pp-rate-row">

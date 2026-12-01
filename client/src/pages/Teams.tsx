@@ -836,7 +836,6 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
   const [name, setName] = useState(team.name);
   const [season, setSeason] = useState(team.season);
   const [players, setPlayers] = useState<Player[] | null>(null);
-  const [newName, setNewName] = useState('');
   const [pending, setPending] = useState<NewPlayer[] | null>(null);
   const [notice, setNotice] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
@@ -888,14 +887,6 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
       const saved = await api.updatePlayer(p);
       setPlayers((ps) => (ps || []).map((x) => (x.id === saved.id ? saved : x)));
     });
-  const addPlayer = () => {
-    if (!newName.trim()) return;
-    guard(async () => {
-      await api.createPlayer(team.id, { name: newName.trim() });
-      setNewName('');
-      await load();
-    });
-  };
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     try {
@@ -1057,6 +1048,12 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
             canEdit={app.can('roster')}
             canSee={app.can('contacts')}
             onSave={savePlayer}
+            onAdd={(name) =>
+              guard(async () => {
+                await api.createPlayer(team.id, { name });
+                await load();
+              })
+            }
             onDelete={async (p) => {
               const ok = await confirmDialog({
                 title: `Remove ${p.name} from the roster?`,
@@ -1068,18 +1065,6 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
             }}
           />
         )}
-        <form
-          className="add-row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            addPlayer();
-          }}
-        >
-          <input className="input grow" placeholder="Player name" value={newName} onChange={(e) => setNewName(e.target.value)} />
-          <button className="btn primary" type="submit" disabled={!newName.trim()}>
-            Add player
-          </button>
-        </form>
       </div>
       </fieldset>
       )}
