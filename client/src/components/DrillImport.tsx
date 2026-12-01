@@ -21,7 +21,8 @@ export interface FoundDrill {
   categories: string[];
   notes_html: string;
   coach_notes_html: string;
-  links: string[];
+  /** Each with the name it was given, or none. */
+  links: { url: string; label: string }[];
 }
 
 // --- Words to HTML --------------------------------------------------------------
@@ -74,7 +75,7 @@ export function textToHtml(text: string): string {
   endList();
   return out.join('');
 }
-const splitList = (s: string) =>
+export const splitList = (s: string) =>
   s
     .split(/[,;/|]/)
     .map((x) => x.replace(/\*\*/g, '').trim())
@@ -84,7 +85,25 @@ const firstNumber = (s: string) => {
   const n = m ? Number(m[0]) : NaN;
   return n > 0 && n <= 600 ? n : null;
 };
-const urlsIn = (s: string) => s.match(/https?:\/\/[^\s)>\]]+/g) ?? [];
+/**
+ * The links in a piece of text, each with the words written before it as its name:
+ * "Shell drill explained | https://…", "[Shell drill explained](https://…)" or the address alone.
+ */
+export function linksIn(s: string): { url: string; label: string }[] {
+  const out: { url: string; label: string }[] = [];
+  let from = 0;
+  for (const m of s.matchAll(/https?:\/\/[^\s)>\]|]+/g)) {
+    const label = s
+      .slice(from, m.index)
+      .replace(/\*\*/g, '')
+      .replace(/^[\s|:：,;)\]–—-]+|[\s|:：,;(\[–—-]+$/g, '')
+      .replace(/^\[|\]$/g, '')
+      .trim();
+    out.push({ url: m[0].replace(/[.,;]+$/, ''), label: label.slice(0, 200) });
+    from = m.index + m[0].length;
+  }
+  return out;
+}
 
 // --- The text format --------------------------------------------------------------
 const FIELD = /^[-*•]?\s*\**\s*(minutes?|duration|time|length|categor(?:y|ies)|tags?|coach(?:ing)?[ -]?(?:notes?|points?)|links?|urls?|videos?)\s*\**\s*[:：]\s*\**\s*(.*)$/i;
@@ -137,7 +156,7 @@ export function parseDrillText(text: string): { drills: FoundDrill[]; more: bool
       else if (/^coach/.test(key)) {
         cur.into = 'coach';
         if (value) cur.coach.push(value);
-      } else cur.links.push(...urlsIn(value));
+      } else cur.links.push(...linksIn(value));
       continue;
     }
     // A smaller heading inside a drill: "Coaching points" sends what follows to the coach's notes.
@@ -162,7 +181,7 @@ FORMAT, one block like this per drill:
 ## Name of the drill
 - Minutes: 10
 - Categories: Category one, Category two
-- Link: https://example.com/video
+- Link: Name of the video | https://example.com/video
 
 What the players do, as short paragraphs or a bulleted list. Keep my wording. Do not add advice of your own.
 
@@ -173,7 +192,8 @@ RULES
 - Start each drill with "## " and its name. Do not number the drills.
 - Minutes is one whole number. If my file gives no length, leave the Minutes line out. Do not guess.
 - ${categories.length ? `Categories must come from this list, spelled exactly: ${categories.join(', ')}. Use the one or two that fit best. If none fit, leave the Categories line out.` : 'Categories are one or two short words for what the drill works on, such as Shooting or Defense.'}
-- Leave out the Link line and the Coaching points section when my file has none.
+- Write one Link line for each web address, with the name or description my file gives it before the address, then " | ". If my file gives it no name, write the address alone. Never put a link's name in the description instead.
+- Leave out the Link lines and the Coaching points section when my file has none.
 - Describe diagrams in a sentence if they matter. Pictures cannot be carried over.
 - Include every drill. If there are more than 30, stop after 30 and write MORE on the last line, and I will ask you to continue.`;
 }
@@ -193,7 +213,7 @@ const TEMPLATE =
   encodeURIComponent('Name,Minutes,Categories,Description,Coach notes,Link\nShell drill,15,"Defense, Team defense","Four on four in the half court. Defenders jump to the ball on every pass.",Talk on every pass.,\n');
 const cellText = (c: Cell) => (c == null ? '' : c instanceof Date ? c.toLocaleDateString() : String(c).trim());
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '');
-async function readRows(file: File): Promise<string[][]> {
+export async function readRows(file: File): Promise<string[][]> {
   let rows: Cell[][];
   if (/\.xlsx$/i.test(file.name)) {
     const { readSheet } = await import('read-excel-file/browser');
@@ -220,7 +240,7 @@ function rowsToDrills(rows: string[][], mapping: Mapping, hasHeader: boolean): F
       categories: splitList(at(r, 'categories')),
       notes_html: textToHtml(at(r, 'notes')),
       coach_notes_html: textToHtml(at(r, 'coach')),
-      links: urlsIn(at(r, 'link')),
+      links: linksIn(at(r, 'link')),
     }))
     .filter((d) => d.name);
 }
@@ -337,7 +357,7 @@ export default function DrillImport({ existing, onClose, onDone }: { existing: D
           images: [],
           play_ids: [],
           videos: [],
-          links: r.links.map((url) => ({ url, label: '' })),
+          links: r.links,
           tag_ids,
         });
         done++;

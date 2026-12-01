@@ -8,11 +8,12 @@ import { useApp } from '../App';
 import { prepareImage } from '../components/ItemImages';
 import { normalizeUrl } from '../components/ItemMedia';
 import { ResourceThumb, fileUrl, searchText } from '../components/ResourcePicker';
-import { Modal } from '../components/bits';
+import { Modal, MoreMenu } from '../components/bits';
+import ResourceImport from '../components/ResourceImport';
 import { ResourceBrowser } from '../components/Browsers';
 import { ShareItemDialog, SharedWithBox, useShareSummary } from '../components/ShareItem';
 import { confirmDialog } from '../components/dialogs';
-import { deleteLater, usePendingDeletes } from '../components/toasts';
+import { deleteLater, usePendingDeletes, Done } from '../components/toasts';
 
 const MAX_VIDEO_MB = 250;
 const useLink = (u: Resource['uses'][number]) => (u.type === 'play' ? `/plays/${u.id}` : u.type === 'practice' ? `/plans/${u.id}` : '/library');
@@ -34,11 +35,15 @@ export default function Resources() {
   const sharedWith = useShareSummary('resource', shareVersion);
   /** The key of the resource whose categories are being chosen. */
   const [tagging, setTagging] = useState('');
+  /** The keys of the resources being filed together, or none. */
+  const [taggingMany, setTaggingMany] = useState<string[]>([]);
   // The box for adding one: first asking which kind, then, for a link, its name and address.
   const [adding, setAdding] = useState<false | 'pick' | 'link'>(false);
   const [draft, setDraft] = useState({ title: '', url: '' });
   const [progress, setProgress] = useState<number | null>(null);
   const [viewing, setViewing] = useState<Resource | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [notice, setNotice] = useState('');
   const imageInput = useRef<HTMLInputElement>(null);
   const videoInput = useRef<HTMLInputElement>(null);
 
@@ -122,6 +127,7 @@ export default function Resources() {
 
   // Saved video of the team's games is not here: it is in the Filmroom, with the clips cut from it.
   const gone = usePendingDeletes();
+  const many = (resources || []).filter((r) => taggingMany.includes(r.key));
   const tagged = tagging ? (resources || []).find((r) => r.key === tagging) : undefined;
   // Each resource as the shared list wants it: its categories by name and color, and where it is used as lines with links.
   const items = (resources || [])
@@ -135,8 +141,8 @@ export default function Resources() {
       tags: sportTags.filter((t) => r.tag_ids.includes(t.id)).map((t) => ({ name: t.name, color: t.color })),
       text: searchText(r),
       uses: r.uses.map((u) => ({ label: USE_LABEL[u.type], name: u.name, to: useLink(u) })),
-      // Only one saved here directly has a name of its own to change, and can be taken out.
-      renamable: r.resource_id !== null,
+      // Any of them can be named here. Only one saved here directly can be taken out.
+      renamable: true,
       removable: r.resource_id !== null,
     }));
 
@@ -167,12 +173,28 @@ export default function Resources() {
         <div className="head-actions">
           <input ref={imageInput} type="file" accept="image/*" multiple hidden onChange={(e) => addImages(e.target.files)} />
           <input ref={videoInput} type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" hidden onChange={(e) => addVideo(e.target.files?.[0])} />
-          <button className="btn primary" disabled={progress !== null} onClick={() => setAdding('pick')}>
-            {progress !== null ? `Uploading ${Math.round(progress * 100)}%` : '+ Resource'}
-          </button>
+          {/* The button adds one. The arrow beside it brings in a whole list of links. */}
+          <div className="split-btn">
+            <button className="btn primary" disabled={progress !== null} onClick={() => setAdding('pick')}>
+              {progress !== null ? `Uploading ${Math.round(progress * 100)}%` : '+ Resource'}
+            </button>
+            <MoreMenu caret label="More ways to add resources" items={[{ label: 'Import links', ai: true, tags: ['Excel', 'CSV', 'Word', 'PDF'], onSelect: () => setImporting(true) }]} />
+          </div>
         </div>
       </div>
       {error && <p className="error">{error}</p>}
+      <Done text={notice} clear={() => setNotice('')} />
+      {importing && (
+        <ResourceImport
+          existing={resources || []}
+          onClose={() => setImporting(false)}
+          onDone={(d) => {
+            setImporting(false);
+            setResources(d.resources);
+            setNotice([d.added > 0 && `${d.added} link${d.added === 1 ? ' was' : 's were'} added to your resources.`, d.updated > 0 && `${d.updated} you already had ${d.updated === 1 ? 'was' : 'were'} updated.`].filter(Boolean).join(' '));
+          }}
+        />
+      )}
 
       {adding === 'pick' && (
         <Modal title="Add a resource" onClose={() => setAdding(false)}>
@@ -235,8 +257,9 @@ export default function Resources() {
         onView={(x) => setViewing(x.src)}
         sharedWith={(x) => sharedWith[x.key] || []}
         actions={{
-          rename: (x, title) => run(() => api.renameResource(x.src.resource_id!, title)),
+          rename: (x, title) => run(() => api.nameResource(x.key, title)),
           tag: (x) => setTagging(x.key),
+          tagMany: (xs) => setTaggingMany(xs.map((x) => x.key)),
           share: (x) => setSharing(x.src),
           remove: (x) => remove(x.src),
         }}
@@ -275,6 +298,42 @@ export default function Resources() {
           )}
           <div className="modal-actions">
             <button type="button" className="btn primary" onClick={() => setTagging('')}>
+              Done
+            </button>
+          </div>
+        </Modal>
+      )}
+      {many.length > 0 && (
+        <Modal title={`Categories for ${many.length} resource${many.length === 1 ? '' : 's'}`} onClose={() => setTaggingMany([])}>
+          {sportTags.length === 0 ? (
+            <p className="muted">
+              This team has no categories yet. <Link to="/tags">Add categories</Link>, then file resources under them.
+            </p>
+          ) : (
+            <>
+              <p className="muted small">Press a category to put it on all of them. Press one they all have to take it off. Their other categories are left alone. It is saved as you choose.</p>
+              <div className="res-tag-choices">
+                {sportTags.map((t) => {
+                  const n = many.filter((r) => r.tag_ids.includes(t.id)).length;
+                  const on = n === many.length;
+                  return (
+                    <button key={t.id} type="button" className={`chip toggle ${on ? 'on' : ''}`} aria-pressed={on ? true : n > 0 ? 'mixed' : false} onClick={() => run(() => api.tagResources(taggingMany, on ? { remove: [t.id] } : { add: [t.id] }))}>
+                      <span className="dot" style={{ background: t.color }} />
+                      {t.name}
+                      {n > 0 && !on && (
+                        <span className="muted small">
+                          {' '}
+                          {n} of {many.length}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+          <div className="modal-actions">
+            <button type="button" className="btn primary" onClick={() => setTaggingMany([])}>
               Done
             </button>
           </div>

@@ -83,7 +83,7 @@ export function ResourceBrowser<R extends BrowseResource>({
   /** A picture or a video is opened large. A link opens in a new tab by itself. */
   onView: (r: R) => void;
   sharedWith?: (r: R) => string[];
-  actions?: { rename: (r: R, title: string) => void; tag: (r: R) => void; share: (r: R) => void; remove: (r: R) => void };
+  actions?: { rename: (r: R, title: string) => void; tag: (r: R) => void; share: (r: R) => void; remove: (r: R) => void; /** Filing several at once. With it, the list can be put into a mode for ticking resources. */ tagMany?: (rs: R[]) => void };
   empty: ReactNode;
 }) {
   const [q, setQ] = useState('');
@@ -97,6 +97,18 @@ export function ResourceBrowser<R extends BrowseResource>({
   const inKind = found.filter((r) => kind === 'all' || r.kind === kind);
   const cats = categories ?? [...new Map(all.flatMap((r) => r.tags).map((t) => [t.name, t])).values()].sort((x, y) => x.name.localeCompare(y.name));
   const shown = inKind.filter((r) => !cat || (cat === NONE ? r.tags.length === 0 : r.tags.some((t) => t.name === cat)));
+  // Ticking several to file them together. Off until asked for, so the list is not covered in boxes.
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const chosen = all.filter((r) => picked.has(r.key));
+  const allShown = shown.length > 0 && shown.every((r) => picked.has(r.key));
+  const pick = (key: string, on: boolean) =>
+    setPicked((was) => {
+      const next = new Set(was);
+      if (on) next.add(key);
+      else next.delete(key);
+      return next;
+    });
   return (
     <div className="ps-layout">
       <SideBox search="Search resources" q={q} onQ={setQ} compact={compact} onCompact={setCompact}>
@@ -119,25 +131,63 @@ export function ResourceBrowser<R extends BrowseResource>({
           <p className="muted">Loading…</p>
         ) : all.length === 0 ? (
           empty
-        ) : shown.length === 0 ? (
-          <p className="muted">Nothing matches.</p>
         ) : (
-          <div className={`res-grid ${compact ? 'compact' : ''}`}>
-            {shown.map((r) => (
-              <ResourceCard key={r.key} r={r} thumb={thumb(r)} onView={() => onView(r)} sharedWith={sharedWith?.(r) ?? []} actions={actions} />
-            ))}
-          </div>
+          <>
+            {actions?.tagMany && (
+              <div className="res-bar">
+                {picking ? (
+                  <>
+                    <strong>{chosen.length} selected</strong>
+                    <button type="button" className="btn small" disabled={shown.length === 0} onClick={() => setPicked((was) => (allShown ? new Set([...was].filter((k) => !shown.some((r) => r.key === k))) : new Set([...was, ...shown.map((r) => r.key)])))}>
+                      {allShown ? 'Clear these' : `Select all ${shown.length}`}
+                    </button>
+                    <button type="button" className="btn small primary" disabled={chosen.length === 0} onClick={() => actions.tagMany!(chosen)}>
+                      Categories
+                    </button>
+                    <button
+                      type="button"
+                      className="btn small"
+                      onClick={() => {
+                        setPicking(false);
+                        setPicked(new Set());
+                      }}
+                    >
+                      Done
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className="btn small" title="Tick several to file them under categories together" onClick={() => setPicking(true)}>
+                    Select
+                  </button>
+                )}
+              </div>
+            )}
+            {shown.length === 0 ? (
+              <p className="muted">Nothing matches.</p>
+            ) : (
+              <div className={`res-grid ${compact ? 'compact' : ''}`}>
+                {shown.map((r) => (
+                  <ResourceCard key={r.key} r={r} thumb={thumb(r)} onView={() => onView(r)} sharedWith={sharedWith?.(r) ?? []} actions={actions} picked={picking ? picked.has(r.key) : undefined} onPick={(on) => pick(r.key, on)} />
+                ))}
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>
   );
 }
-function ResourceCard<R extends BrowseResource>({ r, thumb, onView, sharedWith, actions }: { r: R; thumb: ReactNode; onView: () => void; sharedWith: string[]; actions?: { rename: (r: R, title: string) => void; tag: (r: R) => void; share: (r: R) => void; remove: (r: R) => void } }) {
+function ResourceCard<R extends BrowseResource>({ r, thumb, onView, sharedWith, actions, picked, onPick }: { r: R; thumb: ReactNode; onView: () => void; sharedWith: string[]; actions?: { rename: (r: R, title: string) => void; tag: (r: R) => void; share: (r: R) => void; remove: (r: R) => void }; /** Whether it is ticked, while several are being chosen. Left out, there is no box to tick. */ picked?: boolean; onPick?: (on: boolean) => void }) {
   const [title, setTitle] = useState(r.title);
   useEffect(() => setTitle(r.title), [r.title]);
   const more: MenuItem[] = actions ? [{ label: 'Edit categories', onSelect: () => actions.tag(r) }, ...(r.removable ? [{ label: 'Delete', danger: true, onSelect: () => actions.remove(r) }] : [])] : [];
   return (
-    <div className={`res-card kind-${r.kind}`}>
+    <div className={`res-card kind-${r.kind} ${picked ? 'picked' : ''}`}>
+      {picked !== undefined && (
+        <label className="res-pick">
+          <input type="checkbox" aria-label={`Select ${r.title}`} checked={picked} onChange={(e) => onPick?.(e.target.checked)} />
+        </label>
+      )}
       {r.kind === 'link' ? (
         <a className="res-preview" href={r.url} target="_blank" rel="noopener noreferrer" title="Open in a new tab">
           {thumb}

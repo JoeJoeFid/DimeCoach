@@ -95,6 +95,54 @@ export function resourceList(ownerId) {
   return out.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }));
 }
 
+/** Writes a link's name onto every drill, play and practice item that carries the link, so it has one name everywhere. */
+function relabel(ownerId, url, title) {
+  // The links of one row, renamed: null when none of them is this link, or all already say so.
+  const renamed = (links) => {
+    let changed = false;
+    const out = list(links).map((l) => {
+      if (String(l?.url) !== url || l.label === title) return l;
+      changed = true;
+      return { ...l, label: title };
+    });
+    return changed ? out : null;
+  };
+  for (const d of all("SELECT id, extras_json FROM drills WHERE owner_id=? AND extras_json <> '{}'", ownerId)) {
+    const extras = parse(d.extras_json, {});
+    const links = renamed(extras.links);
+    if (links) run('UPDATE drills SET extras_json=? WHERE id=?', JSON.stringify({ ...extras, links }), d.id);
+  }
+  for (const p of all('SELECT id, attachments_json FROM plays WHERE owner_id=?', ownerId)) {
+    const a = parse(p.attachments_json, {});
+    const links = renamed(a.links);
+    if (links) run('UPDATE plays SET attachments_json=? WHERE id=?', JSON.stringify({ ...a, links }), p.id);
+  }
+  for (const it of all("SELECT i.id, i.extras_json FROM plan_items i JOIN plans p ON p.id = i.plan_id WHERE p.owner_id=? AND i.extras_json <> '{}'", ownerId)) {
+    const extras = parse(it.extras_json, {});
+    const links = renamed(extras.links);
+    if (links) run('UPDATE plan_items SET extras_json=? WHERE id=?', JSON.stringify({ ...extras, links }), it.id);
+  }
+}
+
+/**
+ * Names a resource, however it came to be in the list. One that is only attached to a drill has
+ * no row of its own, so it is given one to keep the name in. A link's name also goes onto the
+ * drills, plays and practice items that carry it. A picture's or a video's caption there is left
+ * alone: it is printed on the sheet, and says what that drill wants said.
+ * Gives back the id of its row.
+ */
+function nameResource(ownerId, r, title) {
+  let id = r.resource_id;
+  if (id) run('UPDATE resources SET title=? WHERE id=?', title, id);
+  else if (r.kind === 'link') id = Number(run("INSERT INTO resources (owner_id, kind, title, url) VALUES (?,'link',?,?)", ownerId, title, r.url).lastInsertRowid);
+  else id = Number(run('INSERT INTO resources (owner_id, kind, title, file_id) VALUES (?,?,?,?)', ownerId, r.kind, title, r.file_id).lastInsertRowid);
+  if (r.kind === 'link' && title) relabel(ownerId, r.url, title);
+  return id;
+}
+
+// How many links one import can bring in.
+const MAX_IMPORT = 500;
+
 // Sending a link to other coaches by email: at most this many addresses in one go, and this many in an hour.
 const MAX_AT_ONCE = 20;
 const SEND_LIMIT = 40;
@@ -199,6 +247,24 @@ export function mountResources(app) {
     res.json(resourceList(req.ownerId));
   });
 
+  // Files several resources at once: these categories are put on every one of them, and those
+  // are taken off. What else each is filed under is left as it was.
+  app.put('/api/resources/tags/many', (req, res) => {
+    const known = new Set(resourceList(req.ownerId).map((r) => r.key));
+    const keys = [...new Set(list(req.body.keys).map(String))].filter((k) => known.has(k)).slice(0, 1000);
+    const mine = new Set(all('SELECT id FROM tags WHERE owner_id=?', req.ownerId).map((t) => t.id));
+    const ids = (v) => [...new Set(list(v).map(Number))].filter((id) => mine.has(id)).slice(0, 50);
+    const add = ids(req.body.add);
+    const remove = ids(req.body.remove);
+    tx(() => {
+      for (const key of keys) {
+        for (const id of remove) run('DELETE FROM resource_tags WHERE owner_id=? AND res_key=? AND tag_id=?', req.ownerId, key, id);
+        for (const id of add) run('INSERT OR IGNORE INTO resource_tags (owner_id, res_key, tag_id) VALUES (?,?,?)', req.ownerId, key, id);
+      }
+    });
+    res.json(resourceList(req.ownerId));
+  });
+
   // Files a resource under categories: the whole set for it, replacing what was there. It is
   // named by its key, since one that is only attached to a drill has no row of its own.
   app.put('/api/resources/tags', (req, res) => {
@@ -211,6 +277,45 @@ export function mountResources(app) {
       for (const id of ids) run('INSERT INTO resource_tags (owner_id, res_key, tag_id) VALUES (?,?,?)', req.ownerId, key, id);
     });
     res.json(resourceList(req.ownerId));
+  });
+
+  // Names a resource by its key, so one that is only attached to a drill can be named here too.
+  app.put('/api/resources/name', (req, res) => {
+    const r = resourceList(req.ownerId).find((x) => x.key === String(req.body.key ?? ''));
+    if (!r) return res.status(404).json({ error: 'That resource was not found.' });
+    tx(() => nameResource(req.ownerId, r, str(req.body.title, 200)));
+    res.json(resourceList(req.ownerId));
+  });
+
+  // Brings in a list of links, each with a name and categories. A link that is already in the
+  // list is not added again: it takes the name given here, and is filed under these categories
+  // as well as its own.
+  app.post('/api/resources/import', (req, res) => {
+    const items = list(req.body.items);
+    if (items.length > MAX_IMPORT) return res.status(400).json({ error: `Import ${MAX_IMPORT} links at most in one go.` });
+    const mine = new Set(all('SELECT id FROM tags WHERE owner_id=?', req.ownerId).map((t) => t.id));
+    let added = 0;
+    let updated = 0;
+    tx(() => {
+      const have = new Map(resourceList(req.ownerId).filter((r) => r.kind === 'link').map((r) => [r.url, r]));
+      for (const it of items) {
+        const [link] = cleanLinks([{ url: it?.url }]);
+        if (!link) continue;
+        const title = str(it.title, 200);
+        const was = have.get(link.url);
+        if (was) {
+          if (title && title !== was.title) Object.assign(was, { resource_id: nameResource(req.ownerId, was, title), title });
+          updated++;
+        } else {
+          const id = Number(run("INSERT INTO resources (owner_id, kind, title, url) VALUES (?,'link',?,?)", req.ownerId, title, link.url).lastInsertRowid);
+          have.set(link.url, { kind: 'link', url: link.url, title, resource_id: id });
+          added++;
+        }
+        for (const id of [...new Set(list(it.tag_ids).map(Number))].filter((id) => mine.has(id)).slice(0, 50))
+          run('INSERT OR IGNORE INTO resource_tags (owner_id, res_key, tag_id) VALUES (?,?,?)', req.ownerId, `link:${link.url}`, id);
+      }
+    });
+    res.json({ added, updated, resources: resourceList(req.ownerId) });
   });
 
   app.put('/api/resources/:id', (req, res) => {

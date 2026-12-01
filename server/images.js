@@ -173,7 +173,7 @@ export function cleanLinks(list) {
     if (url.href.length > 2000) continue;
     out.push({ url: url.href, label: String(l.label ?? '').trim().slice(0, 200) });
   }
-  return out.slice(0, 12);
+  return out.slice(0, 30);
 }
 
 /** Deletes an uploaded file and its record. Only call this once nothing refers to it any more. */
