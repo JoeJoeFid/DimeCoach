@@ -81,6 +81,16 @@ const sentLately = (userId) => {
 };
 
 /**
+ * A new link for someone on a team's list to make their account with, for a reminder. It takes the
+ * place of the one they were sent before, as sending the invitation again does.
+ */
+export function freshFamilyLink(contact, base) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  run('UPDATE team_contacts SET token_hash=?, token_expires=? WHERE id=?', sha256(token), new Date(Date.now() + FAMILY_INVITE_DAYS * 86400_000).toISOString(), contact.id);
+  return { token, link: `${base}/join?token=${token}` };
+}
+
+/**
  * Emails one person on a team's list that they were added, with the way in. Resolves to { ok, error }.
  * `user` is who is asking. `unlimited` is for an organization publishing its rosters, which sends to
  * every family at once and is not held to one coach's hourly limit.

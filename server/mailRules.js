@@ -7,6 +7,7 @@
 import { all, db, get, run } from './db.js';
 import { freshInviteLink, isSystemAdmin } from './auth.js';
 import { htmlFor, mailerStatus, sendMail } from './mailer.js';
+import { freshFamilyLink } from './contacts.js';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS mail_rules (
@@ -21,6 +22,14 @@ CREATE TABLE IF NOT EXISTS mail_rule_sends (
   sent_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_mail_rule_sends ON mail_rule_sends(rule_id, user_id);
+-- What went to someone with no account yet: a parent, relative or friend invited to a team's page, known by their address.
+CREATE TABLE IF NOT EXISTS mail_rule_contact_sends (
+  id INTEGER PRIMARY KEY,
+  rule_id INTEGER NOT NULL REFERENCES mail_rules(id) ON DELETE CASCADE,
+  email TEXT NOT NULL,
+  sent_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mail_rule_contact_sends ON mail_rule_contact_sends(rule_id, email);
 `);
 
 const DAY = 86400_000;
@@ -39,7 +48,9 @@ const lastActive = (u) => Math.max(asTime(u.last_action_at), asTime(u.last_login
 const TRIGGERS = [
   {
     id: 'invited',
-    label: 'Invited, and has not finished setting up',
+    label: 'Invited (a coach, or a parent, relative or friend of a team), and has not finished setting up',
+    // Also the people invited to a team's page who have made no account: see invitedContacts.
+    contacts: true,
     since: (u) => (u.status === 'invited' ? asTime(u.invited_at) || asTime(u.created_at) : 0),
     days: 3,
     subject: 'Your Dime Coach invitation is waiting',
@@ -70,7 +81,7 @@ let seenBase = '';
 const siteBase = () => String(process.env.PP_PUBLIC_URL || seenBase).replace(/\/+$/, '');
 
 /** The people a rule applies to right now and has not yet written to, with how many days each has been in the state. */
-function matchesOf(rule) {
+export function matchesOf(rule) {
   const trigger = triggerOf(rule.trigger);
   if (!trigger) return [];
   const sent = new Map(all('SELECT user_id, MAX(sent_at) AS at FROM mail_rule_sends WHERE rule_id=? GROUP BY user_id', rule.id ?? 0).map((s) => [s.user_id, asTime(s.at)]));
@@ -82,6 +93,38 @@ function matchesOf(rule) {
     // Written to before: again only if they came back after that, and have gone quiet since.
     if (sent.has(u.id) && lastActive(u) <= sent.get(u.id)) continue;
     out.push({ user: u, days: Math.floor((now - since) / DAY) });
+  }
+  if (trigger.contacts) out.push(...invitedContacts(rule, now));
+  return out;
+}
+
+/**
+ * The parents, relatives and friends who were sent an invitation to a team's page and have made no
+ * account. They are not users yet, so each is known by their address: someone on several teams'
+ * lists is written to once, about the invitation they have waited on longest. Each gets a rule's
+ * email once, and again only if a coach has sent them the invitation afresh since.
+ */
+function invitedContacts(rule, now) {
+  const sent = new Map(all('SELECT email, MAX(sent_at) AS at FROM mail_rule_contact_sends WHERE rule_id=? GROUP BY email', rule.id ?? 0).map((s) => [s.email, asTime(s.at)]));
+  const rows = all(
+    `SELECT c.* FROM team_contacts c
+     WHERE c.user_id IS NULL AND c.email <> '' AND c.invited_at IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM users u WHERE lower(u.email) = lower(c.email))
+     ORDER BY c.invited_at`,
+  );
+  const byEmail = new Map();
+  for (const c of rows) {
+    const email = String(c.email).toLowerCase();
+    const one = byEmail.get(email);
+    if (!one) byEmail.set(email, { contact: c, first: asTime(c.invited_at), last: asTime(c.invited_at) });
+    else one.last = Math.max(one.last, asTime(c.invited_at));
+  }
+  const out = [];
+  for (const [email, { contact, first, last }] of byEmail) {
+    if (!first || now - first < rule.days * DAY) continue;
+    if (sent.has(email) && last <= sent.get(email)) continue;
+    // Shaped like a user where the words of the email are filled in.
+    out.push({ contact, user: { name: contact.name || email, first_name: '', email: contact.email }, days: Math.floor((now - first) / DAY) });
   }
   return out;
 }
@@ -109,8 +152,17 @@ export async function runMailRules() {
   let sentCount = 0;
   try {
     for (const rule of all('SELECT * FROM mail_rules WHERE enabled=1 ORDER BY id')) {
-      for (const { user, days } of matchesOf(rule)) {
+      for (const { user, days, contact } of matchesOf(rule)) {
         if (sentCount >= MAX_PER_RUN) return sentCount;
+        if (contact) {
+          // No account yet: the link is a new one to make it with, and their team's page is behind it.
+          const way = freshFamilyLink(contact, base);
+          const mail = fill(rule, user, days, way.link);
+          const r = await sendMail({ to: contact.email, subject: mail.subject, text: mail.text, secret: way.token, automatic: true });
+          run('INSERT INTO mail_rule_contact_sends (rule_id, email, sent_at) VALUES (?,?,?)', rule.id, String(contact.email).toLowerCase(), new Date().toISOString());
+          if (r.ok) sentCount++;
+          continue;
+        }
         // Someone still setting up gets a link that finishes their account. It is a new one each time, and is not written down.
         const invite = user.status === 'invited' ? freshInviteLink(user, base) : null;
         const { subject, text } = fill(rule, user, days, invite ? invite.link : `${base}/`);
@@ -127,7 +179,7 @@ export async function runMailRules() {
 }
 
 const ruleOut = (r) => {
-  const stats = get('SELECT COUNT(*) AS n, MAX(sent_at) AS last FROM mail_rule_sends WHERE rule_id=?', r.id);
+  const stats = get('SELECT COUNT(*) AS n, MAX(sent_at) AS last FROM (SELECT sent_at FROM mail_rule_sends WHERE rule_id=? UNION ALL SELECT sent_at FROM mail_rule_contact_sends WHERE rule_id=?)', r.id, r.id);
   const waiting = matchesOf(r);
   return {
     id: r.id,
