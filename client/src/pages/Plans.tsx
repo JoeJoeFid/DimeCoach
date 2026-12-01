@@ -579,15 +579,19 @@ export default function Plans({ kind }: { kind: PlanKind }) {
             {(away.length > 0 || kids.length > 0) && <AwaySide teamId={teamId} players={kids} away={away} onChange={setAway} everyone />}
             {/* When the team's calendar was last brought in, and the button that brings it in again. */}
             {hasCalendar && (
-              <section className="ps-side-sync" role="status" title="Games and practices from GameChanger or your team app. They are not updated on their own: press Re-sync to bring in changes.">
-                <h2>Team calendar</h2>
-                <span className="ps-sync">
-                  <svg className={`sync-icon ${syncing ? 'spin' : ''}`} viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M20 11a8 8 0 0 0-14.300-4.500L4 8.500M4 4v4.500h4.500M4 13a8 8 0 0 0 14.300 4.500L20 15.500M20 20v-4.500h-4.500" />
-                  </svg>
-                  <span className="muted small">Synced {fmtSynced(team!.calendar_synced_at)}</span>
-                </span>
-                <button className="btn small" onClick={sync} disabled={syncing}>
+              <section className="side-tile small ps-side-sync" role="status" title="Games and practices from GameChanger or your team app. They are not updated on their own: press Re-sync to bring in changes.">
+                <div className="side-tile-row">
+                  <span className="side-tile-icon" aria-hidden="true">
+                    <svg className={`sync-icon ${syncing ? 'spin' : ''}`} viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M20 11a8 8 0 0 0-14.300-4.500L4 8.500M4 4v4.500h4.500M4 13a8 8 0 0 0 14.300 4.500L20 15.500M20 20v-4.500h-4.500" />
+                    </svg>
+                  </span>
+                  <span className="side-tile-words">
+                    <h2>Team calendar</h2>
+                    <span className="side-tile-text">Synced {fmtSynced(team!.calendar_synced_at)}</span>
+                  </span>
+                </div>
+                <button className="btn small side-tile-go" onClick={sync} disabled={syncing}>
                   {syncing ? 'Updating…' : 'Re-sync'}
                 </button>
               </section>

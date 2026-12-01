@@ -26941,3 +26941,98 @@ body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* ---------- A tile in the box beside a schedule: a sign, a few words, and the one thing to do ---------- */
+.ps-side section.side-tile {
+  gap: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-2);
+}
+.side-tile-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  align-self: flex-start;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  /* The lime is a fill behind dark ink here, never the colour of the sign itself. */
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.ps-side .side-tile h2 {
+  margin: 14px 0 0;
+  font-size: 1.15rem;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--ink);
+}
+.side-tile-text {
+  margin: 6px 0 0;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+.side-tile .side-tile-go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-weight: 700;
+}
+.side-tile-go > span {
+  font-size: 1.2em;
+  line-height: 1;
+}
+.side-tile .side-tile-link {
+  align-self: center;
+  margin-top: 14px;
+  font-size: 0.88rem;
+  color: var(--ink-2);
+}
+.side-tile .ps-away {
+  margin: 12px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+/* The smaller one: the sign and the words side by side, and a short button. */
+.ps-side section.side-tile.small {
+  padding: 12px;
+  border-radius: 14px;
+}
+.side-tile-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.side-tile.small .side-tile-icon {
+  align-self: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+.side-tile-words {
+  display: grid;
+  min-width: 0;
+}
+.ps-side .side-tile.small h2 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+.side-tile.small .side-tile-text {
+  margin: 1px 0 0;
+  font-size: 0.8rem;
+}
+.side-tile.small .side-tile-go {
+  align-self: stretch;
+  margin-top: 10px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-weight: 650;
+}

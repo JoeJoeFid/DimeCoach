@@ -34,16 +34,38 @@ export function AwaySide({
 }) {
   const [adding, setAdding] = useState(false);
   const [more, setMore] = useState(false);
+  // The dates already marked are behind a link. A coach, who is here to read them, finds them open.
+  const [listed, setListed] = useState(!!everyone);
   // A long list shows its first few until asked for the rest.
   const shown = more ? away : away.slice(0, 5);
   // A player is named where there is more than one to tell apart.
   const named = everyone || players.length > 1;
   return (
-    <section aria-label="Unavailable">
-      <h2>Unavailable</h2>
-      {away.length === 0 ? (
-        <p className="muted small">{everyone ? 'Nobody is marked away.' : 'Mark the days your player cannot come, such as a trip.'}</p>
-      ) : (
+    <section className="side-tile" aria-label="Unavailable">
+      <span className="side-tile-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 6.500h14a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1ZM4 10.500h16M8.500 4.500v3.500M15.500 4.500v3.500M10 13.500l4 4M14 13.500l-4 4" />
+        </svg>
+      </span>
+      <h2>{everyone ? 'Who is out?' : 'Can’t make it?'}</h2>
+      <p className="side-tile-text">
+        {everyone
+          ? away.length === 0
+            ? 'Nobody is marked away. Families mark the days their player cannot come.'
+            : 'The days families have marked their player unavailable.'
+          : 'Mark the days you’re unavailable, like a trip or other conflicts.'}
+      </p>
+      {players.length > 0 && (
+        <button type="button" className="btn primary side-tile-go" onClick={() => setAdding(true)}>
+          <span aria-hidden="true">+</span> Add days away
+        </button>
+      )}
+      {away.length > 0 && (
+        <button type="button" className="link side-tile-link" aria-expanded={listed} onClick={() => setListed(!listed)}>
+          {listed ? 'Hide marked dates' : `View marked dates (${away.length})`}
+        </button>
+      )}
+      {listed && away.length > 0 && (
         <ul className="ps-away">
           {shown.map((a) => (
             <li key={a.id}>
@@ -60,14 +82,9 @@ export function AwaySide({
           ))}
         </ul>
       )}
-      {away.length > 5 && (
+      {listed && away.length > 5 && (
         <button type="button" className="link small" onClick={() => setMore(!more)}>
           {more ? 'Show fewer' : `Show all ${away.length}`}
-        </button>
-      )}
-      {players.length > 0 && (
-        <button type="button" className="btn small" onClick={() => setAdding(true)}>
-          + Add days away
         </button>
       )}
       {adding && <AddAway teamId={teamId} family={!!family} players={players} onClose={() => setAdding(false)} onChange={onChange} />}
