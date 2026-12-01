@@ -1,5 +1,5 @@
 import SeasonPicker from '../components/SeasonPicker';
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import LogoPlacer from '../components/LogoPlacer';
 import { useSearchParams } from 'react-router-dom';
 import Papa from 'papaparse';
@@ -10,6 +10,7 @@ import { Field, Modal } from '../components/bits';
 import { TopTabs } from '../components/TopTabs';
 import OpponentsCard from './TeamOpponents';
 import InviteAsks from '../components/InviteAsks';
+import RosterProfiles from '../components/PlayerProfiles';
 import SportIcon from '../components/SportIcon';
 import PageTitle from '../components/PageTitle';
 import { fmtSynced, roomyScreen } from '../util';
@@ -30,8 +31,6 @@ const COLUMNS: { key: keyof Player; label: string; headers: string[] }[] = [
   { key: 'parent_email', label: 'Parent email', headers: ['email', 'parentemail', 'guardianemail', 'emailaddress'] },
   { key: 'notes', label: 'Notes (coach only)', headers: ['notes', 'note', 'comments'] },
 ];
-/** The columns typed into on the roster. A player's parents and family are under "Parents & family". */
-const ROSTER_COLUMNS = COLUMNS.filter((c) => c.key !== 'parent_name' && c.key !== 'parent_email');
 const TEMPLATE =
   'data:text/csv;charset=utf-8,' +
   encodeURIComponent('Name,Number,Position,Grade,Parent name,Parent email,Notes\nJordan Smith,12,PG,5,Pat Smith,pat@example.com,\n');
@@ -225,7 +224,18 @@ function FamilyCard({ team, players, canSee, canEdit, onClearOwn }: { team: Team
         )}
       </td>
       <td>
-        {c.joined ? <span className="kind">Has an account</span> : c.invited_at ? <span className="muted small">Sent {fmtDay(c.invited_at)}</span> : <span className="muted small">Not invited</span>}
+        {c.joined ? (
+          <span className="fam-joined">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.800" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M5 12.500l4.500 4.500L19 7.500" />
+            </svg>
+            Has an account
+          </span>
+        ) : c.invited_at ? (
+          <span className="muted small">Sent {fmtDay(c.invited_at)}</span>
+        ) : (
+          <span className="muted small">Not invited</span>
+        )}
         {canEdit && data?.mail && c.email && !c.joined && (
           <>
             {' '}
@@ -831,20 +841,6 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
   const [notice, setNotice] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const gone = usePendingDeletes();
-  // The roster's order: by jersey number until a column's heading is pressed. Pressing the same one again turns it round.
-  const [sort, setSort] = useState<{ key: keyof Player; down: boolean }>({ key: 'number', down: false });
-  /** The players in the chosen order. Numbers go as numbers, so 4 is ahead of 12, and a player with nothing written goes last either way. */
-  const sorted = (list: Player[]) => {
-    const text = (p: Player) => String(p[sort.key] ?? '').trim();
-    const byName = (a: Player, b: Player) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
-    return [...list].sort((a, b) => {
-      const x = text(a);
-      const y = text(b);
-      if (!x || !y) return x || y ? (x ? -1 : 1) : byName(a, b);
-      const order = x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' });
-      return (sort.down ? -order : order) || byName(a, b);
-    });
-  };
   const load = useCallback(async () => {
     try {
       setPlayers(await api.players(team.id));
@@ -925,7 +921,7 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
 
       {tab === 'team' && (
       <div className="card">
-        <div className="fields">
+        <div className="fields team-info-fields">
           <Field label="Team name" grow>
             <input className="input" disabled={!app.can('manage')} value={name} onChange={(e) => setName(e.target.value)} onBlur={saveTeam} />
           </Field>
@@ -935,6 +931,58 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
           <Field label="Sport">
             <input className="input" disabled value={app.sports.find((s) => s.id === team.sport_id)?.name || ''} />
           </Field>
+          {/* The team's logo, beside its sport: the picture, and the buttons that change it or take it away. */}
+          {(app.can('manage') || team.logo) && (
+            <div className="field team-logo-field">
+              <span className="field-label">Team logo</span>
+              <span className="team-logo-actions">
+                {team.logo ? <img className="team-logo-preview" src={team.logo} alt={`${team.name} logo`} /> : <span className="team-logo-preview none" aria-hidden="true" />}
+                {app.can('manage') && (
+                  <>
+                    <input
+                      ref={logoInput}
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (file) setPlacing(file);
+                      }}
+                    />
+                    {placing && (
+                      <LogoPlacer
+                        file={placing}
+                        onCancel={() => setPlacing(null)}
+                        onSave={async (logo) => {
+                          await api.setTeamLogo(team.id, logo);
+                          await app.reload();
+                          setPlacing(null);
+                        }}
+                      />
+                    )}
+                    <button type="button" className="btn" onClick={() => logoInput.current?.click()}>
+                      {team.logo ? 'Change' : 'Upload a logo'}
+                    </button>
+                    {team.logo && (
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() =>
+                          guard(async () => {
+                            await api.setTeamLogo(team.id, '');
+                            await app.reload();
+                          })
+                        }
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </>
+                )}
+              </span>
+            </div>
+          )}
           <div className="field end">
             {app.can('manage') && (
               <button className="btn danger" onClick={deleteTeam}>
@@ -945,58 +993,6 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
         </div>
         {/* Demo teams made before this was dropped still carry the old sample-data line: it is not shown. */}
         {team.notes && !team.notes.startsWith('Sample data.') && <p className="muted small">{team.notes}</p>}
-        {(app.can('manage') || team.logo) && (
-          <div className="team-logo-row">
-            {team.logo ? <img className="team-logo-preview" src={team.logo} alt={`${team.name} logo`} /> : <span className="team-logo-preview none" aria-hidden="true" />}
-            <div>
-              <strong>Team logo</strong>
-              <p className="muted small">Shown beside the team's name at the top of each page. Any picture works: you place and size it before it is saved.</p>
-              {app.can('manage') && (
-                <span className="team-logo-actions">
-                  <input
-                    ref={logoInput}
-                    type="file"
-                    accept="image/*"
-                    hidden
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = '';
-                      if (file) setPlacing(file);
-                    }}
-                  />
-                  {placing && (
-                    <LogoPlacer
-                      file={placing}
-                      onCancel={() => setPlacing(null)}
-                      onSave={async (logo) => {
-                        await api.setTeamLogo(team.id, logo);
-                        await app.reload();
-                        setPlacing(null);
-                      }}
-                    />
-                  )}
-                  <button type="button" className="btn small" onClick={() => logoInput.current?.click()}>
-                    {team.logo ? 'Change logo' : 'Upload a logo'}
-                  </button>
-                  {team.logo && (
-                    <button
-                      type="button"
-                      className="btn small"
-                      onClick={() =>
-                        guard(async () => {
-                          await api.setTeamLogo(team.id, '');
-                          await app.reload();
-                        })
-                      }
-                    >
-                      Remove
-                    </button>
-                  )}
-                </span>
-              )}
-            </div>
-          </div>
-        )}
       </div>
       )}
 
@@ -1033,7 +1029,7 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
       <fieldset className="plain" disabled={!app.can('roster')}>
       <div className="card">
         <div className="card-head">
-          <h2>Roster {players && <span className="muted">({players.length})</span>}</h2>
+          <h2>Roster &amp; profiles {players && <span className="muted">({players.length})</span>}</h2>
           <div className="head-actions">
             <a className="link small" href={TEMPLATE} download="roster-template.csv">
               Download a template
@@ -1055,50 +1051,22 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
         {players === null ? (
           <p className="muted">Loading…</p>
         ) : (
-          <div className="table-scroll">
-            <table className="table roster">
-              <thead>
-                <tr>
-                  {ROSTER_COLUMNS.map((c) => (
-                    <Fragment key={c.key}>
-                      <th aria-sort={sort.key === c.key ? (sort.down ? 'descending' : 'ascending') : undefined}>
-                        <button type="button" className={`sp-sort ${sort.key === c.key ? 'on' : ''}`} title={`Sort by ${c.label.toLowerCase()}`} onClick={() => setSort({ key: c.key, down: sort.key === c.key ? !sort.down : false })}>
-                          {c.label}
-                          <span aria-hidden="true">{sort.key === c.key ? (sort.down ? ' ▾' : ' ▴') : ''}</span>
-                        </button>
-                      </th>
-                    </Fragment>
-                  ))}
-                  <th className="row-end" />
-                </tr>
-              </thead>
-              <tbody>
-                {sorted(players.filter((p) => !gone.has(`player:${p.id}`))).map((p) => (
-                  <PlayerRow
-                    key={p.id}
-                    player={p}
-                    onSave={savePlayer}
-                    onDelete={async () => {
-                      const ok = await confirmDialog({
-                        title: `Remove ${p.name} from the roster?`,
-                        body: 'They also disappear from groups and player notes in existing practices.',
-                        confirmLabel: 'Remove player',
-                        danger: true,
-                      });
-                      if (ok) deleteLater({ key: `player:${p.id}`, message: `Removed ${p.name} from the roster.`, run: () => api.deletePlayer(p.id), done: load, failed: onError });
-                    }}
-                  />
-                ))}
-                {players.length === 0 && (
-                  <tr>
-                    <td colSpan={ROSTER_COLUMNS.length + 1} className="muted">
-                      No players yet. Add them below or upload a roster file.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+          <RosterProfiles
+            team={team}
+            players={players.filter((p) => !gone.has(`player:${p.id}`))}
+            canEdit={app.can('roster')}
+            canSee={app.can('contacts')}
+            onSave={savePlayer}
+            onDelete={async (p) => {
+              const ok = await confirmDialog({
+                title: `Remove ${p.name} from the roster?`,
+                body: 'They also disappear from groups and player notes in existing practices. Their profile, with its notes and ratings, is deleted too.',
+                confirmLabel: 'Remove player',
+                danger: true,
+              });
+              if (ok) deleteLater({ key: `player:${p.id}`, message: `Removed ${p.name} from the roster.`, run: () => api.deletePlayer(p.id), done: load, failed: onError });
+            }}
+          />
         )}
         <form
           className="add-row"
@@ -1460,36 +1428,5 @@ function AddPlayerFamily({ team, player, data, onClose, act }: { team: Team; pla
         </div>
       )}
     </Modal>
-  );
-}
-
-function PlayerRow({ player, onSave, onDelete }: { player: Player; onSave: (p: Player) => void; onDelete: () => void }) {
-  const [draft, setDraft] = useState(player);
-  useEffect(() => setDraft(player), [player]);
-  const commit = () => {
-    if (!draft.name.trim()) return setDraft(player);
-    if (ROSTER_COLUMNS.some((c) => draft[c.key] !== player[c.key])) onSave(draft);
-  };
-  return (
-    <tr>
-      {ROSTER_COLUMNS.map((c) => (
-        <Fragment key={c.key}>
-          <td>
-            <input
-              className={`input cell-${c.key}`}
-              aria-label={`${c.label} for ${player.name}`}
-              value={String(draft[c.key] ?? '')}
-              onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })}
-              onBlur={commit}
-            />
-          </td>
-        </Fragment>
-      ))}
-      <td className="row-end">
-        <button className="btn small danger" aria-label={`Remove ${player.name} from the roster`} onClick={onDelete}>
-          Remove
-        </button>
-      </td>
-    </tr>
   );
 }

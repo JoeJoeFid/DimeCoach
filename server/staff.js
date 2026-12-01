@@ -120,6 +120,9 @@ function gate(req) {
       if (seg[2] === 'invite-asks') return null;
       // Each coach has a link of their own to the team's calendar, to get and to swap for a new one.
       if (seg[2] === 'calendar-link') return null;
+      // A player's profile holds what the coaches write about them, so it is shut to a helper who is not shown
+      // the notes on the roster either. Changing one goes with changing the roster.
+      if (seg[2] === 'profiles') return !perms.contacts ? { status: 403, error: `${ownerName} has not let you see player profiles on this team.` } : write ? need('roster') : null;
       if (!write) return null;
       if (seg[2] === 'calendar' || seg[2] === 'events') return need('schedule');
       // What parents, family and friends see goes with the roster. Anyone coaching the team can write to them.

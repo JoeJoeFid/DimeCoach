@@ -11,6 +11,7 @@ import { all, db, dbPath, get, run } from './db.js';
 import { sharedOpening, withoutOpening } from './calendar.js';
 import { drillView, planView, playView } from './communities.js';
 import { resourceList } from './resources.js';
+import { sharedPlayerVideos } from './profiles.js';
 import { filmFor } from './film.js';
 import { sendUpload } from './images.js';
 import { coachesOfTeam, deliver, followersOfTeam } from './inbox.js';
@@ -591,6 +592,8 @@ ${publicBase(req)}/system`, automatic: true }).catch(() => {});
       plays: can.playbook ? sharedPlays(team, settings) : [],
       drills: can.drills ? sharedDrills(team, settings) : [],
       resources: can.resources ? sharedResources(team, settings) : [],
+      // Videos their own players are tagged in, and only the ones a coach has switched on for the family.
+      player_videos: f.preview ? [] : sharedPlayerVideos(team, f.players),
       // Names and numbers only: nothing about a player's family, none of the coach's notes, and not where each one plays.
       roster: can.roster ? all('SELECT name, number FROM players WHERE team_id=? AND active=1 ORDER BY name COLLATE NOCASE', team.id) : [],
     });
@@ -733,7 +736,10 @@ ${publicBase(req)}/system`, automatic: true }).catch(() => {});
     const f = enter(req, res);
     if (!f) return;
     const fileId = Number(req.params.fileId);
-    const shared = f.can.resources && sharedResources(f.team, f.settings).some((r) => r.file_id === fileId);
+    const shared =
+      (f.can.resources && sharedResources(f.team, f.settings).some((r) => r.file_id === fileId)) ||
+      // Or a video one of their own players is tagged in, that a coach has let the family see.
+      (!f.preview && sharedPlayerVideos(f.team, f.players).some((v) => v.file_id === fileId));
     const file = shared && get('SELECT filename, mime, store FROM images WHERE id=? AND owner_id=?', fileId, f.team.owner_id);
     if (!file) return res.status(404).json({ error: 'Not found' });
     // From the disk or from the bucket, wherever it is kept: the check above is what lets them have it.

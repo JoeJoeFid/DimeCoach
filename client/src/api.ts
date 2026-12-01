@@ -1297,6 +1297,8 @@ export interface FamilyTeam {
   plays: SharedPlay[];
   drills: (SharedDrill & { id: number })[];
   resources: FamilyResource[];
+  /** Videos their own players are tagged in, that a coach has let the family see. */
+  player_videos?: { id: number; player: string; title: string; kind: 'link' | 'video'; url: string; file_id: number | null }[];
   roster: { name: string; number: string }[];
 }
 /** An invitation asked for from a team's page, waiting for a coach. `as` reads "a parent of Sam". */
@@ -1791,6 +1793,16 @@ export const api = {
   resources: () => req<Resource[]>('GET', '/resources'),
   addResource: (b: { kind: Resource['kind']; title: string; url?: string; file_id?: number }) => req<Resource[]>('POST', '/resources', b),
   renameResource: (id: number, title: string) => req<Resource[]>('PUT', `/resources/${id}`, { title }),
+  // Player profiles: check-ins, skills and tagged videos. For the coaches.
+  profiles: (teamId: number) => req<ProfileSummary>('GET', `/teams/${teamId}/profiles`),
+  saveProfileSettings: (teamId: number, b: { scale: SkillScale; skills: { id?: number; name: string }[] }) => req<ProfileSummary>('PUT', `/teams/${teamId}/profiles/settings`, b),
+  profile: (teamId: number, playerId: number) => req<PlayerProfile>('GET', `/teams/${teamId}/profiles/${playerId}`),
+  addCheckin: (teamId: number, playerId: number, b: { date: string; note: string; ratings: Record<string, number> }) => req<PlayerProfile>('POST', `/teams/${teamId}/profiles/${playerId}/checkins`, b),
+  saveCheckin: (teamId: number, playerId: number, id: number, b: { date: string; note: string; ratings: Record<string, number> }) => req<PlayerProfile>('PUT', `/teams/${teamId}/profiles/${playerId}/checkins/${id}`, b),
+  deleteCheckin: (teamId: number, playerId: number, id: number) => req<PlayerProfile>('DELETE', `/teams/${teamId}/profiles/${playerId}/checkins/${id}`),
+  tagVideo: (teamId: number, playerId: number, b: { kind: 'resource' | 'clip'; ref: string }) => req<PlayerProfile>('POST', `/teams/${teamId}/profiles/${playerId}/videos`, b),
+  shareTaggedVideo: (teamId: number, playerId: number, id: number, shared: boolean) => req<PlayerProfile>('PUT', `/teams/${teamId}/profiles/${playerId}/videos/${id}`, { shared }),
+  untagVideo: (teamId: number, playerId: number, id: number) => req<PlayerProfile>('DELETE', `/teams/${teamId}/profiles/${playerId}/videos/${id}`),
   /** Names a resource by its key: one that is only attached to a drill can be named this way too. */
   nameResource: (key: string, title: string) => req<Resource[]>('PUT', '/resources/name', { key, title }),
   importResources: (items: { title: string; url: string; tag_ids: number[] }[]) => req<{ added: number; updated: number; resources: Resource[] }>('POST', '/resources/import', { items }),
@@ -1957,4 +1969,53 @@ export interface LivePlay {
 export interface LiveFeed {
   game: LiveGame | null;
   plays: LivePlay[];
+}
+
+/** What a team rates its players on: numbers from 1 up to a top, or named levels from the lowest up. */
+export type SkillScale = { kind: 'number'; top: number } | { kind: 'words'; words: string[] };
+export interface TeamSkill {
+  id: number;
+  name: string;
+}
+/** A level given in a skill, with how many levels the scale had when it was given. */
+export interface SkillLevel {
+  level: number;
+  top: number;
+}
+/** The team's skills and scale, and the latest about each player, for the roster. */
+export interface ProfileSummary {
+  scale: SkillScale;
+  skills: TeamSkill[];
+  players: { player_id: number; last: { date: string; note: string } | null; latest: Record<string, SkillLevel> }[];
+  /** The team's average in each skill, as a share of the scale from 0 to 1. */
+  average: Record<string, number>;
+}
+/** A dated note about a player, with or without ratings. */
+export interface Checkin {
+  id: number;
+  date: string;
+  note: string;
+  ratings: Record<string, number>;
+  top: number;
+  by: string;
+}
+/** A video a player is tagged in: something from Resources, or a clip from the Filmroom. */
+export interface TaggedVideo {
+  id: number;
+  kind: 'resource' | 'clip';
+  ref: string;
+  title: string;
+  /** For one from Resources: a link or an uploaded video, and where it is. */
+  resource?: 'link' | 'video';
+  url?: string;
+  file_id?: number | null;
+  seconds?: number;
+  /** Whether this player's family can see it. */
+  shared: boolean;
+  created_at: string;
+}
+export interface PlayerProfile {
+  player_id: number;
+  checkins: Checkin[];
+  videos: TaggedVideo[];
 }

@@ -577,6 +577,8 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
   const { team, can } = data;
   const hasVideo = data.video.watch || data.video.broadcast;
   const hasPlays = can.schedule && can.games && can.pbp;
+  // Videos their own players are tagged in, shown with the resources and filed under the player's name.
+  const playerVideos: FamilyResource[] = (data.player_videos ?? []).map((v) => ({ key: `pv:${v.id}`, kind: v.kind, title: v.title, url: v.url, file_id: v.file_id, thumb: false, tags: [{ name: `Videos of ${v.player}`, color: '#4a8fe0' }] }));
   const tabs: [Tab, string, number?][] = [
     ['home', 'Dashboard'],
     ...(can.schedule ? [['schedule', 'Schedule'] as [Tab, string]] : []),
@@ -594,7 +596,8 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
     ...(hasVideo || hasPlays ? [['video', 'Live game'] as [Tab, string]] : []),
     ...(can.playbook ? [['playbook', 'Playbook', data.plays.length] as [Tab, string, number]] : []),
     ...(can.drills ? [['drills', 'Drills', data.drills.length] as [Tab, string, number]] : []),
-    ...(can.resources ? [['resources', 'Resources', data.resources.length] as [Tab, string, number]] : []),
+    // With the resources go the videos their own players are tagged in, where a coach has let the family see them.
+    ...(can.resources || playerVideos.length > 0 ? [['resources', 'Resources', data.resources.length + playerVideos.length] as [Tab, string, number]] : []),
     // Video from the Filmroom that a coach shared with this person. All a guest is here for.
     ...(can.film || data.film > 0 || data.me.kind === 'guest' ? [['film', 'Filmroom', data.film] as [Tab, string, number]] : []),
     ...(can.roster ? [['roster', 'Team'] as [Tab, string]] : []),
@@ -792,7 +795,7 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
 
       {tab === 'drills' && <FamilyDrills drills={data.drills} />}
 
-      {tab === 'resources' && <FamilyResources slug={id} resources={data.resources} />}
+      {tab === 'resources' && <FamilyResources slug={id} resources={[...playerVideos, ...data.resources]} />}
 
       {tab === 'roster' && (
         <div className="fam-home">
