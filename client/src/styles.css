@@ -27914,3 +27914,24 @@ body {
 .pp-history-levels {
   margin-top: 8px;
 }
+
+/* The team's logo with its two buttons, in one box the height of the fields beside it. */
+.team-logo-field .team-logo-actions {
+  gap: 6px;
+  padding: 3px 6px 3px 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.team-logo-field .team-logo-preview {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+}
+.team-logo-field .icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+}

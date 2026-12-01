@@ -952,13 +952,17 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
                         }}
                       />
                     )}
-                    <button type="button" className="btn" onClick={() => logoInput.current?.click()}>
-                      {team.logo ? 'Change' : 'Upload a logo'}
+                    <button type="button" className="btn small icon-btn" aria-label={team.logo ? 'Change the logo' : 'Upload a logo'} title={team.logo ? 'Change the logo' : 'Upload a logo'} onClick={() => logoInput.current?.click()}>
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        {team.logo ? <path d="M4 20h4L19 9l-4-4L4 16v4ZM13.500 6.500l4 4" /> : <path d="M12 16V5M7.500 9.500 12 5l4.500 4.500M5 19.500h14" />}
+                      </svg>
                     </button>
                     {team.logo && (
                       <button
                         type="button"
-                        className="btn"
+                        className="btn small icon-btn"
+                        aria-label="Remove the logo"
+                        title="Remove the logo"
                         onClick={() =>
                           guard(async () => {
                             await api.setTeamLogo(team.id, '');
@@ -966,7 +970,9 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
                           })
                         }
                       >
-                        Remove
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M5 7h14M10 7V4.500h4V7M7 7l.800 12.500h8.400L17 7M10 11v5M14 11v5" />
+                        </svg>
                       </button>
                     )}
                   </>
