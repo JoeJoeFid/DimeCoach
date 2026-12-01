@@ -10,7 +10,7 @@ import { ToastHost, flushDeletes, showNews } from './components/toasts';
 import { ThemeToggle } from './theme';
 import Tour from './components/Tour';
 import TeamPicker from './components/TeamPicker';
-import BottomNav, { BottomRow } from './components/BottomNav';
+import BottomNav from './components/BottomNav';
 import { LockMark, Locked } from './components/Locked';
 import { MySubscription } from './components/Tiers';
 import { Join, PasswordForm, Setup, SignedOut, WatchLink, Welcome } from './pages/Auth';
@@ -896,8 +896,6 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
                   {g.items.filter(inMenu).map(navLink)}
                 </div>
               ))}
-              {/* For a coach who is also a parent on someone else's team. */}
-              {!!data?.following && navLink({ to: '/portal', label: 'Teams I follow', icon: icons.teams })}
             </nav>
             <div className="side-foot">
               <UserMenu
@@ -944,16 +942,6 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
                     Switch team
                   </button>
                 </div>
-                {!!data?.following && (
-                  <BottomRow
-                    icon={icons.teams}
-                    label="Teams I follow"
-                    onClick={() => {
-                      close();
-                      navigate('/portal');
-                    }}
-                  />
-                )}
                 <div className="user-pop">
                   <UserActions user={user} onTour={() => setTouring(true)} onSignOut={signOut} onDone={close} onInstall={install} />
                 </div>

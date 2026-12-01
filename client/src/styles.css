@@ -27036,3 +27036,29 @@ body {
   border-radius: 10px;
   font-weight: 650;
 }
+
+/* A tile with no sign starts at its heading. */
+.ps-side .side-tile > h2:first-child {
+  margin-top: 0;
+}
+
+/* Days away: each with a small red cross. Always listed where there is room; on a small screen they wait behind the link. */
+.ps-away li {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.ps-away-x {
+  margin-top: 3px;
+  color: var(--danger, #d92d20);
+}
+.side-tile .side-tile-link {
+  display: none;
+}
+@media (max-width: 900px) {
+  .side-tile .side-tile-link {
+    display: inline;
+  }
+  .side-tile .ps-away.folded,
+  .side-tile .ps-away-more.folded {
+    display: none;
+  }
+}

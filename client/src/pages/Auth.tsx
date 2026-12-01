@@ -496,7 +496,7 @@ export function Join({ signedInAs, onSignedIn, onSignOut }: { /** Whoever is sig
             ? undefined
             : info.family
               ? signedInAs
-                ? 'You will find its page under "Teams I follow".'
+                ? 'To open its page, use "Switch team" and choose it under "Teams you follow".'
                 : `You already have a Dime Coach account for ${info.email}. Sign in to open the team's page.`
               : !info.team
               ? signedInAs

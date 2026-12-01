@@ -34,19 +34,14 @@ export function AwaySide({
 }) {
   const [adding, setAdding] = useState(false);
   const [more, setMore] = useState(false);
-  // The dates already marked are behind a link. A coach, who is here to read them, finds them open.
-  const [listed, setListed] = useState(!!everyone);
+  // The dates already marked are always shown where there is room. On a small screen they are behind a link.
+  const [listed, setListed] = useState(false);
   // A long list shows its first few until asked for the rest.
   const shown = more ? away : away.slice(0, 5);
   // A player is named where there is more than one to tell apart.
   const named = everyone || players.length > 1;
   return (
     <section className="side-tile" aria-label="Unavailable">
-      <span className="side-tile-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M5 6.500h14a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1ZM4 10.500h16M8.500 4.500v3.500M15.500 4.500v3.500M10 13.500l4 4M14 13.500l-4 4" />
-        </svg>
-      </span>
       <h2>{everyone ? 'Who is out?' : 'Can’t make it?'}</h2>
       <p className="side-tile-text">
         {everyone
@@ -65,10 +60,13 @@ export function AwaySide({
           {listed ? 'Hide marked dates' : `View marked dates (${away.length})`}
         </button>
       )}
-      {listed && away.length > 0 && (
-        <ul className="ps-away">
+      {away.length > 0 && (
+        <ul className={`ps-away ${listed ? '' : 'folded'}`}>
           {shown.map((a) => (
             <li key={a.id}>
+              <svg className="ps-away-x" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                <path d="M4 4l8 8M12 4l-8 8" />
+              </svg>
               <span>
                 <strong>{named ? `${a.player.split(' ')[0]} · ${awaySpan(a)}` : awaySpan(a)}</strong>
                 {a.note && <span className="muted small">{a.note}</span>}
@@ -82,8 +80,8 @@ export function AwaySide({
           ))}
         </ul>
       )}
-      {listed && away.length > 5 && (
-        <button type="button" className="link small" onClick={() => setMore(!more)}>
+      {away.length > 5 && (
+        <button type="button" className={`link small ps-away-more ${listed ? '' : 'folded'}`} onClick={() => setMore(!more)}>
           {more ? 'Show fewer' : `Show all ${away.length}`}
         </button>
       )}
