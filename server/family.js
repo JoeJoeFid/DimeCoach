@@ -236,8 +236,20 @@ function gameInfo(gameJson) {
   return Object.values(info).some(Boolean) ? info : null;
 }
 
+/**
+ * The teams a person follows, by id. A team they also coach is left out: coaching it already gives
+ * them all of it, so it is not offered a second time as a team they follow.
+ */
+const followedIds = (userId) =>
+  all(
+    `SELECT DISTINCT c.team_id FROM team_contacts c JOIN teams t ON t.id=c.team_id
+      WHERE c.user_id=?
+        AND c.team_id NOT IN (SELECT team_id FROM team_staff WHERE user_id=?)
+        AND t.owner_id NOT IN (SELECT owner_id FROM memberships WHERE user_id=? AND role='owner')`,
+    userId, userId, userId,
+  ).map((r) => r.team_id);
 /** How many teams a person follows, for the menu. */
-export const followingCount = (userId) => get('SELECT COUNT(DISTINCT team_id) AS n FROM team_contacts WHERE user_id=?', userId).n;
+export const followingCount = (userId) => followedIds(userId).length;
 
 // --- For the followers ------------------------------------------------------------
 /** The team's code for the address of its page, made the first time it is needed. It always starts with a letter. */
@@ -498,10 +510,9 @@ ${publicBase(req)}/system`, automatic: true }).catch(() => {});
     res.json({ ok: true });
   });
   app.get('/api/family/teams', (req, res) => {
-    const rows = all('SELECT DISTINCT team_id FROM team_contacts WHERE user_id=?', req.user.id);
     res.json(
-      rows
-        .map((r) => follow(req.user.id, r.team_id))
+      followedIds(req.user.id)
+        .map((teamId) => follow(req.user.id, teamId))
         .filter(Boolean)
         .map((f) => ({ id: f.team.id, slug: slugOf(f.team), name: f.team.name, sport: sportOf(f.team), season: f.team.season || '', kind: f.kind, players: f.players.map((p) => p.name) }))
         .sort((a, b) => a.name.localeCompare(b.name)),

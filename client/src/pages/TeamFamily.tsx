@@ -248,13 +248,13 @@ export function FamilyPageCard({ team, canEdit }: { team: Team; canEdit: boolean
     <div className="card tf">
       <div className="card-head">
         <h2>Access &amp; permissions</h2>
-        <button type="button" className="btn small" title="See the team's page as a parent does. Nothing you do there is saved." onClick={() => seeAsParent(team.id)}>
+        <button type="button" className="btn primary preview-portal" title="See the team's page as a parent does. Nothing you do there is saved." onClick={() => seeAsParent(team.id)}>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M2.500 12s3.500-6.500 9.500-6.500S21.500 12 21.500 12s-3.500 6.500-9.500 6.500S2.500 12 2.500 12ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
+          </svg>
           Preview portal
         </button>
       </div>
-      <p className="muted small">
-        What each kind of person on {team.name} can see and do. Coaches and helpers can do everything here, always. The tag beside each line says what turning it on gives a parent, a relative or a friend: most are to look at only. Parents, family and friends each have their own page for the team, and you choose what it opens to them. They can never change the team.
-      </p>
       {error && <p className="error">{error}</p>}
       <SubTabs<View>
         label="Parts of the team's page"

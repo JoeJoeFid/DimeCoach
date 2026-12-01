@@ -27099,3 +27099,13 @@ body {
   width: 0;
   min-width: 0;
 }
+
+/* The way to see the team's page as a parent does: large, with an eye. */
+.btn.preview-portal {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
