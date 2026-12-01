@@ -27897,3 +27897,20 @@ body {
   justify-content: flex-end;
   margin-bottom: 10px;
 }
+
+/* Every note, or every rating, of one player, laid out in full. */
+.pp-all {
+  margin-top: 12px;
+}
+.pp-history {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.pp-history-acts {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.pp-history-levels {
+  margin-top: 8px;
+}

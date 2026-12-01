@@ -175,7 +175,8 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onChang
   const [error, setError] = useState('');
   // The check-in being written: a new one, or one being changed.
   const [writing, setWriting] = useState<Checkin | 'note' | 'ratings' | null>(null);
-  const [allNotes, setAllNotes] = useState(false);
+  // Everything written, or every time they were rated, laid out in full to read through and tidy up.
+  const [showing, setShowing] = useState<'' | 'notes' | 'ratings'>('');
   const [tagging, setTagging] = useState<'' | 'pick' | 'resource' | 'clip'>('');
   const [playing, setPlaying] = useState<TaggedVideo | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
@@ -187,7 +188,7 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onChang
     setWriting(null);
     setTagging('');
     setPlaying(null);
-    setAllNotes(false);
+    setShowing('');
     let alive = true;
     if (canSee) api.profile(team.id, player.id).then((p) => alive && setProfile(p), (e) => alive && setError((e as Error).message));
     return () => {
@@ -282,7 +283,7 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onChang
             </h4>
             {notes.length > 0 && (
               <ul className="pp-note-list">
-                {(allNotes ? notes : notes.slice(0, 3)).map((c) => (
+                {notes.slice(0, 3).map((c) => (
                   <li key={c.id}>
                     <span className="pp-note-when">
                       <strong>{fmtDateShort(c.date)}</strong>
@@ -298,9 +299,9 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onChang
                 ))}
               </ul>
             )}
-            {notes.length > 3 && (
-              <button type="button" className="link small" onClick={() => setAllNotes(!allNotes)}>
-                {allNotes ? 'Show fewer' : `Show all ${notes.length}`}
+            {notes.length > 0 && (
+              <button type="button" className="btn small pp-all" onClick={() => setShowing('notes')}>
+                View all {notes.length} {notes.length === 1 ? 'note' : 'notes'}
               </button>
             )}
           </div>
@@ -336,6 +337,11 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onChang
                 })}
               </tbody>
             </table>
+            {rated.length > 0 && (
+              <button type="button" className="btn small pp-all" onClick={() => setShowing('ratings')}>
+                View all {rated.length} {rated.length === 1 ? 'rating' : 'ratings'}
+              </button>
+            )}
           </div>
 
           {rated.length > 0 && (
@@ -479,6 +485,75 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onChang
                 }
           }
         />
+      )}
+      {showing && scale && (
+        <Modal title={showing === 'notes' ? `Coach notes for ${player.name}` : `Ratings of ${player.name}`} onClose={() => setShowing('')} wide>
+          {(showing === 'notes' ? notes : rated).length === 0 ? (
+            <p className="muted">{showing === 'notes' ? 'No notes are left.' : 'No ratings are left.'}</p>
+          ) : (
+            <ul className="pp-note-list pp-history">
+              {(showing === 'notes' ? notes : rated).map((c) => (
+                <li key={c.id}>
+                  <span className="pp-note-when">
+                    <strong>{fmtDateShort(c.date)}</strong>
+                    {c.by && <span className="muted small"> · {c.by}</span>}
+                    {canEdit && (
+                      <span className="pp-history-acts">
+                        <button
+                          type="button"
+                          className="btn small"
+                          onClick={() => {
+                            setShowing('');
+                            setWriting(c);
+                          }}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="btn small danger"
+                          onClick={async () => {
+                            const isNote = showing === 'notes';
+                            // A note and ratings written together are one entry. Taking one away leaves the other.
+                            const other = isNote ? Object.keys(c.ratings).length > 0 : !!c.note;
+                            const ok = await confirmDialog({
+                              title: isNote ? `Delete the note of ${fmtDateShort(c.date)}?` : `Delete the ratings of ${fmtDateShort(c.date)}?`,
+                              body: other ? (isNote ? 'The ratings given with it are kept.' : 'The note written with them is kept.') : 'This cannot be undone.',
+                              confirmLabel: 'Delete',
+                              danger: true,
+                            });
+                            if (!ok) return;
+                            act(() => (other ? api.saveCheckin(team.id, player.id, c.id, { date: c.date, note: isNote ? '' : c.note, ratings: isNote ? c.ratings : {} }) : api.deleteCheckin(team.id, player.id, c.id)));
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </span>
+                    )}
+                  </span>
+                  {showing === 'notes' ? (
+                    <p>{c.note}</p>
+                  ) : (
+                    <span className="chips pp-history-levels">
+                      {skills
+                        .filter((sk) => c.ratings[sk.id])
+                        .map((sk) => (
+                          <span key={sk.id} className="chip">
+                            {sk.name}: <strong>{levelText(scale, { level: c.ratings[sk.id], top: c.top })}</strong>
+                          </span>
+                        ))}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="modal-actions">
+            <button type="button" className="btn primary" onClick={() => setShowing('')}>
+              Done
+            </button>
+          </div>
+        </Modal>
       )}
       {tagging === 'pick' && (
         <Modal title={`Tag ${player.name} in a video`} onClose={() => setTagging('')}>
