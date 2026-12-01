@@ -27312,3 +27312,41 @@ body {
     animation: none;
   }
 }
+
+/* Parents and family, grouped under each player: the player's line heads the group, with its own "+ Add". */
+.fam-groups .fam-group > th,
+.fam-groups .fam-group > td {
+  padding-top: 18px;
+  border-bottom: 1px solid var(--line-strong);
+  background: none;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 700;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.fam-group-num {
+  display: inline-block;
+  min-width: 2.4em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.fam-group-none {
+  margin-left: 10px;
+  font-weight: 400;
+}
+.fam-groups tbody tr:not(.fam-group) > td:first-child {
+  padding-left: 2.4em;
+}
+.fam-groups td.fam-acts {
+  text-align: right;
+  white-space: nowrap;
+}
+.fam-groups td.fam-acts > * + * {
+  margin-left: 12px;
+}
+.table.fam-groups tbody tr.fam-group > th,
+.table.fam-groups tbody tr.fam-group > td {
+  border-bottom: 1px solid var(--line-strong);
+}

@@ -30,7 +30,7 @@ const COLUMNS: { key: keyof Player; label: string; headers: string[] }[] = [
   { key: 'parent_email', label: 'Parent email', headers: ['email', 'parentemail', 'guardianemail', 'emailaddress'] },
   { key: 'notes', label: 'Notes (coach only)', headers: ['notes', 'note', 'comments'] },
 ];
-/** The columns typed into on the roster. A player's parents and family are shown as people, in a cell of their own. */
+/** The columns typed into on the roster. A player's parents and family are under "Parents & family". */
 const ROSTER_COLUMNS = COLUMNS.filter((c) => c.key !== 'parent_name' && c.key !== 'parent_email');
 const TEMPLATE =
   'data:text/csv;charset=utf-8,' +
@@ -131,11 +131,11 @@ const KIND_WORDS: Record<TeamContact['kind'], string> = { parent: 'Parent or gua
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
 /**
- * The people around a team who do not coach it: parents, family and friends. Parents written on
- * the roster are listed too. Anyone can be added here by name and email and invited, and linked
- * to their players then or later. Someone linked to nobody is a friend of the whole team.
+ * The people around a team who do not coach it: parents, family and friends, listed under the
+ * player each one is here for. A parent written on the roster file is under their player too.
+ * Anyone tied to the team and to no player is in a group of their own at the bottom.
  */
-function FamilyCard({ team, players, canSee, canEdit }: { team: Team; players: Player[] | null; canSee: boolean; canEdit: boolean }) {
+function FamilyCard({ team, players, canSee, canEdit, onClearOwn }: { team: Team; players: Player[] | null; canSee: boolean; canEdit: boolean; /** Takes off a parent who is only written on the player. */ onClearOwn: (p: Player) => void }) {
   const [data, setData] = useState<TeamContacts | null>(null);
   const seeAsParent = usePortalPreview();
   const [error, setError] = useState('');
@@ -150,6 +150,8 @@ function FamilyCard({ team, players, canSee, canEdit }: { team: Team; players: P
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [linking, setLinking] = useState<TeamContact | null>(null);
+  // The player someone is being added for.
+  const [addingTo, setAddingTo] = useState<Player | null>(null);
   useEffect(() => {
     setData(null);
     if (canSee) api.teamContacts(team.id).then(setData, (e) => setError((e as Error).message));
@@ -177,7 +179,126 @@ function FamilyCard({ team, players, canSee, canEdit }: { team: Team; players: P
   const contacts = data?.contacts ?? [];
   const total = contacts.length + fromRoster.length;
   const emails = [...new Set([...contacts.map((c) => c.email), ...fromRoster.map((pl) => pl.parent_email.trim())].filter(Boolean))];
-  const kids = (c: TeamContact) => roster.filter((pl) => c.player_ids.includes(pl.id)).map((pl) => pl.name);
+  // The players in jersey order, each with their people. Someone here for two players is under both.
+  const inOrder = [...roster].sort((a, b) => {
+    const x = a.number.trim();
+    const y = b.number.trim();
+    if (!x || !y) return x || y ? (x ? -1 : 1) : a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+    return x.localeCompare(y, undefined, { numeric: true }) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+  });
+  const onRoster = new Set(roster.map((pl) => pl.id));
+  // Tied to the team and to no player on it: friends, guests, and anyone not linked yet.
+  const loose = contacts.filter((c) => !c.player_ids.some((id) => onRoster.has(id)));
+  const ownLoose = fromRoster.filter((pl) => !onRoster.has(pl.id));
+  /** A person on the list, as a line under a player or in the group at the bottom. */
+  const personRow = (c: TeamContact, key: string) => (
+    <tr key={key}>
+      <td>
+        <strong>{c.name || c.email}</strong>
+        {c.name && c.email && (
+          <div className="small">
+            <a href={`mailto:${c.email}`}>{c.email}</a>
+          </div>
+        )}
+      </td>
+      <td>
+        {/* What they are to the team is changed right here: a guest made a parent, say. */}
+        {canEdit ? (
+          <select
+            className="input fam-role"
+            aria-label={`What ${c.name || c.email} is to the team`}
+            value={c.kind}
+            disabled={busy}
+            onChange={(e) => {
+              const k = e.target.value as TeamContact['kind'];
+              act(() => api.updateTeamContact(team.id, c.id, { name: c.name, email: c.email, kind: k, player_ids: c.player_ids }), `${c.name || c.email} is now listed as: ${KIND_WORDS[k]}.`);
+            }}
+          >
+            {(Object.keys(KIND_WORDS) as TeamContact['kind'][]).map((k) => (
+              <option key={k} value={k}>
+                {KIND_WORDS[k]}
+              </option>
+            ))}
+          </select>
+        ) : (
+          KIND_WORDS[c.kind]
+        )}
+      </td>
+      <td>
+        {c.joined ? <span className="kind">Has an account</span> : c.invited_at ? <span className="muted small">Sent {fmtDay(c.invited_at)}</span> : <span className="muted small">Not invited</span>}
+        {canEdit && data?.mail && c.email && !c.joined && (
+          <>
+            {' '}
+            <button type="button" className="link small" disabled={busy} onClick={() => act(() => api.inviteTeamContact(team.id, c.id, ''), `An invitation was sent to ${c.name || c.email}.`)}>
+              {c.invited_at ? 'Send again' : 'Invite'}
+            </button>
+          </>
+        )}
+      </td>
+      <td className="fam-acts">
+        {canEdit && (
+          <>
+            <button type="button" className="link small" onClick={() => setLinking(c)} title="Choose which players they are here for">
+              {c.player_ids.some((id) => onRoster.has(id)) ? 'Change players' : 'Link to players'}
+            </button>
+            <button
+              type="button"
+              className="link small danger"
+              onClick={async () => {
+                if (await confirmDialog({ title: `Take ${c.name || c.email} off the list?`, body: 'They stop being listed with this team. Nothing is sent to them.', confirmLabel: 'Take off', danger: true }))
+                  act(() => api.removeTeamContact(team.id, c.id));
+              }}
+            >
+              Remove
+            </button>
+          </>
+        )}
+      </td>
+    </tr>
+  );
+  /** A parent who is only written on the player, from the roster file. */
+  const ownRow = (pl: Player) => (
+    <tr key={`own${pl.id}`}>
+      <td>
+        <strong>{pl.parent_name || 'Parent'}</strong>
+        {pl.parent_email && (
+          <div className="small">
+            <a href={`mailto:${pl.parent_email}`}>{pl.parent_email}</a>
+          </div>
+        )}
+      </td>
+      <td>{KIND_WORDS.parent}</td>
+      <td>
+        <span className="muted small">From the roster file{onRoster.has(pl.id) ? '' : ` · ${pl.name}`}</span>
+        {canEdit && data?.mail && pl.parent_email.trim() && (
+          <>
+            {' '}
+            <button
+              type="button"
+              className="link small"
+              disabled={busy}
+              onClick={() => act(() => api.addTeamContact(team.id, { name: pl.parent_name, email: pl.parent_email, kind: 'parent', player_ids: [pl.id], invite: true, note: '' }), `An invitation was sent to ${pl.parent_name || pl.parent_email}.`)}
+            >
+              Invite
+            </button>
+          </>
+        )}
+      </td>
+      <td className="fam-acts">
+        {canEdit && (
+          <button
+            type="button"
+            className="link small danger"
+            onClick={async () => {
+              if (await confirmDialog({ title: `Take ${pl.parent_name || pl.parent_email} off ${pl.name}?`, body: 'They were written on the player in the roster. Nothing is sent to them.', confirmLabel: 'Take off', danger: true })) onClearOwn(pl);
+            }}
+          >
+            Remove
+          </button>
+        )}
+      </td>
+    </tr>
+  );
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
     const sending = invite && !!data?.mail && !!email.trim();
@@ -216,7 +337,6 @@ function FamilyCard({ team, players, canSee, canEdit }: { team: Team; players: P
       ) : (
         <>
           <InviteAsks teamId={team.id} teamName={team.name} onAnswered={() => api.teamContacts(team.id).then(setData, () => {})} />
-          <p className="muted small">The people around the team who do not coach it. Link each one to their players now or later. Someone linked to nobody is a friend of the whole team.</p>
           {error && <p className="error">{error}</p>}
           <Done text={said} clear={() => setSaid('')} />
           {adding && (
@@ -274,133 +394,61 @@ function FamilyCard({ team, players, canSee, canEdit }: { team: Team; players: P
           )}
           {data === null || players === null ? (
             <p className="muted small">Loading…</p>
-          ) : total === 0 ? (
-            <p className="muted small">Nobody yet. Add a parent, a relative or a friend of the team here, or put a parent's name and email on a player in the roster.</p>
+          ) : total === 0 && roster.length === 0 ? (
+            <p className="muted small">Nobody yet. Add a parent, a relative or a friend of the team here. Once the roster has players, each one gets a list of their own.</p>
           ) : (
             <div className="table-scroll">
-              <table className="table family">
+              <table className="table family fam-groups">
                 <thead>
                   <tr>
                     <th>Person</th>
                     <th>They are</th>
-                    <th>Linked to</th>
                     <th>Invitation</th>
                     <th />
                   </tr>
                 </thead>
-                <tbody>
-                  {contacts.map((c) => (
-                    <tr key={c.id}>
-                      <td>
-                        <strong>{c.name || c.email}</strong>
-                        {c.name && c.email && (
-                          <div className="small">
-                            <a href={`mailto:${c.email}`}>{c.email}</a>
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        {/* What they are to the team is changed right here: a guest made a parent, say. */}
-                        {canEdit ? (
-                          <select
-                            className="input fam-role"
-                            aria-label={`What ${c.name || c.email} is to the team`}
-                            value={c.kind}
-                            disabled={busy}
-                            onChange={(e) => {
-                              const k = e.target.value as TeamContact['kind'];
-                              act(() => api.updateTeamContact(team.id, c.id, { name: c.name, email: c.email, kind: k, player_ids: c.player_ids }), `${c.name || c.email} is now listed as: ${KIND_WORDS[k]}.`);
-                            }}
-                          >
-                            {(Object.keys(KIND_WORDS) as TeamContact['kind'][]).map((k) => (
-                              <option key={k} value={k}>
-                                {KIND_WORDS[k]}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          KIND_WORDS[c.kind]
-                        )}
-                      </td>
-                      <td>
-                        {kids(c).length ? kids(c).join(', ') : <span className="muted">{c.kind === 'friend' ? 'The whole team' : 'Nobody yet'}</span>}
-                        {canEdit && (
-                          <>
-                            {' '}
-                            <button type="button" className="btn small fam-change" onClick={() => setLinking(c)} aria-label={`${kids(c).length ? 'Change the players for' : 'Link players to'} ${c.name || c.email}`}>
-                              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                <path d="M4 20h4L19 9l-4-4L4 16v4Z" />
-                                <path d="m13.500 6.500 4 4" />
-                              </svg>
-                              {kids(c).length ? 'Change' : 'Link to players'}
+                {inOrder.map((pl) => {
+                  const people = contacts.filter((c) => c.player_ids.includes(pl.id));
+                  const own = fromRoster.find((x) => x.id === pl.id);
+                  return (
+                    <tbody key={pl.id}>
+                      <tr className="fam-group">
+                        <th colSpan={3} scope="rowgroup">
+                          {pl.number.trim() && <span className="fam-group-num">#{pl.number.trim()}</span>}
+                          {pl.name}
+                          {people.length + (own ? 1 : 0) === 0 && <span className="muted small fam-group-none">Nobody yet</span>}
+                        </th>
+                        <td className="fam-acts">
+                          {canEdit && (
+                            <button type="button" className="btn small" aria-label={`Add a parent or family member for ${pl.name}`} onClick={() => setAddingTo(pl)}>
+                              + Add
                             </button>
-                          </>
-                        )}
-                      </td>
-                      <td>
-                        {c.joined ? <span className="kind">Has an account</span> : c.invited_at ? <span className="muted small">Sent {fmtDay(c.invited_at)}</span> : <span className="muted small">Not invited</span>}
-                        {canEdit && data.mail && c.email && !c.joined && (
-                          <>
-                            {' '}
-                            <button type="button" className="link small" disabled={busy} onClick={() => act(() => api.inviteTeamContact(team.id, c.id, ''), `An invitation was sent to ${c.name || c.email}.`)}>
-                              {c.invited_at ? 'Send again' : 'Invite'}
-                            </button>
-                          </>
-                        )}
-                      </td>
-                      <td>
-                        {canEdit && (
-                          <button
-                            type="button"
-                            className="link small danger"
-                            onClick={async () => {
-                              if (await confirmDialog({ title: `Take ${c.name || c.email} off the list?`, body: 'They stop being listed with this team. Nothing is sent to them.', confirmLabel: 'Take off', danger: true }))
-                                act(() => api.removeTeamContact(team.id, c.id));
-                            }}
-                          >
-                            Remove
-                          </button>
-                        )}
-                      </td>
+                          )}
+                        </td>
+                      </tr>
+                      {own && ownRow(own)}
+                      {people.map((c) => personRow(c, `${pl.id}:${c.id}`))}
+                    </tbody>
+                  );
+                })}
+                {(loose.length > 0 || ownLoose.length > 0) && (
+                  <tbody>
+                    <tr className="fam-group">
+                      <th colSpan={4} scope="rowgroup">
+                        The whole team
+                        <span className="muted small fam-group-none">Not linked to a player</span>
+                      </th>
                     </tr>
-                  ))}
-                  {fromRoster.map((pl) => (
-                    <tr key={`p${pl.id}`}>
-                      <td>
-                        <strong>{pl.parent_name || 'Parent'}</strong>
-                        {pl.parent_email && (
-                          <div className="small">
-                            <a href={`mailto:${pl.parent_email}`}>{pl.parent_email}</a>
-                          </div>
-                        )}
-                      </td>
-                      <td>{KIND_WORDS.parent}</td>
-                      <td>{pl.name}</td>
-                      <td>
-                        <span className="muted small">From the roster</span>
-                        {canEdit && data.mail && pl.parent_email.trim() && (
-                          <>
-                            {' '}
-                            <button
-                              type="button"
-                              className="link small"
-                              disabled={busy}
-                              onClick={() => act(() => api.addTeamContact(team.id, { name: pl.parent_name, email: pl.parent_email, kind: 'parent', player_ids: [pl.id], invite: true, note: '' }), `An invitation was sent to ${pl.parent_name || pl.parent_email}.`)}
-                            >
-                              Invite
-                            </button>
-                          </>
-                        )}
-                      </td>
-                      <td />
-                    </tr>
-                  ))}
-                </tbody>
+                    {ownLoose.map(ownRow)}
+                    {loose.map((c) => personRow(c, `t:${c.id}`))}
+                  </tbody>
+                )}
               </table>
             </div>
           )}
         </>
       )}
+      {addingTo && <AddPlayerFamily team={team} player={addingTo} data={data} onClose={() => setAddingTo(null)} act={act} />}
       {linking && (
         <LinkPlayers
           contact={linking}
@@ -783,10 +831,6 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
   const [notice, setNotice] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const gone = usePendingDeletes();
-  // The team's parents, family and friends, so each player's own can be shown and added to on the roster.
-  const seesFamily = app.can('contacts');
-  const [family, setFamily] = useState<TeamContacts | null>(null);
-  const [addingTo, setAddingTo] = useState<Player | null>(null);
   // The roster's order: by jersey number until a column's heading is pressed. Pressing the same one again turns it round.
   const [sort, setSort] = useState<{ key: keyof Player; down: boolean }>({ key: 'number', down: false });
   /** The players in the chosen order. Numbers go as numbers, so 4 is ahead of 12, and a player with nothing written goes last either way. */
@@ -801,25 +845,6 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
       return (sort.down ? -order : order) || byName(a, b);
     });
   };
-  useEffect(() => {
-    setFamily(null);
-    if (seesFamily && tab === 'team') api.teamContacts(team.id).then(setFamily, () => {});
-  }, [team.id, seesFamily, tab]);
-  /** Changes the list of people and says what happened. False when it did not work. */
-  const familyAct = async (work: () => Promise<TeamContacts>, done = '') => {
-    try {
-      const next = await work();
-      setFamily(next);
-      onError('');
-      setNotice(next.warning || done);
-      return true;
-    } catch (e) {
-      setNotice('');
-      onError((e as Error).message);
-      return false;
-    }
-  };
-
   const load = useCallback(async () => {
     try {
       setPlayers(await api.players(team.id));
@@ -988,10 +1013,9 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
         </>
       )}
 
-      {addingTo && <AddPlayerFamily team={team} player={addingTo} data={family} onClose={() => setAddingTo(null)} act={familyAct} />}
       {tab === 'family' && (
         <>
-          <FamilyCard team={team} players={players} canSee={app.can('contacts')} canEdit={app.can('roster')} />
+          <FamilyCard team={team} players={players} canSee={app.can('contacts')} canEdit={app.can('roster')} onClearOwn={(p) => savePlayer({ ...p, parent_name: '', parent_email: '' })} />
         </>
       )}
       {/* What coaches, parents, family and friends can each see and do, with the announcements and the live video settings beside it. */}
@@ -1037,7 +1061,6 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
                 <tr>
                   {ROSTER_COLUMNS.map((c) => (
                     <Fragment key={c.key}>
-                      {c.key === 'notes' && <th>Parents &amp; family</th>}
                       <th aria-sort={sort.key === c.key ? (sort.down ? 'descending' : 'ascending') : undefined}>
                         <button type="button" className={`sp-sort ${sort.key === c.key ? 'on' : ''}`} title={`Sort by ${c.label.toLowerCase()}`} onClick={() => setSort({ key: c.key, down: sort.key === c.key ? !sort.down : false })}>
                           {c.label}
@@ -1054,17 +1077,6 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
                   <PlayerRow
                     key={p.id}
                     player={p}
-                    family={
-                      <PlayerFamily
-                        player={p}
-                        contacts={family?.contacts ?? null}
-                        hidden={!seesFamily}
-                        canEdit={app.can('roster')}
-                        onAdd={() => setAddingTo(p)}
-                        onUnlink={(c) => familyAct(() => api.updateTeamContact(team.id, c.id, { name: c.name, email: c.email, kind: c.kind, player_ids: c.player_ids.filter((id) => id !== p.id) }), `${c.name || c.email} is no longer linked to ${p.name}. They are still on the team's list.`)}
-                        onClearOwn={() => savePlayer({ ...p, parent_name: '', parent_email: '' })}
-                      />
-                    }
                     onSave={savePlayer}
                     onDelete={async () => {
                       const ok = await confirmDialog({
@@ -1079,7 +1091,7 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
                 ))}
                 {players.length === 0 && (
                   <tr>
-                    <td colSpan={COLUMNS.length + 1} className="muted">
+                    <td colSpan={ROSTER_COLUMNS.length + 1} className="muted">
                       No players yet. Add them below or upload a roster file.
                     </td>
                   </tr>
@@ -1323,56 +1335,7 @@ function CalendarCard({ team }: { team: Team }) {
   );
 }
 
-/**
- * The people who belong to one player, on the roster: everyone linked to them under "Parents &
- * family", however many, and a parent written on the roster itself. Adding one here is the same
- * as adding them on that tab, already linked to this player.
- */
-function PlayerFamily({ player, contacts, hidden, canEdit, onAdd, onUnlink, onClearOwn }: { player: Player; contacts: TeamContact[] | null; hidden: boolean; canEdit: boolean; onAdd: () => void; onUnlink: (c: TeamContact) => void; onClearOwn: () => void }) {
-  if (hidden) return <span className="muted small">Hidden</span>;
-  const linked = (contacts ?? []).filter((c) => c.player_ids.includes(player.id));
-  const ownEmail = player.parent_email.trim().toLowerCase();
-  // A parent typed on the roster or read from a file, unless the same person is on the list by that address.
-  const own = (player.parent_name.trim() || ownEmail) && !linked.some((c) => ownEmail && c.email === ownEmail);
-  return (
-    <span className="roster-family">
-      {own && (
-        <span className="chip roster-person" title={[player.parent_email, 'Written on the roster. Add them under "Parents & family" to invite them.'].filter(Boolean).join(' · ')}>
-          <span className="roster-person-text">
-            <strong>{player.parent_name || player.parent_email}</strong>
-            {player.parent_name && player.parent_email && <span className="muted small">{player.parent_email}</span>}
-          </span>
-          {canEdit && (
-            <button type="button" className="roster-person-x" aria-label={`Take ${player.parent_name || player.parent_email} off ${player.name}`} onClick={onClearOwn}>
-              ✕
-            </button>
-          )}
-        </span>
-      )}
-      {linked.map((c) => (
-        <span key={c.id} className="chip roster-person" title={[KIND_WORDS[c.kind], c.joined ? 'Has an account' : c.invited_at ? 'Invited, no account yet' : 'Not invited'].join(' · ')}>
-          <span className="roster-person-text">
-            <strong>{c.name || c.email}</strong>
-            {c.name && c.email && <span className="muted small">{c.email}</span>}
-          </span>
-          {c.kind !== 'parent' && <span className="kind">{c.kind === 'family' ? 'Family' : 'Friend'}</span>}
-          {canEdit && (
-            <button type="button" className="roster-person-x" aria-label={`Unlink ${c.name || c.email} from ${player.name}`} title={`Unlink from ${player.name}`} onClick={() => onUnlink(c)}>
-              ✕
-            </button>
-          )}
-        </span>
-      ))}
-      {canEdit && (
-        <button type="button" className="btn small roster-add" aria-label={`Add a parent or family member for ${player.name}`} onClick={onAdd}>
-          + Add
-        </button>
-      )}
-    </span>
-  );
-}
-
-/** Adding a parent or family member to one player from the roster: someone new, or someone already on the team's list. */
+/** Adding a parent or family member to one player: someone new, or someone already on the team's list. */
 function AddPlayerFamily({ team, player, data, onClose, act }: { team: Team; player: Player; data: TeamContacts | null; onClose: () => void; act: (work: () => Promise<TeamContacts>, done?: string) => Promise<boolean> }) {
   const [first, setFirst] = useState('');
   const [last, setLast] = useState('');
@@ -1434,7 +1397,7 @@ function AddPlayerFamily({ team, player, data, onClose, act }: { team: Team; pla
             <textarea className="input" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
         )}
-        <p className="muted small family-wide">A player can have as many people as they need. They also show under "Parents &amp; family", where invitations are sent again and people are taken off.</p>
+        <p className="muted small family-wide">A player can have as many people as they need.</p>
         <div className="modal-actions family-wide">
           <button type="button" className="btn" onClick={onClose}>
             Cancel
@@ -1500,7 +1463,7 @@ function AddPlayerFamily({ team, player, data, onClose, act }: { team: Team; pla
   );
 }
 
-function PlayerRow({ player, family, onSave, onDelete }: { player: Player; family: ReactNode; onSave: (p: Player) => void; onDelete: () => void }) {
+function PlayerRow({ player, onSave, onDelete }: { player: Player; onSave: (p: Player) => void; onDelete: () => void }) {
   const [draft, setDraft] = useState(player);
   useEffect(() => setDraft(player), [player]);
   const commit = () => {
@@ -1511,7 +1474,6 @@ function PlayerRow({ player, family, onSave, onDelete }: { player: Player; famil
     <tr>
       {ROSTER_COLUMNS.map((c) => (
         <Fragment key={c.key}>
-          {c.key === 'notes' && <td className="roster-family-cell">{family}</td>}
           <td>
             <input
               className={`input cell-${c.key}`}
