@@ -127,8 +127,6 @@ export default function Dashboard() {
   const scope = scopeOf(period);
   const scopeInfo = SCOPES.find((s) => s.id === scope)!;
   const [editTargets, setEditTargets] = useState(false);
-  // Whether the schedule box found nothing at all to show: it then holds the way to get started.
-  const [noSchedule, setNoSchedule] = useState(false);
   // Which of the three closer looks at practice time is showing.
   const [insight, setInsight] = useState<Insight>('history');
   // The viewer's own base color, shared by the category history and the category bars.
@@ -385,7 +383,7 @@ export default function Dashboard() {
 
       {/* What is next and the schedule beside it, in a box of their own, as on the team's page for parents. */}
       <section className="card fam-board" aria-label="What is next, and the schedule">
-        <PracticeTimeline plans={plans || []} tags={sportTags} empty={plans ? emptyBoard : null} onEmpty={setNoSchedule} onChanged={() => api.plansFull(teamId, 'practice').then(setPlans, (e) => setError((e as Error).message))} />
+        <PracticeTimeline plans={plans || []} tags={sportTags} empty={plans ? emptyBoard : null} onChanged={() => api.plansFull(teamId, 'practice').then(setPlans, (e) => setError((e as Error).message))} />
       </section>
 
       {/* Under the schedule: what has been told to the team's families, with a box to tell them something new, and the things done most often beside it. */}
@@ -412,10 +410,8 @@ export default function Dashboard() {
         </section>
       </div>
 
-      {fresh ? (
-        // In the schedule box when that is empty, and here when a calendar has filled it.
-        !noSchedule && steps
-      ) : (
+      {/* Nothing here until a practice has been planned: the way to start is in the schedule box while that is empty. */}
+      {!fresh && (
         // Everything about how practice time has been spent, in one box: what it covers, the figures at a glance, and three ways of looking closer.
         <section className="card insights" aria-label="Practice insights">
           <div className="insights-head">

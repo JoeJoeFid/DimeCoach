@@ -27201,3 +27201,25 @@ body {
 .cal-sub .link {
   justify-self: start;
 }
+
+/* Something just started that has not been kept yet, and the one soft pulse when it first is. */
+.save-state.new {
+  color: var(--ink-2);
+  background: var(--surface-2);
+}
+.save-state.pulse {
+  animation: save-pulse 1.4s ease-out 1;
+}
+@keyframes save-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--good) 45%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 9px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .save-state.pulse {
+    animation: none;
+  }
+}

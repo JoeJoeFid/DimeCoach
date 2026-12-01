@@ -205,7 +205,8 @@ export default function Plans({ kind }: { kind: PlanKind }) {
         location: fromPlanId ? undefined : open?.location || last?.location,
         from_plan_id: fromPlanId,
       });
-      navigate(`/plans/${p.id}`, { replace });
+      // Started blank, it is not kept unless something about it is changed (PlanEditor).
+      navigate(`/plans/${p.id}`, { replace, state: fromPlanId ? null : { fresh: true } });
     });
   // "Plan a practice" on the dashboard lands here asking for a new one: start it as soon as the
   // schedule is known, and take this stop out of the history so Back returns to the dashboard.
@@ -228,7 +229,7 @@ export default function Plans({ kind }: { kind: PlanKind }) {
         start_time: e.time || undefined,
         location: e.location,
       });
-      navigate(`/plans/${p.id}`);
+      navigate(`/plans/${p.id}`, { state: { fresh: true } });
     });
   /** From the calendar: start the plan for a calendar event, after asking, since a click there is easy to make by accident. */
   const planFromCalendar = async (e: ScheduleEntry) => {
@@ -240,7 +241,7 @@ export default function Plans({ kind }: { kind: PlanKind }) {
     act(async () => {
       const last = plans?.[0];
       const p = await api.createPlan({ team_id: teamId, kind: 'practice', title: 'Practice', date, start_time: last?.start_time, location: last?.location });
-      navigate(`/plans/${p.id}`);
+      navigate(`/plans/${p.id}`, { state: { fresh: true } });
     });
   const duplicate = (p: Plan) =>
     act(async () => {

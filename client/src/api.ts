@@ -16,8 +16,14 @@ export const previewPath = (teamId: number, kind: FamilyKind = 'parent') => `/po
 /** Where "Exit preview" goes back to. */
 export const PREVIEW_FROM_KEY = 'pp.previewFrom';
 
+// How many times anything has been sent to be kept. A page that made something new, and may take it
+// back if it was left untouched, checks that nothing was written since.
+let writes = 0;
+export const writesSoFar = () => writes;
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   if (previewing && method !== 'GET' && url !== '/auth/logout') throw new Error('This is a preview. Nothing you do here is saved.');
+  // Saying that someone is here is not a change to anything.
+  if (method !== 'GET' && !url.startsWith('/live/')) writes++;
   const res = await fetch('/api' + url, {
     method,
     // A delete still on its way when the tab closes is allowed to finish.

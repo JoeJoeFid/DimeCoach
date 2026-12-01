@@ -77,7 +77,7 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
   const planEvent = async (e: Entry) => {
     try {
       const p = await api.createPlan({ team_id: team.id, kind: 'practice', title: e.kind === 'game' ? e.title : 'Practice', is_game: e.kind === 'game', date: e.date, start_time: e.time || undefined, location: e.location });
-      navigate(`/plans/${p.id}`);
+      navigate(`/plans/${p.id}`, { state: { fresh: true } });
     } catch (err) {
       setError((err as Error).message);
     }
@@ -147,15 +147,6 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
         }
         way={(e) => (e.src.plan ? { to: `/plans/${e.src.plan.id}`, title: e.kind === 'game' ? 'Open this game' : e.kind === 'practice' ? 'Open this practice' : 'Open this plan' } : { onClick: () => planEvent(e.src), title: `Plan this ${e.kind === 'game' ? 'game' : e.kind === 'practice' ? 'practice' : 'event'}` })}
         fullSchedule={{ to: '/practices' }}
-        foot={
-          !team.calendar_url && (
-            <div className="tl-foot">
-              <span className="muted small">
-                Use GameChanger? <Link to="/teams?tab=schedule">Link the team calendar</Link> to see games and scheduled practices here.
-              </span>
-            </div>
-          )
-        }
       />
     </>
   );

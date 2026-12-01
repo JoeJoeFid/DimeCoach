@@ -1,11 +1,11 @@
 import { OpponentNames } from './TeamOpponents';
 import SportIcon from '../components/SportIcon';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEventHandler, type ReactNode } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, closestCenter, useDraggable, useSensor, useSensors, type DragEndEvent, type DragMoveEvent, type Modifier } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { api, newKey } from '../api';
+import { api, writesSoFar, newKey } from '../api';
 import { useApp } from '../App';
 import type { Drill, ImportDraft, Item, Plan, Play, Player, Tag, Team } from '../types';
 import { blankItem, clean, fmtClock, fmtDateShort, parseClock, fmtDuration, hasTerms, htmlPreview, htmlText, isBlankHtml, searchSnippet, searchTerms, planMinutes, roomyScreen, schedule, slotGroups, slotLabel, type Slot } from '../util';
@@ -112,6 +112,25 @@ export default function PlanEditor() {
   const [gameNotice, setGameNotice] = useState<{ title: string; body: string; to: Audience[] } | null>(null);
   const version = useRef(0);
   const timer = useRef<number | undefined>(undefined);
+  // A practice or game just started from "Add" is not kept until something about it is changed:
+  // left as it was, it is taken away again. `untouched` is true for as long as that could happen.
+  const location = useLocation();
+  const arrived = useRef(location);
+  arrived.current = location;
+  const untouched = useRef(false);
+  const writesAtStart = useRef(0);
+  const [unsaved, setUnsaved] = useState(false);
+  // Set by the first change, so the "All changes saved" that follows is noticed, once.
+  const [firstSave, setFirstSave] = useState(false);
+  /** Something has been done to it: from here on it is kept like any other. */
+  const touch = useCallback(() => {
+    if (!untouched.current) return;
+    untouched.current = false;
+    setUnsaved(false);
+    setFirstSave(true);
+    // The mark that it was new comes off the address, so opening this page again later never takes it away.
+    navigate(arrived.current.pathname + arrived.current.search, { replace: true, state: null });
+  }, [navigate]);
 
   const flush = useCallback(async () => {
     window.clearTimeout(timer.current);
@@ -131,6 +150,7 @@ export default function PlanEditor() {
   const update = useCallback(
     (patch: Partial<Plan>) => {
       if (!latest.current) return;
+      touch();
       const next = { ...latest.current, ...patch };
       latest.current = next;
       version.current++;
@@ -139,12 +159,28 @@ export default function PlanEditor() {
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(flush, 700);
     },
-    [flush],
+    [flush, touch],
   );
+  useEffect(() => {
+    if (!firstSave || saveState !== 'saved') return;
+    const t = window.setTimeout(() => setFirstSave(false), 1600);
+    return () => window.clearTimeout(t);
+  }, [firstSave, saveState]);
 
   useEffect(() => {
     let alive = true;
     const dirtyAtStart = version.current;
+    const isFresh = !!(arrived.current.state as { fresh?: boolean } | null)?.fresh;
+    untouched.current = false;
+    setUnsaved(false);
+    /** Takes a new one that was left exactly as it started away again. Anything written since it opened, here or by another part of the page, keeps it. */
+    const dropIfUntouched = () => {
+      if (!untouched.current || writesSoFar() !== writesAtStart.current) return;
+      untouched.current = false;
+      api.deletePlan(planId).catch(() => {});
+    };
+    // Closing the tab leaves it too.
+    window.addEventListener('pagehide', dropIfUntouched);
     setPlan(null);
     (async () => {
       try {
@@ -157,12 +193,21 @@ export default function PlanEditor() {
         setDrills(dr);
         setPlays(py);
         if (p.items.length <= 1) setOpen(new Set(p.items.map((i) => i.key)));
+        if (isFresh && !p.is_template && p.items.length === 0) {
+          untouched.current = true;
+          writesAtStart.current = writesSoFar();
+          setUnsaved(true);
+        }
       } catch (e) {
-        if (alive) setError((e as Error).message);
+        // A new one that was never changed is gone after the page is loaded again: back to the schedule.
+        if (alive && isFresh) navigate('/practices', { replace: true });
+        else if (alive) setError((e as Error).message);
       }
     })();
     return () => {
       alive = false;
+      window.removeEventListener('pagehide', dropIfUntouched);
+      dropIfUntouched();
       // Save anything still pending when leaving the page.
       window.clearTimeout(timer.current);
       if (latest.current && version.current !== dirtyAtStart) api.savePlan(latest.current).catch(() => {});
@@ -523,7 +568,7 @@ export default function PlanEditor() {
           <SportIcon sport={app.sport?.name} size={26} colored />
           <span>{plan.title.trim() || (plan.is_template ? 'Template' : isHomework ? 'Homework' : gameMode ? 'Game' : 'Practice')}</span>
         </h1>
-        <SaveState state={saveState} />
+        <SaveState state={unsaved ? 'new' : saveState} pulse={firstSave} />
         {/* Sharing and printing are of the plan. A game's score and video have neither. */}
         {!plan.is_template && gameView === 'plan' && (
           <div className="plan-topbar-actions">
