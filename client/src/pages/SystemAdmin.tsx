@@ -519,10 +519,13 @@ export default function SystemAdmin() {
                     <tr key={u.id}>
                       <td>
                         <span className="sys-person">
-                          <button type="button" className="link sys-name" onClick={() => setViewing(u)} title="Sign-ins and activity">
-                            {u.name}
-                          </button>
-                          <span className="muted small">{u.email}</span>
+                          {/* The name, and after it the address in brackets, on one line. */}
+                          <span className="sys-who">
+                            <button type="button" className="link sys-name" onClick={() => setViewing(u)} title="Sign-ins and activity">
+                              {u.name}
+                            </button>
+                            <span className="muted small">({u.email})</span>
+                          </span>
                           <span className="badges">
                             {u.is_system_admin && <span className="kind system">System admin</span>}
                             {u.can_import && <span className="kind">Plan import</span>}
@@ -617,8 +620,11 @@ export default function SystemAdmin() {
                     <tr key={`w${w.id}`} className="sys-waiting">
                       <td>
                         <span className="sys-person">
-                          <strong className="sys-name">{w.name || w.email}</strong>
-                          <span className="muted small">{w.email}</span>
+                          <span className="sys-who">
+                            <strong className="sys-name">{w.name || w.email}</strong>
+                            {/* Someone known only by their address is not given it twice. */}
+                            {w.name && <span className="muted small">({w.email})</span>}
+                          </span>
                           <span className="badges">
                             {w.roles
                               .filter((r, i, list) => list.findIndex((o) => o.kind === r.kind && o.team === r.team) === i)

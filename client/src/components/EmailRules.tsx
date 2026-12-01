@@ -61,16 +61,33 @@ export default function EmailRules({ run }: { run: (fn: () => Promise<unknown>, 
         <p className="muted">No automatic emails yet.</p>
       ) : (
         <ul className="email-rules-list">
+          <li className="email-rules-head" aria-hidden="true">
+            <div className="email-rules-what">
+              <span>Email</span>
+              <span>Rule</span>
+              <span className="email-rules-num">Pending</span>
+              <span className="email-rules-num">Sent</span>
+            </div>
+          </li>
           {state.rules.map((r) => (
             <li key={r.id}>
+              {/* The four things about a rule, each in its own place across the line. */}
               <div className="email-rules-what">
                 <strong>{r.name}</strong>
-                <span className="muted small">
+                <span className="small" data-col="Rule">
                   {labelOf(r.trigger)} for more than {r.days} {r.days === 1 ? 'day' : 'days'}
                 </span>
-                <span className="muted small">
-                  {r.sent > 0 ? `Sent ${r.sent} ${r.sent === 1 ? 'time' : 'times'}, last ${ago(r.last_sent_at!)}` : 'Not sent to anyone yet'}
-                  {r.waiting > 0 && ` · ${people(r.waiting)} ${r.enabled ? 'next in line' : 'would get it now'}`}
+                <span className="small email-rules-num" data-col="Pending" title={r.waiting > 0 ? `${people(r.waiting)} ${r.enabled ? 'will be emailed next' : 'would be emailed if this were on'}` : 'Nobody is waiting for this one'}>
+                  {r.waiting > 0 ? r.waiting : <span className="muted">0</span>}
+                </span>
+                <span className="small email-rules-num" data-col="Sent" title={r.sent > 0 ? `Last sent ${ago(r.last_sent_at!)}` : 'Not sent to anyone yet'}>
+                  {r.sent > 0 ? (
+                    <>
+                      {r.sent} <span className="muted">· last {ago(r.last_sent_at!)}</span>
+                    </>
+                  ) : (
+                    <span className="muted">0</span>
+                  )}
                 </span>
               </div>
               <div className="seg" role="group" aria-label={`${r.name}: on or off`}>

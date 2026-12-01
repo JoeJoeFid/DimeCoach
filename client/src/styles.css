@@ -28108,3 +28108,52 @@ body {
     height: 162px;
   }
 }
+
+/* System admin: a person's name with their address after it in brackets. */
+.sys-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+.sys-who .small {
+  overflow-wrap: anywhere;
+}
+
+/* The automatic emails as columns: the email, its rule, how many are waiting for it, and how many have had it. */
+.email-rules-what {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.1fr) minmax(150px, 1.5fr) 80px minmax(110px, 0.9fr);
+  align-items: center;
+  gap: 4px 14px;
+}
+.email-rules-num {
+  font-variant-numeric: tabular-nums;
+}
+.email-rules-list > li.email-rules-head {
+  padding: 0 0 6px;
+  border-top: none;
+  /* Room for the on and off switch and the Edit button of the lines under it. */
+  padding-right: 168px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+@media (max-width: 760px) {
+  .email-rules-list > li.email-rules-head {
+    display: none;
+  }
+  .email-rules-list > li {
+    flex-wrap: wrap;
+  }
+  .email-rules-what {
+    flex-basis: 100%;
+    grid-template-columns: 1fr;
+  }
+  .email-rules-what [data-col]::before {
+    content: attr(data-col) ': ';
+    color: var(--muted);
+  }
+}
