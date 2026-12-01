@@ -126,6 +126,8 @@ export default function SystemAdmin() {
   const [who, setWho] = useState<'all' | 'coaches' | 'family'>('all');
   /** Which column the people are in order of, and which way. Nothing chosen is the order they come in. */
   const [sort, setSort] = useState<{ key: PeopleSort; down: boolean } | null>(null);
+  // How much of each person the list shows. It opens on the short one.
+  const [detail, setDetail] = useState(false);
   const [viewing, setViewing] = useState<SystemUser | null>(null);
   /** The person being given a new password. */
   const [passwordFor, setPasswordFor] = useState<SystemUser | null>(null);
@@ -486,6 +488,15 @@ export default function SystemAdmin() {
                   </button>
                 ))}
               </div>
+              {/* The short list is what is looked at most. The rest (sign-ins, time in the app, caps, what was paid for) is a press away. */}
+              <div className="seg" role="group" aria-label="How much to show">
+                <button type="button" className={detail ? '' : 'on'} aria-pressed={!detail} onClick={() => setDetail(false)}>
+                  Basic
+                </button>
+                <button type="button" className={detail ? 'on' : ''} aria-pressed={detail} onClick={() => setDetail(true)}>
+                  Detailed
+                </button>
+              </div>
             </div>
             <div className="table-scroll people-scroll">
               <table className="table">
@@ -493,11 +504,12 @@ export default function SystemAdmin() {
                   <tr>
                     {head('person', 'Person')}
                     {head('paid', 'Paid')}
+                    {head('status', 'Status')}
                     {head('active', 'Last active')}
-                    {head('signins', 'Sign-ins', true)}
-                    {head('time', 'Time in the app', true)}
+                    {detail && head('signins', 'Sign-ins', true)}
+                    {detail && head('time', 'Time in the app', true)}
                     {head('used', 'Storage used')}
-                    {head('cap', 'Cap (MB)')}
+                    {detail && head('cap', 'Cap (MB)')}
                     <th />
                   </tr>
                 </thead>
@@ -507,13 +519,9 @@ export default function SystemAdmin() {
                     <tr key={u.id}>
                       <td>
                         <span className="sys-person">
-                          {/* The name, and beside it how the account stands. */}
-                          <span className="sys-name-row">
-                            <button type="button" className="link sys-name" onClick={() => setViewing(u)} title="Sign-ins and activity">
-                              {u.name}
-                            </button>
-                            <StatusCell u={u} />
-                          </span>
+                          <button type="button" className="link sys-name" onClick={() => setViewing(u)} title="Sign-ins and activity">
+                            {u.name}
+                          </button>
                           <span className="muted small">{u.email}</span>
                           <span className="badges">
                             {u.is_system_admin && <span className="kind system">System admin</span>}
@@ -537,7 +545,14 @@ export default function SystemAdmin() {
                         </span>
                       </td>
                       <td>
-                        {u.paid ? (
+                        {u.paid && !detail ? (
+                          // The short list says only that they have paid: what for, and until when, is in the detailed one.
+                          <span className="sys-paid-yes" role="img" aria-label="Paid" title={[u.plan ? `Paid · ${u.plan.name}` : 'Paid', u.paid_until ? `until ${u.paid_until}` : ''].filter(Boolean).join(' ')}>
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.800" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="M5 12.500l4.500 4.500L19 7.500" />
+                            </svg>
+                          </span>
+                        ) : u.paid ? (
                           <span className="kind paid" title={u.paid_until ? `Paid until ${u.paid_until}` : undefined}>
                             {u.plan ? `Paid · ${u.plan.name}` : 'Paid'}
                             {u.paid_until ? ` · to ${u.paid_until.slice(0, 7)}` : ''}
@@ -546,11 +561,15 @@ export default function SystemAdmin() {
                           <span className="muted">—</span>
                         )}
                       </td>
+                      <td>
+                        <StatusCell u={u} />
+                      </td>
                       <td>{lastActive(u)}</td>
-                      <td className="num">{u.sign_ins}</td>
-                      <td className="num">{fmtSpan(u.active_seconds)}</td>
+                      {detail && <td className="num">{u.sign_ins}</td>}
+                      {detail && <td className="num">{fmtSpan(u.active_seconds)}</td>}
                       {/* Someone who only follows teams uploads nothing, so has no space to show or cap. */}
                       <td>{u.follower ? <span className="muted">—</span> : <SpaceMeter used={u.used_bytes} cap={u.cap_mb * MB} files={u.files} />}</td>
+                      {detail && (
                       <td>
                         {u.follower ? (
                           <span className="muted">—</span>
@@ -573,6 +592,7 @@ export default function SystemAdmin() {
                         </span>
                         )}
                       </td>
+                      )}
                       <td className="num">
                         <MoreMenu
                           label={`Options for ${u.name}`}
@@ -597,15 +617,7 @@ export default function SystemAdmin() {
                     <tr key={`w${w.id}`} className="sys-waiting">
                       <td>
                         <span className="sys-person">
-                          <span className="sys-name-row">
-                            <strong className="sys-name">{w.name || w.email}</strong>
-                            <span className="status-cell">
-                              <span className="presence pending" title={w.invited_at ? 'Sent an invitation by the team’s coach and has not made an account yet' : 'On the team’s list, and not sent an invitation'}>
-                                {w.invited_at ? 'Invited' : 'Not invited'}
-                              </span>
-                              <span className="muted small">{w.invited_at ? `invitation sent ${fmtAgo(w.invited_at) === 'Now' ? 'just now' : fmtAgo(w.invited_at)}` : 'no account yet'}</span>
-                            </span>
-                          </span>
+                          <strong className="sys-name">{w.name || w.email}</strong>
                           <span className="muted small">{w.email}</span>
                           <span className="badges">
                             {w.roles
@@ -619,18 +631,26 @@ export default function SystemAdmin() {
                         </span>
                       </td>
                       <td className="muted">—</td>
+                      <td>
+                        <span className="status-cell">
+                          <span className="presence pending" title={w.invited_at ? 'Sent an invitation by the team’s coach and has not made an account yet' : 'On the team’s list, and not sent an invitation'}>
+                            {w.invited_at ? 'Invited' : 'Not invited'}
+                          </span>
+                          <span className="muted small">{w.invited_at ? `invitation sent ${fmtAgo(w.invited_at) === 'Now' ? 'just now' : fmtAgo(w.invited_at)}` : 'no account yet'}</span>
+                        </span>
+                      </td>
                       <td className="muted">Never</td>
-                      <td className="num muted">—</td>
-                      <td className="num muted">—</td>
+                      {detail && <td className="num muted">—</td>}
+                      {detail && <td className="num muted">—</td>}
                       <td className="muted">—</td>
-                      <td className="muted">—</td>
+                      {detail && <td className="muted">—</td>}
                       <td />
                     </tr>
                     ) : null,
                   )}
                   {shownUsers.length + shownWaiting.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="muted">
+                      <td colSpan={detail ? 9 : 6} className="muted">
                         Nobody here yet.
                       </td>
                     </tr>
@@ -638,10 +658,12 @@ export default function SystemAdmin() {
                 </tbody>
               </table>
             </div>
+            {detail && (
             <p className="muted small">
               Leave a cap empty to use the default. A cap below what someone has already uploaded removes nothing. It only stops new uploads
               until they are back under it.
             </p>
+            )}
           </div>
 
 

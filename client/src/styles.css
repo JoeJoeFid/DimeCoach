@@ -27236,3 +27236,10 @@ body {
     animation: none;
   }
 }
+
+/* The system's list of people, in its short form: paid is a green tick and no more. */
+.sys-paid-yes {
+  display: inline-grid;
+  place-items: center;
+  color: var(--good);
+}
