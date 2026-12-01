@@ -91,9 +91,9 @@ function StatusCell({ u }: { u: SystemUser }) {
     // How long the invitation has been sitting there.
     const ago = u.invited_at ? fmtAgo(u.invited_at) : '';
     const sent = !ago ? 'has not finished setting up' : ago === 'Now' ? 'invitation sent just now' : `invitation sent ${ago}`;
-    return pill('waiting', 'Invited', 'Sent an invitation by email and has not chosen a password yet', sent);
+    return pill('pending', 'Invited', 'Sent an invitation by email and has not chosen a password yet', sent);
   }
-  if (u.status === 'pending') return pill('waiting', 'Signing up', 'Signed up and has not opened the confirmation email yet', 'email not confirmed');
+  if (u.status === 'pending') return pill('pending', 'Signing up', 'Signed up and has not opened the confirmation email yet', 'email not confirmed');
   const note = u.must_change_password ? 'still on the starting password' : '';
   if (u.presence === 'active') return pill('active', 'Active', 'Signed in, and did something in the last 5 minutes', note);
   if (u.presence === 'inactive') return pill('inactive', 'Inactive', 'Signed in, but has not done anything for over 5 minutes', note);
@@ -493,7 +493,6 @@ export default function SystemAdmin() {
                   <tr>
                     {head('person', 'Person')}
                     {head('paid', 'Paid')}
-                    {head('status', 'Status')}
                     {head('active', 'Last active')}
                     {head('signins', 'Sign-ins', true)}
                     {head('time', 'Time in the app', true)}
@@ -508,9 +507,13 @@ export default function SystemAdmin() {
                     <tr key={u.id}>
                       <td>
                         <span className="sys-person">
-                          <button type="button" className="link sys-name" onClick={() => setViewing(u)} title="Sign-ins and activity">
-                            {u.name}
-                          </button>
+                          {/* The name, and beside it how the account stands. */}
+                          <span className="sys-name-row">
+                            <button type="button" className="link sys-name" onClick={() => setViewing(u)} title="Sign-ins and activity">
+                              {u.name}
+                            </button>
+                            <StatusCell u={u} />
+                          </span>
                           <span className="muted small">{u.email}</span>
                           <span className="badges">
                             {u.is_system_admin && <span className="kind system">System admin</span>}
@@ -542,9 +545,6 @@ export default function SystemAdmin() {
                         ) : (
                           <span className="muted">—</span>
                         )}
-                      </td>
-                      <td>
-                        <StatusCell u={u} />
                       </td>
                       <td>{lastActive(u)}</td>
                       <td className="num">{u.sign_ins}</td>
@@ -597,7 +597,15 @@ export default function SystemAdmin() {
                     <tr key={`w${w.id}`} className="sys-waiting">
                       <td>
                         <span className="sys-person">
-                          <strong className="sys-name">{w.name || w.email}</strong>
+                          <span className="sys-name-row">
+                            <strong className="sys-name">{w.name || w.email}</strong>
+                            <span className="status-cell">
+                              <span className="presence pending" title={w.invited_at ? 'Sent an invitation by the team’s coach and has not made an account yet' : 'On the team’s list, and not sent an invitation'}>
+                                {w.invited_at ? 'Invited' : 'Not invited'}
+                              </span>
+                              <span className="muted small">{w.invited_at ? `invitation sent ${fmtAgo(w.invited_at) === 'Now' ? 'just now' : fmtAgo(w.invited_at)}` : 'no account yet'}</span>
+                            </span>
+                          </span>
                           <span className="muted small">{w.email}</span>
                           <span className="badges">
                             {w.roles
@@ -611,14 +619,6 @@ export default function SystemAdmin() {
                         </span>
                       </td>
                       <td className="muted">—</td>
-                      <td>
-                        <span className="status-cell">
-                          <span className="presence waiting" title={w.invited_at ? 'Sent an invitation by the team’s coach and has not made an account yet' : 'On the team’s list, and not sent an invitation'}>
-                            {w.invited_at ? 'Invited' : 'Not invited'}
-                          </span>
-                          <span className="muted small">{w.invited_at ? `invitation sent ${fmtAgo(w.invited_at) === 'Now' ? 'just now' : fmtAgo(w.invited_at)}` : 'no account yet'}</span>
-                        </span>
-                      </td>
                       <td className="muted">Never</td>
                       <td className="num muted">—</td>
                       <td className="num muted">—</td>
@@ -630,7 +630,7 @@ export default function SystemAdmin() {
                   )}
                   {shownUsers.length + shownWaiting.length === 0 && (
                     <tr>
-                      <td colSpan={9} className="muted">
+                      <td colSpan={8} className="muted">
                         Nobody here yet.
                       </td>
                     </tr>

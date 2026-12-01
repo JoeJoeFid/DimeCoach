@@ -12374,10 +12374,23 @@ img.res-thumb.link-shot {
   align-items: flex-start;
   gap: 3px;
 }
-.presence.waiting {
+/* The name of a person on the system's list, and beside it how their account stands. */
+.sys-name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+.sys-name-row .status-cell {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 6px;
+}
+/* Not called "waiting": that name is the box of things waiting for a person, and would draw one here. */
+.presence.pending {
   color: var(--ink);
 }
-.presence.waiting::before {
+.presence.pending::before {
   background: #4a8fe0;
 }
 .presence.off::before {
