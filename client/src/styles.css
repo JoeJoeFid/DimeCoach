@@ -27935,3 +27935,176 @@ body {
   height: 30px;
   padding: 0;
 }
+
+/* ---------- The play designer: tools on the left, and beside them what can be changed about the thing selected ---------- */
+@media (min-width: 1101px) {
+  .builder-mid .builder-bar {
+    display: flex;
+    align-items: stretch;
+    gap: 14px;
+  }
+  .builder-mid .bar-tools {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .builder-mid .bar-selection {
+    flex: 1 1 240px;
+    min-width: 0;
+    margin-top: 0;
+    padding: 0 0 0 14px;
+    border-top: none;
+    border-left: 1px solid var(--line);
+  }
+  .builder-mid .bar-selection .selection .input {
+    width: 104px;
+  }
+}
+/* The shapes, behind one button. */
+.tool-menu {
+  position: relative;
+  display: inline-flex;
+}
+.tool-caret {
+  margin-left: -2px;
+  opacity: 0.7;
+}
+.tool-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  display: grid;
+  gap: 2px;
+  min-width: 170px;
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+}
+.tool-pop .tool {
+  justify-content: flex-start;
+  width: 100%;
+}
+/* A color as one thing to press, with the choices in a small box under it. */
+.color-pick {
+  position: relative;
+  display: inline-flex;
+}
+.color-pick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px 4px 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.color-pick-btn:hover,
+.color-pick-btn[aria-expanded='true'] {
+  border-color: var(--ink-2);
+}
+.color-pick-btn .swatch {
+  pointer-events: none;
+}
+.swatch.mixed {
+  background: repeating-linear-gradient(45deg, var(--line-strong) 0 4px, var(--surface) 4px 8px);
+}
+.color-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  width: max-content;
+  max-width: 236px;
+  padding: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+}
+@media (min-width: 1101px) {
+  /* Undo and redo as their arrows alone, which leaves the room beside the tools for what is selected. */
+  .builder-mid .builder-bar .tool-group:last-child .tool {
+    gap: 0;
+    padding: 0 10px;
+    font-size: 0;
+  }
+  .builder-mid .bar-selection {
+    flex: 1 1 260px;
+  }
+  .builder-mid .bar-selection .selection {
+    align-content: center;
+  }
+}
+
+/* The colors to choose from are fixed to the screen under their button. */
+.color-pop {
+  position: fixed;
+}
+@media (min-width: 1101px) {
+  /* The bar of tools keeps one height whatever is selected, so the court under it never moves.
+     What is selected has its own room on the right, and scrolls there if it is ever more than fits. */
+  .builder-mid .builder-bar {
+    height: 118px;
+  }
+  .builder-mid .bar-tools {
+    flex: 0 0 auto;
+    max-width: 600px;
+  }
+  .builder-mid .bar-selection {
+    align-items: flex-start;
+    overflow-y: auto;
+  }
+  .builder-mid .bar-selection .selection {
+    gap: 5px 10px;
+    margin: auto 0;
+  }
+}
+@media (min-width: 1101px) {
+  .builder-mid .builder-bar {
+    height: 132px;
+  }
+  .builder-mid .builder-bar .toolbar {
+    align-content: center;
+  }
+  .builder-mid .bar-selection .field-label {
+    white-space: nowrap;
+  }
+}
+@media (min-width: 1101px) {
+  /* The tools have the width their two rows need, and what is selected has the rest. */
+  .builder-mid .bar-tools {
+    flex: 0 1 640px;
+    max-width: none;
+  }
+  .builder-mid .bar-selection {
+    flex: 1 1 200px;
+    min-width: 200px;
+  }
+  .builder-mid .builder-bar .tool-group:last-child {
+    margin-left: 0;
+  }
+  .builder-mid .builder-bar {
+    height: 124px;
+  }
+}
+@media (min-width: 1101px) {
+  .builder-mid .builder-bar {
+    height: 150px;
+  }
+  /* The color button says what it is for by itself, so its label is left out here. */
+  .builder-mid .bar-selection .field-label:has(+ .color-pick) {
+    display: none;
+  }
+  .builder-mid .bar-selection .selection .input {
+    width: 84px;
+  }
+}
+@media (min-width: 1101px) {
+  .builder-mid .builder-bar {
+    height: 162px;
+  }
+}

@@ -225,6 +225,8 @@ export default function PlayEditor() {
   /** The court itself inside the drawing, which is turned a quarter turn when it is seen sideways. */
   const stage = useRef<SVGGElement>(null);
   const drag = useRef<Drag | null>(null);
+  // Where on the screen the press now held began, until the pointer has really travelled from there.
+  const pressed = useRef<{ x: number; y: number } | null>(null);
   const latest = useRef<Play | null>(null);
   const version = useRef(0);
   const timer = useRef<number | undefined>(undefined);
@@ -392,7 +394,10 @@ export default function PlayEditor() {
     // A little past each sideline, and out past each baseline as far as the drawing shows.
     return [Math.min(COURT.width + 1, Math.max(-1, x)), Math.min(h + OUT - 1, Math.max(1 - OUT, y))];
   };
-  const capture = (e: RPointerEvent) => svg.current?.setPointerCapture(e.pointerId);
+  const capture = (e: RPointerEvent) => {
+    pressed.current = { x: e.clientX, y: e.clientY };
+    svg.current?.setPointerCapture(e.pointerId);
+  };
 
   /** Gives a player the ball, or takes it away. One player holds it at a time. */
   const giveBall = (playerId: string, on: boolean) =>
@@ -585,6 +590,15 @@ export default function PlayEditor() {
     }
     if (!d) return;
     const p = point(e);
+    // A press is not a drag until the pointer has travelled on the screen. The court can shift under a still
+    // pointer (the options for what was pressed opening over it), and that must not move the thing pressed.
+    if (pressed.current && d.kind !== 'area') {
+      if (Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) < 4) return;
+      pressed.current = null;
+      // The drag starts from where the pointer is on the court now, not where the court was when it was pressed.
+      if (d.kind === 'move' || d.kind === 'group') d.last = p;
+      return;
+    }
     if (d.kind === 'area') {
       setArea({ a: d.start, b: p });
     } else if (d.kind === 'group') {
@@ -863,21 +877,7 @@ export default function PlayEditor() {
   const setWithPrevious = (i: number, on: boolean) => resequence(sequence.map((s, j) => (j === i ? { ...s, withPrevious: on } : s)));
   const allTogether = () => setObjects((os) => withOrder(os, new Map(os.filter(isLine).map((l) => [l.id, 1]))));
   const oneAtATime = () => setObjects((os) => withOrder(os, new Map(beats.flat().map((l, i) => [l.id, i + 1]))));
-  const swatches = (colors: string[], value: string, onPick: (c: string) => void, what: string) => (
-    <div className="color-row" role="group" aria-label={`${what} color`}>
-      {colors.map((c) => (
-        <button
-          key={c || 'default'}
-          type="button"
-          className={`swatch ${c ? '' : 'default'} ${value === c ? 'on' : ''}`}
-          style={c ? { background: c } : undefined}
-          aria-label={c ? `Use color ${c}` : 'Use the default color'}
-          aria-pressed={value === c}
-          onClick={() => onPick(c)}
-        />
-      ))}
-    </div>
-  );
+  const swatches = (colors: string[], value: string, onPick: (c: string) => void, what: string) => <ColorPick colors={colors} value={value} onPick={onPick} what={what} />;
 
   return (
     <div className="page play-editor">
@@ -1105,7 +1105,19 @@ export default function PlayEditor() {
               <div className="toolbar" role="toolbar" aria-label="Drawing tools">
                 {(['pointer', 'mark', 'line', 'shape'] as const).map((g) => (
                   <div className="tool-group" key={g}>
-                    {tools.filter((t) => t.group === g).map((t) => (
+                    {g === 'shape' && (
+                      <ShapeMenu
+                        shapes={tools.filter((t) => t.group === 'shape')}
+                        tool={tool}
+                        onDown={onToolDown}
+                        onPick={(id) => {
+                          if (skipClick.current) return;
+                          if (aim) cancelAim();
+                          setTool(id);
+                        }}
+                      />
+                    )}
+                    {tools.filter((t) => t.group === g && g !== 'shape').map((t) => (
                       <button key={t.id} type="button" className={`tool ${tool === t.id ? 'on' : ''} ${t.id === 'select' ? '' : 'draggable'}`}
                         aria-pressed={tool === t.id}
                         title={t.hint}
@@ -1647,5 +1659,108 @@ function StepThumb({ id, number, note, on, onOpen, children }: { id: string; num
       {/* A step that has a note shows it beside its picture, and takes the full width of the list to do so. */}
       {note?.trim() && <em className="step-note">{note.trim()}</em>}
     </button>
+  );
+}
+
+/** Closes something that is open when a press lands anywhere outside it, or Escape is pressed. */
+function useShutOutside(open: boolean, shut: () => void) {
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) shut();
+    };
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && shut();
+    document.addEventListener('pointerdown', down);
+    document.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('pointerdown', down);
+      document.removeEventListener('keydown', key);
+    };
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  return box;
+}
+
+/** The shapes, behind one button, so more of them can be added without the tools growing. The button shows the shape in use. */
+function ShapeMenu({ shapes, tool, onDown, onPick }: { shapes: { id: Tool; label: string; hint: string }[]; tool: Tool; onDown: (e: RPointerEvent, id: Tool) => void; onPick: (id: Tool) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useShutOutside(open, () => setOpen(false));
+  const using = shapes.find((x) => x.id === tool);
+  if (shapes.length === 0) return null;
+  return (
+    <span className="tool-menu" ref={box}>
+      <button type="button" className={`tool ${using ? 'on' : ''}`} aria-haspopup="menu" aria-expanded={open} title="Boxes, ovals and other shapes to mark out an area" onClick={() => setOpen(!open)}>
+        <ToolIcon tool={using?.id ?? shapes[0].id} />
+        {using ? using.label : 'Shapes'}
+        <svg className="tool-caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.200" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+      {open && (
+        <span className="tool-pop" role="menu" aria-label="Shapes">
+          {shapes.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="menuitemradio"
+              aria-checked={tool === t.id}
+              className={`tool draggable ${tool === t.id ? 'on' : ''}`}
+              title={t.hint}
+              onPointerDown={(e) => onDown(e, t.id)}
+              onClick={() => {
+                onPick(t.id);
+                setOpen(false);
+              }}
+            >
+              <ToolIcon tool={t.id} />
+              {t.label}
+            </button>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** A color shown as one thing to press. Pressing it brings up the colors to choose from. */
+function ColorPick({ colors, value, onPick, what }: { colors: string[]; value: string; onPick: (c: string) => void; what: string }) {
+  const [open, setOpen] = useState(false);
+  const box = useShutOutside(open, () => setOpen(false));
+  // Where the choices are put: fixed to the screen under the button, so the box they open from cannot cut them off.
+  const [at, setAt] = useState({ left: 0, top: 0 });
+  const toggle = (e: { currentTarget: HTMLElement }) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - 250)), top: r.bottom + 6 });
+    setOpen(!open);
+  };
+  // Several things chosen that are not all one color: no color is shown as theirs.
+  const mixed = !colors.includes(value);
+  return (
+    <span className="color-pick" ref={box}>
+      <button type="button" className="color-pick-btn" aria-haspopup="true" aria-expanded={open} aria-label={`${what} color: ${mixed ? 'mixed' : value || 'the default'}. Press to change`} title={`Change the ${what.toLowerCase()} color`} onClick={toggle}>
+        <span className={`swatch ${mixed ? 'mixed' : value ? '' : 'default'}`} style={!mixed && value ? { background: value } : undefined} aria-hidden="true" />
+        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.400" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+      {open && (
+        <span className="color-pop color-row" role="group" aria-label={`${what} color`} style={at}>
+          {colors.map((c) => (
+            <button
+              key={c || 'default'}
+              type="button"
+              className={`swatch ${c ? '' : 'default'} ${value === c ? 'on' : ''}`}
+              style={c ? { background: c } : undefined}
+              aria-label={c ? `Use color ${c}` : 'Use the default color'}
+              aria-pressed={value === c}
+              onClick={() => {
+                onPick(c);
+                setOpen(false);
+              }}
+            />
+          ))}
+        </span>
+      )}
+    </span>
   );
 }
