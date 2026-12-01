@@ -335,8 +335,36 @@ function practiceSummary(planId) {
   const items = all('SELECT kind, title, duration_min FROM plan_items WHERE plan_id=? ORDER BY position, id', planId).map((it) => ({
     title: it.title || (it.kind === 'break' ? 'Break' : 'Practice item'), minutes: Number(it.duration_min) || 0, rest: it.kind === 'break',
   }));
-  return items.length ? { minutes: items.reduce((n, it) => n + it.minutes, 0), items } : null;
+  return items.length ? { minutes: planLength(planId), items } : null;
 }
+/**
+ * How long a plan runs on the clock, in minutes, counted the way the coach's own pages count it
+ * (schedule and planMinutes in client/src/util.ts): parts set to run beside the one before them
+ * share its time, which lasts as long as the longest of them. A break always stands alone.
+ */
+export function planLength(planId) {
+  const items = all('SELECT kind, duration_min, extras_json FROM plan_items WHERE plan_id=? ORDER BY position, id', planId).map((it) => ({
+    rest: it.kind === 'break', minutes: Number(it.duration_min) || 0, beside: parse(it.extras_json, {})?.beside === true,
+  }));
+  let total = 0;
+  let slot = 0;
+  items.forEach((it, i) => {
+    const joins = i > 0 && it.beside && !it.rest && !items[i - 1].rest;
+    if (!joins) {
+      total += slot;
+      slot = 0;
+    }
+    slot = Math.max(slot, it.minutes);
+  });
+  return total + slot;
+}
+/** The time of day some minutes after another, both as "17:30". Empty when there is no time to start from. */
+const clockAfter = (start, minutes) => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(start || ''));
+  if (!m) return '';
+  const at = (Number(m[1]) * 60 + Number(m[2]) + minutes) % 1440;
+  return `${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}`;
+};
 /**
  * The team's days: what is on its calendar, and the practices and games planned for days the calendar does not have.
  * `can.games` says whether a game's time and place are told, and `can.practices` whether a practice comes with what it covers.
@@ -354,7 +382,8 @@ function scheduleOf(team, can) {
     "SELECT p.id, p.title, p.date, p.start_time, p.location, p.is_game, p.game_json, (SELECT COUNT(*) FROM plan_items WHERE plan_id=p.id) AS items FROM plans p WHERE p.team_id=? AND p.kind='practice' AND p.is_template=0 AND p.date>=? AND p.date<>''",
     team.id, from,
   ).map((p) => ({
-    key: `p${p.id}`, kind: p.is_game ? 'game' : 'practice', title: p.title || 'Practice', date: p.date, start_time: p.start_time || '', end_time: '', location: p.location || '',
+    // A practice the coach has planned ends when its last part does, as the coach's own schedule shows it.
+    key: `p${p.id}`, kind: p.is_game ? 'game' : 'practice', title: p.title || 'Practice', date: p.date, start_time: p.start_time || '', end_time: !p.is_game && p.items > 0 && planLength(p.id) > 0 ? clockAfter(p.start_time, planLength(p.id)) : '', location: p.location || '',
     plan: p.id, filled: p.items > 0 || (!!p.is_game && String(p.game_json || '').length > 2), event: false, alt: '',
   }));
   const filledFirst = [...list].sort((x, y) => Number(y.filled) - Number(x.filled));
@@ -367,8 +396,9 @@ function scheduleOf(team, can) {
     if (planned) {
       planned.event = true;
       planned.alt = `e${ev.id}`;
-      // What the practice leaves unsaid, the calendar fills in.
-      planned.end_time = ev.end_time || '';
+      // The coach's plan is what counts. Only what it leaves unsaid does the calendar fill in.
+      planned.start_time ||= ev.start_time || '';
+      planned.end_time ||= ev.end_time || '';
       planned.location ||= ev.location || '';
     } else
       list.push({

@@ -1029,7 +1029,6 @@ function DayPeek({ day, at }: { day: FamilyDay; at: { left: number; right: numbe
     <div className="cal-peek fam-peek" role="tooltip" ref={box} style={{ left, top, width }}>
       <div className="cal-peek-top">
         <span className={`kind ${day.kind === 'other' ? '' : day.kind}`}>{KIND_WORD[day.kind]}</span>
-        {day.summary && <span className="cal-peek-state">{day.summary.minutes} minutes planned</span>}
       </div>
       <strong className="cal-peek-title">{day.title}</strong>
       <p className="cal-peek-when">{[fmtDateShort(day.date), timesOf(day)].filter(Boolean).join(' · ')}</p>
@@ -1140,7 +1139,7 @@ function HomeBoard({ days, today, sport, onFull }: { days: FamilyDay[]; today: s
         sport={sport}
         // A game that is being scored, or was, says how it stands. Nothing else has a state a parent needs.
         state={(e) => (e.src.score ? <span className={`fam-score-pill ${e.src.score.status}`}>{scoreText(e.src)}</span> : null)}
-        note={(e) => e.src.summary && <div className="muted small">{e.src.summary.minutes} minutes planned, in {plural(e.src.summary.items.length, 'part')}</div>}
+        note={(e) => e.src.summary && <div className="muted small">{plural(e.src.summary.items.length, 'part')}</div>}
         actions={(e) => (
           <button type="button" className="btn primary" onClick={on(e.src).onClick}>
             View details
