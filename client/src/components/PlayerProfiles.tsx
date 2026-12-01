@@ -5,7 +5,7 @@
 // are rated in the team's skills and how that has moved, and the videos they are tagged in.
 // Nothing here is in "sessions". A note or a set of ratings is added whenever it makes sense.
 // All of it is for coaches. A tagged video reaches a player's family only when it is switched on.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type Checkin, type FilmClip, type PlayerProfile, type ProfileSummary, type SkillLevel, type SkillScale, type TaggedVideo, type TeamSkill } from '../api';
 import type { Player, Team } from '../types';
@@ -34,7 +34,7 @@ const byNumber = (a: Player, b: Player) => {
 };
 const wide = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1100px)').matches;
 
-export default function RosterProfiles({ team, players, canEdit, canSee, onSave, onAdd, onDelete }: { team: Team; players: Player[]; /** May change the roster, and so the profiles. */ canEdit: boolean; /** May see what coaches write about players. */ canSee: boolean; onSave: (p: Player) => void; /** Adds a player by name. */ onAdd: (name: string) => void; onDelete: (p: Player) => void }) {
+export default function RosterProfiles({ team, players, canEdit, canSee, onSave, onAdd, onDelete, below }: { /** What goes under the roster: bringing one in from a file. */ below?: ReactNode; team: Team; players: Player[]; /** May change the roster, and so the profiles. */ canEdit: boolean; /** May see what coaches write about players. */ canSee: boolean; onSave: (p: Player) => void; /** Adds a player by name. */ onAdd: (name: string) => void; onDelete: (p: Player) => void }) {
   const [summary, setSummary] = useState<ProfileSummary | null>(null);
   const [error, setError] = useState('');
   const [newName, setNewName] = useState('');
@@ -43,6 +43,8 @@ export default function RosterProfiles({ team, players, canEdit, canSee, onSave,
   const [openId, setOpenId] = useState<number | null>(() => (wide() ? (sorted[0]?.id ?? null) : null));
   const open = sorted.find((p) => p.id === openId) ?? null;
   const [settings, setSettings] = useState(false);
+  // The player whose own line of the roster is being changed.
+  const [editing, setEditing] = useState<Player | null>(null);
   const loadSummary = useCallback(() => {
     if (canSee) api.profiles(team.id).then(setSummary, (e) => setError((e as Error).message));
   }, [team.id, canSee]);
@@ -82,6 +84,7 @@ export default function RosterProfiles({ team, players, canEdit, canSee, onSave,
                 <th>Pos.</th>
                 <th>Grade</th>
                 {canSee && <th>Last note</th>}
+                {canEdit && <th />}
               </tr>
             </thead>
             <tbody>
@@ -112,14 +115,35 @@ export default function RosterProfiles({ team, players, canEdit, canSee, onSave,
                         )}
                       </td>
                     )}
+                    {canEdit && (
+                      // Pressing the menu is not choosing the player.
+                      <td className="pp-row-more" onClick={(e) => e.stopPropagation()}>
+                        <MoreMenu
+                          label={`More for ${p.name}`}
+                          items={[
+                            { label: 'Edit details', onSelect: () => setEditing(p) },
+                            { label: 'Remove from roster', danger: true, onSelect: () => onDelete(p) },
+                          ]}
+                        />
+                      </td>
+                    )}
                   </tr>
                 );
               })}
             </tbody>
           </table>
         )}
+        {below && <div className="pp-below">{below}</div>}
       </div>
       {open && (
+        <div className="pp-side">
+          {canSee && canEdit && summary && (
+            <div className="pp-side-bar">
+              <button type="button" className="btn small" title="What the team's players are rated on, and the scale" onClick={() => setSettings(true)}>
+                Skills and scale
+              </button>
+            </div>
+          )}
         <ProfilePanel
           team={team}
           player={open}
@@ -127,12 +151,11 @@ export default function RosterProfiles({ team, players, canEdit, canSee, onSave,
           canEdit={canEdit}
           canSee={canSee}
           onClose={() => setOpenId(null)}
-          onSave={onSave}
-          onDelete={() => onDelete(open)}
           onChanged={loadSummary}
-          onSettings={() => setSettings(true)}
         />
+        </div>
       )}
+      {editing && <EditPlayer player={editing} canSee={canSee} onClose={() => setEditing(null)} save={(p) => (onSave(p), setEditing(null))} />}
       {settings && summary && (
         <SkillSettings
           summary={summary}
@@ -147,10 +170,9 @@ export default function RosterProfiles({ team, players, canEdit, canSee, onSave,
   );
 }
 
-function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onSave, onDelete, onChanged, onSettings }: { team: Team; player: Player; summary: ProfileSummary | null; canEdit: boolean; canSee: boolean; onClose: () => void; onSave: (p: Player) => void; onDelete: () => void; onChanged: () => void; onSettings: () => void }) {
+function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onChanged }: { team: Team; player: Player; summary: ProfileSummary | null; canEdit: boolean; canSee: boolean; onClose: () => void; onChanged: () => void }) {
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [error, setError] = useState('');
-  const [editing, setEditing] = useState(false);
   // The check-in being written: a new one, or one being changed.
   const [writing, setWriting] = useState<Checkin | 'note' | 'ratings' | null>(null);
   const [allNotes, setAllNotes] = useState(false);
@@ -163,7 +185,6 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onSave,
     // until this one's has come, so the page does not jump about.
     setError('');
     setWriting(null);
-    setEditing(false);
     setTagging('');
     setPlaying(null);
     setAllNotes(false);
@@ -239,18 +260,6 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onSave,
             ))}
           </span>
         </div>
-        <span className="pp-acts">
-          {canEdit && (
-            <MoreMenu
-              label={`More for ${player.name}`}
-              items={[
-                { label: 'Edit details', onSelect: () => setEditing(true) },
-                ...(canSee ? [{ label: 'Skills and scale', onSelect: onSettings }] : []),
-                { label: 'Remove from roster', danger: true, onSelect: onDelete },
-              ]}
-            />
-          )}
-        </span>
       </header>
       {error && <p className="error">{error}</p>}
       {canSee && player.notes.trim() && <p className="pp-standing">{player.notes}</p>}
@@ -441,7 +450,6 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onSave,
         </div>
       )}
 
-      {editing && <EditPlayer player={player} canSee={canSee} onClose={() => setEditing(false)} save={(p) => (onSave(p), setEditing(false))} />}
       {writing && scale && (
         <CheckinForm
           player={player}
@@ -449,6 +457,15 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onSave,
           skills={skills}
           was={typeof writing === 'string' ? null : writing}
           ratingsFirst={writing === 'ratings'}
+          // Where the player stood in each skill before this, to rate against.
+          previous={Object.fromEntries(
+            skills
+              .map((s) => {
+                const before = checkins.find((c) => c.ratings[s.id] && (typeof writing === 'string' || c.id !== writing.id));
+                return [s.id, before && { level: before.ratings[s.id], top: before.top, date: before.date }] as const;
+              })
+              .filter(([, v]) => v),
+          )}
           onClose={() => setWriting(null)}
           save={async (b) => {
             if (await act(() => (typeof writing === 'string' ? api.addCheckin(team.id, player.id, b) : api.saveCheckin(team.id, player.id, writing.id, b)))) setWriting(null);
@@ -613,13 +630,15 @@ function Radar({ skills, scale, name, mine, average }: { skills: TeamSkill[]; sc
 }
 
 /** Writing a check-in: a note, ratings, or both, for a day. */
-function CheckinForm({ player, scale, skills, was, ratingsFirst, onClose, save, remove }: { player: Player; scale: SkillScale; skills: TeamSkill[]; was: Checkin | null; /** Opened to rate: the skills come ahead of the note. */ ratingsFirst?: boolean; onClose: () => void; save: (b: { date: string; note: string; ratings: Record<string, number> }) => Promise<void>; remove?: () => void }) {
+function CheckinForm({ player, scale, skills, was, ratingsFirst, previous, onClose, save, remove }: { player: Player; scale: SkillScale; skills: TeamSkill[]; was: Checkin | null; /** The level each skill was last given, and when. */ previous: Record<string, (SkillLevel & { date: string }) | undefined>; /** Opened to rate: the skills come ahead of the note. */ ratingsFirst?: boolean; onClose: () => void; save: (b: { date: string; note: string; ratings: Record<string, number> }) => Promise<void>; remove?: () => void }) {
   const [date, setDate] = useState(was?.date ?? todayISO());
   const [note, setNote] = useState(was?.note ?? '');
   // Ratings given on a scale with a different number of levels cannot be carried onto this one.
   const [ratings, setRatings] = useState<Record<string, number>>(was && was.top === levels(scale) ? was.ratings : {});
   const [busy, setBusy] = useState(false);
   const top = levels(scale);
+  // With a note the ratings are out of the way until they are asked for, unless the note already has some.
+  const [rating, setRating] = useState(!!ratingsFirst || Object.keys(ratings).length > 0);
   return (
     <Modal title={was ? `Change the note for ${player.name}` : ratingsFirst ? `Rate ${player.name}` : `Note for ${player.name}`} onClose={onClose}>
       <form
@@ -637,18 +656,33 @@ function CheckinForm({ player, scale, skills, was, ratingsFirst, onClose, save, 
         <Field label={ratingsFirst ? 'Note (optional)' : 'Note'}>
           <textarea className="input" rows={ratingsFirst ? 2 : 5} maxLength={4000} autoFocus={!ratingsFirst} placeholder="What you saw, and what to work on next" value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
+        {!rating && (
+          <button type="button" className="btn small pp-rate-open" onClick={() => setRating(true)}>
+            + Add ratings
+          </button>
+        )}
+        {rating && (
         <div className="field pp-rate-field">
-          <span className="field-label">{ratingsFirst ? 'Skills (rate any or all)' : 'Skills (optional: rate any, all or none)'}</span>
+          <span className="field-label">{ratingsFirst ? 'Skills (rate any or all)' : 'Skills (rate any, all or none)'}</span>
           <div className="pp-rate">
             {skills.map((s) => (
               <div key={s.id} className="pp-rate-row">
-                <span>{s.name}</span>
+                <span className="pp-rate-name">
+                  {s.name}
+                  {previous[s.id] && (
+                    <span className="muted small">
+                      Last: {levelText(scale, previous[s.id]!)} · {fmtDateShort(previous[s.id]!.date)}
+                    </span>
+                  )}
+                </span>
                 <span className="seg pp-rate-seg" role="group" aria-label={s.name}>
                   {Array.from({ length: top }, (_, i) => i + 1).map((l) => (
                     <button
                       key={l}
                       type="button"
-                      className={ratings[s.id] === l ? 'on' : ''}
+                      // The level they were last given is marked, where it was given on this scale.
+                      className={`${ratings[s.id] === l ? 'on' : ''} ${previous[s.id]?.top === top && previous[s.id]?.level === l ? 'was' : ''}`}
+                      title={previous[s.id]?.top === top && previous[s.id]?.level === l ? 'Their last rating' : undefined}
                       aria-pressed={ratings[s.id] === l}
                       // Pressing the chosen level again takes the rating away.
                       onClick={() => setRatings((r) => (r[s.id] === l ? Object.fromEntries(Object.entries(r).filter(([k]) => k !== String(s.id))) : { ...r, [s.id]: l }))}
@@ -661,6 +695,7 @@ function CheckinForm({ player, scale, skills, was, ratingsFirst, onClose, save, 
             ))}
           </div>
         </div>
+        )}
         <div className="modal-actions">
           {remove && (
             <button type="button" className="btn danger pp-del" onClick={remove}>

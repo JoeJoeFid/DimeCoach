@@ -239,7 +239,7 @@ function FamilyCard({ team, players, canSee, canEdit, onClearOwn }: { team: Team
         {canEdit && data?.mail && c.email && !c.joined && (
           <>
             {' '}
-            <button type="button" className="link small" disabled={busy} onClick={() => act(() => api.inviteTeamContact(team.id, c.id, ''), `An invitation was sent to ${c.name || c.email}.`)}>
+            <button type="button" className="btn small fam-invite" disabled={busy} onClick={() => act(() => api.inviteTeamContact(team.id, c.id, ''), `An invitation was sent to ${c.name || c.email}.`)}>
               {c.invited_at ? 'Send again' : 'Invite'}
             </button>
           </>
@@ -285,7 +285,7 @@ function FamilyCard({ team, players, canSee, canEdit, onClearOwn }: { team: Team
             {' '}
             <button
               type="button"
-              className="link small"
+              className="btn small fam-invite"
               disabled={busy}
               onClick={() => act(() => api.addTeamContact(team.id, { name: pl.parent_name, email: pl.parent_email, kind: 'parent', player_ids: [pl.id], invite: true, note: '' }), `An invitation was sent to ${pl.parent_name || pl.parent_email}.`)}
             >
@@ -1021,15 +1021,6 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
       <div className="card">
         <div className="card-head">
           <h2>Roster &amp; profiles {players && <span className="muted">({players.length})</span>}</h2>
-          <div className="head-actions">
-            <a className="link small" href={TEMPLATE} download="roster-template.csv">
-              Download a template
-            </a>
-            <input ref={fileInput} type="file" accept=".csv,.xlsx,.xls" hidden onChange={(e) => onFile(e.target.files?.[0])} />
-            <button className="btn" onClick={() => fileInput.current?.click()}>
-              Upload roster (CSV or Excel)
-            </button>
-          </div>
         </div>
         <Done text={notice} clear={() => setNotice('')} />
         {!app.can('roster') && (
@@ -1047,6 +1038,19 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
             players={players.filter((p) => !gone.has(`player:${p.id}`))}
             canEdit={app.can('roster')}
             canSee={app.can('contacts')}
+            below={
+              app.can('roster') && (
+                <>
+                  <input ref={fileInput} type="file" accept=".csv,.xlsx,.xls" hidden onChange={(e) => onFile(e.target.files?.[0])} />
+                  <button type="button" className="btn" onClick={() => fileInput.current?.click()}>
+                    Upload roster (CSV or Excel)
+                  </button>
+                  <a className="btn" href={TEMPLATE} download="roster-template.csv">
+                    Download a template
+                  </a>
+                </>
+              )
+            }
             onSave={savePlayer}
             onAdd={(name) =>
               guard(async () => {

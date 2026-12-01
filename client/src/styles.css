@@ -27861,3 +27861,39 @@ body {
 .pp-set-note {
   margin: 16px 0 0;
 }
+
+/* Sending an invitation, or sending it again: a button beside when it last went. */
+.fam-invite {
+  margin-left: 8px;
+}
+
+/* Rating a player: under each skill, where they last stood, and that level marked among the choices. */
+.pp-rate-name {
+  display: grid;
+}
+.pp-rate-seg button.was:not(.on) {
+  box-shadow: inset 0 0 0 2px var(--line-strong);
+}
+.pp-rate-open {
+  align-self: flex-start;
+}
+
+/* The roster's own buttons under it, each player's menu at the end of their line, and the team's skills over the profile. */
+.pp-below {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.pp-row-more {
+  width: 1%;
+  text-align: right;
+}
+.pp-side {
+  min-width: 0;
+}
+.pp-side-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 10px;
+}
