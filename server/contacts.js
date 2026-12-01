@@ -99,10 +99,8 @@ export async function inviteFamily({ user, base, team, contact: c, note = '', un
   const token = account ? '' : crypto.randomBytes(32).toString('base64url');
   if (account) run('UPDATE team_contacts SET user_id=? WHERE id=?', account.id, c.id);
   else run('UPDATE team_contacts SET token_hash=?, token_expires=? WHERE id=?', sha256(token), new Date(Date.now() + FAMILY_INVITE_DAYS * 86400_000).toISOString(), c.id);
-  // What the team opens to their kind of follower is read from family.js, asked for here and not at the top of the file, since that file loads after this one.
   const mail = familyInviteMail({
     inviter: user.name, name: c.name, team: team.name, as, kids, askedBy, note,
-    can: (await import('./family.js')).settingsOf(team).access[c.kind] || {},
     account: !!account, link: account ? `${base}/portal` : `${base}/join?token=${token}`,
   });
   const r = await sendMail({ to: c.email, ...mail, ...(token ? { secret: token } : {}) });

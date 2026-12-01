@@ -64,7 +64,7 @@ export const MAIL_SAMPLES = [
     make: ({ me, base }) =>
       familyInviteMail({
         inviter: me.name, name: 'Pat', team: 'Tigers', as: 'a parent', kids: ['Jordan Smith'], note: 'Glad to have you with us this season.',
-        can: { live: true, pbp: true, schedule: true, news: true, film: true, homework: true }, link: `${base}/join?token=sample`,
+        link: `${base}/join?token=sample`,
       }),
   },
   {
