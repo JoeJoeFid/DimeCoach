@@ -118,6 +118,8 @@ function gate(req) {
       if (seg[2] === 'staff' || seg[2] === 'invites') return perms.manage ? null : { status: 403, error: `${ownerName} has not given you permission to manage who this team is shared with.` };
       // Answering an invitation asked for from the team's page is open to every coach of the team.
       if (seg[2] === 'invite-asks') return null;
+      // Each coach has a link of their own to the team's calendar, to get and to swap for a new one.
+      if (seg[2] === 'calendar-link') return null;
       if (!write) return null;
       if (seg[2] === 'calendar' || seg[2] === 'events') return need('schedule');
       // What parents, family and friends see goes with the roster. Anyone coaching the team can write to them.

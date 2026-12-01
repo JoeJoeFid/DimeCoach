@@ -787,6 +787,20 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
   const seesFamily = app.can('contacts');
   const [family, setFamily] = useState<TeamContacts | null>(null);
   const [addingTo, setAddingTo] = useState<Player | null>(null);
+  // The roster's order: by jersey number until a column's heading is pressed. Pressing the same one again turns it round.
+  const [sort, setSort] = useState<{ key: keyof Player; down: boolean }>({ key: 'number', down: false });
+  /** The players in the chosen order. Numbers go as numbers, so 4 is ahead of 12, and a player with nothing written goes last either way. */
+  const sorted = (list: Player[]) => {
+    const text = (p: Player) => String(p[sort.key] ?? '').trim();
+    const byName = (a: Player, b: Player) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+    return [...list].sort((a, b) => {
+      const x = text(a);
+      const y = text(b);
+      if (!x || !y) return x || y ? (x ? -1 : 1) : byName(a, b);
+      const order = x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' });
+      return (sort.down ? -order : order) || byName(a, b);
+    });
+  };
   useEffect(() => {
     setFamily(null);
     if (seesFamily && tab === 'team') api.teamContacts(team.id).then(setFamily, () => {});
@@ -1024,14 +1038,19 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
                   {ROSTER_COLUMNS.map((c) => (
                     <Fragment key={c.key}>
                       {c.key === 'notes' && <th>Parents &amp; family</th>}
-                      <th>{c.label}</th>
+                      <th aria-sort={sort.key === c.key ? (sort.down ? 'descending' : 'ascending') : undefined}>
+                        <button type="button" className={`sp-sort ${sort.key === c.key ? 'on' : ''}`} title={`Sort by ${c.label.toLowerCase()}`} onClick={() => setSort({ key: c.key, down: sort.key === c.key ? !sort.down : false })}>
+                          {c.label}
+                          <span aria-hidden="true">{sort.key === c.key ? (sort.down ? ' ▾' : ' ▴') : ''}</span>
+                        </button>
+                      </th>
                     </Fragment>
                   ))}
                   <th className="row-end" />
                 </tr>
               </thead>
               <tbody>
-                {players.filter((p) => !gone.has(`player:${p.id}`)).map((p) => (
+                {sorted(players.filter((p) => !gone.has(`player:${p.id}`))).map((p) => (
                   <PlayerRow
                     key={p.id}
                     player={p}

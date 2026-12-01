@@ -1805,6 +1805,10 @@ export const api = {
   deleteDrill: (id: number) => req('DELETE', `/drills/${id}`),
   favoriteDrill: (id: number, on: boolean) => req('PUT', `/drills/${id}/favorite`, { on }),
 
+  /** A person's own link to a team's schedule, for their calendar app. A coach names the team by number, anyone else by its page. */
+  calendarLink: (team: number | string, coach: boolean) =>
+    req<{ url: string; preview?: boolean }>('GET', `${coach ? '/teams' : '/family/teams'}/${team}/calendar-link?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || '')}`),
+  resetCalendarLink: (team: number | string, coach: boolean) => req<{ url: string }>('POST', `${coach ? '/teams' : '/family/teams'}/${team}/calendar-link/reset`),
   plans: (teamId: number, kind: PlanKind, templates = false) =>
     req<PlanSummary[]>('GET', `/plans?team_id=${teamId}&kind=${kind}&templates=${templates ? 1 : 0}`),
   plansFull: async (teamId: number, kind: PlanKind) =>

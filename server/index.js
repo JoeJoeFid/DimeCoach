@@ -17,6 +17,7 @@ import { mountItemShares, mountItemSharesPublic } from './itemShares.js';
 import { announceGame, followingCount, gameAudience, mountFamily, mountFamilyCoach } from './family.js';
 import { mountContacts } from './contacts.js';
 import { mountInviteAsks } from './inviteAsks.js';
+import { mountTeamCalendar, mountTeamCalendarPublic } from './teamCalendar.js';
 import { mountLive } from './live.js';
 import { mention, mentionedIn, notify } from './notices.js';
 import { publicBase } from './invites.js';
@@ -56,6 +57,8 @@ app.disable('x-powered-by');
 // swaps in the owner's workspace when someone is working in a team shared with them.
 // An organization's public schedule page is open to anyone, so it comes before sign-in.
 mountOrgPublic(app);
+// So is a team's calendar, read by a calendar app that holds a person's own link to it.
+mountTeamCalendarPublic(app);
 // So is a practice opened from a link a coach sent.
 mountPlanSendsPublic(app);
 mountItemSharesPublic(app);
@@ -77,6 +80,7 @@ mountPlanSends(app);
 mountItemShares(app);
 mountContacts(app);
 mountInviteAsks(app);
+mountTeamCalendar(app);
 mountCoachLibrary(app);
 mountLive(app);
 mountPlays(app);

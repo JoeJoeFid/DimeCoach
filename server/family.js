@@ -452,6 +452,8 @@ function scheduleOf(team, can) {
       return { ...day, summary: plan && day.kind === 'practice' && can.practices ? practiceSummary(plan) : null, score: plan && day.kind === 'game' ? scoreOfPlan(plan) : null };
     });
 }
+// For the calendar a person subscribes to from their own calendar app (teamCalendar.js).
+export { follow as followOf, scheduleOf as scheduleFor };
 /** Homework for the whole team, and for this person's own players. */
 /** A team's homework for one follower. With `namedOnly`, only the sheets set for their own players by name: what they are shown when homework as a whole is shut to their kind. */
 function homeworkOf(team, players, namedOnly = false) {

@@ -8,6 +8,7 @@ import type { Plan, PlanKind, PlanSummary, ScheduleEvent } from '../types';
 import { fmtClock, fmtDateShort, fmtDuration, fmtSynced, parseClock, planMinutes, todayISO } from '../util';
 import { buildSchedule, withoutDuplicateBlanks, nextEntry, planStateOf, type ScheduleEntry } from '../schedule';
 import { Modal, MoreMenu, type MenuItem } from '../components/bits';
+import CalendarSubscribe from '../components/CalendarSubscribe';
 import { confirmDialog } from '../components/dialogs';
 import { deleteLater, useCompletedDeletes, usePendingDeletes } from '../components/toasts';
 import PlanCalendar, { Peek } from '../components/PlanCalendar';
@@ -581,6 +582,7 @@ export default function Plans({ kind }: { kind: PlanKind }) {
             <>
             {/* Who is away and when, as their guardians said. A coach with a child on the team says so here too. */}
             {(away.length > 0 || kids.length > 0) && <AwaySide teamId={teamId} players={kids} away={away} onChange={setAway} everyone />}
+            <CalendarSubscribe team={teamId} coach />
             {/* When the team's calendar was last brought in, and the button that brings it in again. */}
             {hasCalendar && (
               <section className="side-tile small ps-side-sync" role="status" title="Games and practices from GameChanger or your team app. They are not updated on their own: press Re-sync to bring in changes.">

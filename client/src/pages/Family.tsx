@@ -14,6 +14,7 @@ import { SharedPreview } from '../components/community';
 import { BroadcastHead, BroadcastQuiet, PageHead, Row } from '../components/cx';
 import { TeamTitle } from '../components/PageTitle';
 import { AwaySide, awayOn } from '../components/Away';
+import CalendarSubscribe from '../components/CalendarSubscribe';
 import { DrillBrowser, HomeworkCards, PlayBrowser, ResourceBrowser } from '../components/Browsers';
 import { TopTabs } from '../components/TopTabs';
 import SportIcon from '../components/SportIcon';
@@ -1491,7 +1492,12 @@ function Schedule({ days, today, teamId, availability, onMarks, onAway, preview 
         onView={chooseView}
         row={row}
         calendar={(list) => <FamilyCalendar days={list} today={today} />}
-        side={availability && availability.players.length > 0 && <AwaySide teamId={teamId} family players={availability.players} away={availability.away} onChange={onAway} />}
+        side={
+          <>
+            {availability && availability.players.length > 0 && <AwaySide teamId={teamId} family players={availability.players} away={availability.away} onChange={onAway} />}
+            <CalendarSubscribe team={preview ? `preview__parent__${teamId}` : teamId} />
+          </>
+        }
         empty={
           <div className="empty">
             <h2>Nothing on the schedule yet</h2>

@@ -27162,3 +27162,42 @@ body {
   text-align: left;
   cursor: pointer;
 }
+
+/* ---------- A team's schedule in a person's own calendar app ---------- */
+.cal-sub {
+  display: grid;
+  gap: 14px;
+}
+.cal-sub p {
+  margin: 0;
+}
+.cal-sub-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.cal-sub-ways .btn {
+  flex: 1 1 180px;
+  justify-content: center;
+  text-align: center;
+}
+.cal-sub-ways .btn[aria-disabled='true'] {
+  opacity: 0.55;
+  pointer-events: none;
+}
+.cal-sub-link {
+  display: grid;
+  gap: 6px;
+}
+.cal-sub-copy {
+  display: flex;
+  gap: 8px;
+}
+.cal-sub-copy .input {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.85rem;
+}
+.cal-sub .link {
+  justify-self: start;
+}
