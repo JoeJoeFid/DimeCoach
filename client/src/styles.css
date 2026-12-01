@@ -27293,3 +27293,22 @@ body {
   margin: 0;
   cursor: pointer;
 }
+
+/* System admin: the green dot of someone who is active right now breathes, so they stand out in the list. */
+.status-cell .presence.active::before {
+  animation: presence-pulse 1.8s ease-out infinite;
+}
+@keyframes presence-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--good) 55%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-cell .presence.active::before {
+    animation: none;
+  }
+}
