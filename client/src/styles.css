@@ -8554,9 +8554,9 @@ body {
 
 /* ---------- Dashboard: three steps for a coach who has not planned a practice yet ---------- */
 .start-steps h2 {
-  margin: 8px 0 14px;
-  font-size: 1.25rem;
-  letter-spacing: -0.02em;
+  margin: 4px 0 10px;
+  font-size: 1rem;
+  letter-spacing: -0.01em;
 }
 .start-steps ol {
   list-style: none;
@@ -8564,26 +8564,32 @@ body {
   padding: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  gap: 12px;
 }
 .start-steps > ol > li {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  padding: 16px;
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+  align-items: center;
+  justify-items: start;
+  gap: 8px 12px;
+  padding: 10px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
-/* The pictures are all the same height, so the three line up. */
+/* The pictures are small and all the same size, so the three line up. They are drawn large and shrunk to fit. */
 .start-steps .tour-art {
-  align-self: stretch;
-  height: 190px;
+  grid-row: 1 / 3;
+  margin: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: center;
+  zoom: 0.4;
+  width: 240px;
+  height: 180px;
 }
 .start-steps .tour-drill {
   flex-direction: row;
@@ -8593,24 +8599,57 @@ body {
   max-height: 100%;
 }
 .start-num {
-  display: grid;
+  display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  flex: none;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: var(--accent);
   color: var(--accent-ink, #151b00);
   font-weight: 700;
-  font-size: 0.9rem;
+  font-size: 0.82rem;
 }
 .start-steps h3 {
-  margin: 10px 0 4px;
-  font-size: 1.05rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1rem;
 }
-.start-steps p {
-  flex: 1;
-  margin: 0 0 14px;
-  color: var(--ink-2);
+/* A team with nothing on its schedule: the schedule box says so, large, and holds the ways to fill it. */
+.start-box {
+  display: grid;
+  gap: 18px;
+}
+.start-none {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 22px 12px 8px;
+  text-align: center;
+}
+.start-none h2 {
+  margin: 0;
+  font-size: clamp(1.5rem, 3.4vw, 2.1rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.start-box .start-cal {
+  margin: 0;
+  padding: 12px 14px;
+}
+.start-box .start-cal-art {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+.start-box .start-cal h2 {
+  margin: 0 0 2px;
+  font-size: 1rem;
+}
+.start-box .start-cal p {
+  font-size: 0.9rem;
 }
 @media (max-width: 900px) {
   .start-steps ol {
@@ -27108,4 +27147,18 @@ body {
   padding: 10px 16px;
   font-size: 0.95rem;
   font-weight: 700;
+}
+
+/* The title of something with no plan yet is a button, and looks like the link a planned one has. */
+.ps-title-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, type RecordGame } from '../api';
 import { useApp } from '../App';
@@ -14,13 +14,15 @@ type Entry = ScheduleEntry;
  * The top of the dashboard: the next thing coming up, large on the left, and beside it the team's
  * practices, games and events as a list in date order, a page at a time, starting with what is next.
  */
-export default function PracticeTimeline({ plans, tags }: { plans: Plan[]; tags: Tag[]; /** Kept for the pages that pass it: nothing here changes a plan any more. */ onChanged?: () => void }) {
+export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plans: Plan[]; tags: Tag[]; /** What stands in the box when nothing at all is on the schedule. */ empty?: ReactNode; /** Told whether the schedule turned out to have nothing on it. */ onEmpty?: (empty: boolean) => void; /** Kept for the pages that pass it: nothing here changes a plan any more. */ onChanged?: () => void }) {
   const app = useApp();
   const team = app.team!;
   const navigate = useNavigate();
   const today = todayISO();
   const [events, setEvents] = useState<ScheduleEvent[]>([]);
   const [error, setError] = useState('');
+  // Whether the team's calendar has been read yet, so an empty schedule is not announced too soon.
+  const [read, setRead] = useState(false);
   // The games that have been scored to the end, by their plan: the result goes on their cards.
   const [results, setResults] = useState<Map<number, RecordGame>>(new Map());
   useEffect(() => {
@@ -48,13 +50,18 @@ export default function PracticeTimeline({ plans, tags }: { plans: Plan[]; tags:
 
   useEffect(() => {
     setEvents([]);
-    if (!team.calendar_url && !team.community_id) return;
+    if (!team.calendar_url && !team.community_id) {
+      setRead(true);
+      return;
+    }
+    setRead(false);
     let alive = true;
     // The events as they were when the calendar was last read. It is read again only from the Practices page, when asked.
     api
       .events(team.id, '2000-01-01')
       .then((ev) => alive && setEvents(ev))
-      .catch((e) => alive && setError((e as Error).message));
+      .catch((e) => alive && setError((e as Error).message))
+      .finally(() => alive && setRead(true));
     return () => {
       alive = false;
     };
@@ -63,6 +70,9 @@ export default function PracticeTimeline({ plans, tags }: { plans: Plan[]; tags:
 
   // Blank plans left behind for today or earlier get no card, so "next up" is the next real event.
   const entries = useMemo(() => withoutDuplicateBlanks(buildSchedule(plans, events).filter((e) => !isStrayBlank(e, today))), [plans, events, today]);
+  // Nothing on the schedule at all, once the calendar has had its say.
+  const nothing = read && entries.length === 0;
+  useEffect(() => onEmpty?.(nothing), [nothing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const planEvent = async (e: Entry) => {
     try {
@@ -96,6 +106,7 @@ export default function PracticeTimeline({ plans, tags }: { plans: Plan[]; tags:
   return (
     <>
       {error && <p className="error">{error}</p>}
+      {nothing && empty}
       {/* The same board the team's parents, family and friends have at the top of their page. Here a line opens a plan to work on, or starts one. */}
       <NextUpBoard
         entries={entries.map((e) => ({ ...e, time: timeRange(e), src: e }))}

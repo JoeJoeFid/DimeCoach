@@ -280,7 +280,7 @@ export default function Plans({ kind }: { kind: PlanKind }) {
     const count = p ? p.items.filter((it) => it.kind === 'item').length : 0;
     // What the pill on the right says: a game is a game; otherwise how far along the plan is.
     const pill =
-      e.kind === 'game' ? { cls: 'game', icon: icons.trophy, text: 'Game' } : e.kind === 'other' && !p ? { cls: 'event', icon: icons.flag, text: 'Event' } : state === 'ready' ? { cls: 'planned', icon: icons.check, text: 'Planned' } : state === 'empty' ? { cls: 'todo', icon: icons.alert, text: 'Empty' } : { cls: 'todo', icon: icons.alert, text: 'No plan yet' };
+      e.kind === 'game' ? { cls: 'game', icon: icons.trophy, text: 'Game' } : e.kind === 'other' && !p ? { cls: 'event', icon: icons.flag, text: 'Event' } : state === 'ready' ? { cls: 'planned', icon: icons.check, text: 'Planned' } : state === 'empty' ? { cls: 'todo', icon: icons.alert, text: 'Empty' } : { cls: 'todo', icon: icons.alert, text: 'Empty' };
     const more: MenuItem[] = p
       ? [
           { label: 'Print', onSelect: () => navigate(`/plans/${p.id}/print`) },
@@ -289,7 +289,8 @@ export default function Plans({ kind }: { kind: PlanKind }) {
           { label: 'Duplicate', onSelect: () => duplicate(p) },
           { label: 'Delete', onSelect: () => remove(p, noun), danger: true },
         ]
-      : [];
+      : // Nothing is written for it yet: opening it starts its plan.
+        [{ label: e.kind === 'game' ? 'Plan this game' : e.kind === 'other' ? 'Plan this event' : 'Plan this practice', onSelect: () => planEvent(e) }];
     // Kept as it is here because someone worked on it, while the team calendar moved on.
     const ev = e.event;
     const said = ev?.calendar_now;
@@ -311,7 +312,7 @@ export default function Plans({ kind }: { kind: PlanKind }) {
       <li
         key={e.key}
         ref={isNext ? nextRow : i === entries.length - 1 ? lastRow : undefined}
-        className={`plan-row ps-row ${done ? 'done' : ''} ${isNext ? 'next' : ''} ${p ? '' : 'unplanned'}`}
+        className={`plan-row ps-row ${done ? 'done' : ''} ${isNext ? 'next' : ''}`}
         aria-current={isNext ? 'true' : undefined}
       >
         <span className="ps-date">
@@ -325,10 +326,13 @@ export default function Plans({ kind }: { kind: PlanKind }) {
               {p.title || 'Untitled'}
             </Link>
           ) : (
-            <span className="ps-title">{e.title}</span>
+            // One with no plan yet reads and opens like any other: opening it starts its plan.
+            <button type="button" className="ps-title plan-main ps-title-btn" onClick={() => planEvent(e)}>
+              {e.title}
+            </button>
           )}
           {!!e.event?.official && <span className="kind league" title="Set by your organization. It changes there, not here.">Division game</span>}
-          {ev?.gone && (
+          {!!ev?.gone && (
             <span className="kind warn" title="It was worked on in Dime Coach, so it is kept. To drop it, choose “Remove it here too” under the three dots.">
               No longer on the team calendar
             </span>
@@ -402,11 +406,11 @@ export default function Plans({ kind }: { kind: PlanKind }) {
           </span>
         </span>
         <span className="ps-actions">
-          {p && (
+          {
             <button
               type="button"
               className="btn icon-btn ps-summary"
-              aria-label={`Summary of ${p.title || 'this plan'}`}
+              aria-label={`Summary of ${p?.title || e.title || 'this plan'}`}
               aria-expanded={summary?.entry.key === e.key}
               title="Summary: what is in it, and where the time goes"
             onClick={(ev) => {
@@ -420,14 +424,14 @@ export default function Plans({ kind }: { kind: PlanKind }) {
                 <path d="M6.500 3.500h11v17h-11zM9.500 8h5M9.500 12h5M9.500 16h3" />
               </svg>
             </button>
-          )}
+          }
           {p ? (
             <Link className="btn primary ps-view" to={`/plans/${p.id}`}>
               View
             </Link>
           ) : (
-            <button className="btn primary ps-view" onClick={() => planEvent(e)}>
-              Plan
+            <button className="btn primary ps-view" title="Nothing is planned for it yet. Opening it starts its plan." onClick={() => planEvent(e)}>
+              View
             </button>
           )}
           <MoreMenu items={more} label={`More for ${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`} />

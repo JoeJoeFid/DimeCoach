@@ -127,6 +127,8 @@ export default function Dashboard() {
   const scope = scopeOf(period);
   const scopeInfo = SCOPES.find((s) => s.id === scope)!;
   const [editTargets, setEditTargets] = useState(false);
+  // Whether the schedule box found nothing at all to show: it then holds the way to get started.
+  const [noSchedule, setNoSchedule] = useState(false);
   // Which of the three closer looks at practice time is showing.
   const [insight, setInsight] = useState<Insight>('history');
   // The viewer's own base color, shared by the category history and the category bars.
@@ -288,6 +290,80 @@ export default function Dashboard() {
     </div>
   );
 
+  /** The three steps to a first practice: a small picture, a few words and the way in. */
+  const steps = (
+    <section className="start-steps" aria-label="Getting started">
+      <h2>Three steps to your first practice</h2>
+      <ol>
+        <li>
+          <DrillArt sport={kind} />
+          <h3>
+            <span className="start-num" aria-hidden="true">
+              1
+            </span>
+            Add drills
+          </h3>
+          <Link className="btn small" to="/library">
+            Go to drills
+          </Link>
+        </li>
+        <li>
+          <TimelineArt sport={kind} />
+          <h3>
+            <span className="start-num" aria-hidden="true">
+              2
+            </span>
+            Plan a practice
+          </h3>
+          <Link className="btn small primary" to="/practices?new=1">
+            Plan a practice
+          </Link>
+        </li>
+        <li>
+          <PlayArt sport={kind} />
+          <h3>
+            <span className="start-num" aria-hidden="true">
+              3
+            </span>
+            Draw plays
+          </h3>
+          <Link className="btn small" to="/playbook">
+            Open the playbook
+          </Link>
+        </li>
+      </ol>
+    </section>
+  );
+  /** What the schedule box holds for a team with nothing on its schedule: that it is empty, said large, and the ways to fill it. */
+  const emptyBoard = (
+    <div className="start-box">
+      <div className="start-none">
+        <h2>Nothing has been scheduled yet</h2>
+        <Link className="btn primary" to="/practices?new=1">
+          + Add a practice or game
+        </Link>
+      </div>
+      {/* Someone whose season is already in a team app can bring it in before planning anything. */}
+      {linkFirst && (
+        <section className="start-cal" aria-label="Bring in your schedule">
+          <span className="start-cal-art" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.700" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 6h14v14H5ZM5 10h14M9 3.500V7M15 3.500V7M8.500 14.500l2.300 2.300 4.700-4.700" />
+            </svg>
+          </span>
+          <div>
+            <h2>Already have your schedule in a team app?</h2>
+            <p>Link GameChanger, TeamSnap, SportsEngine or a Google calendar and it shows up here.</p>
+          </div>
+          <Link className="btn" to="/teams?tab=schedule">
+            Link your team calendar
+          </Link>
+        </section>
+      )}
+      {steps}
+    </div>
+  );
+
   return (
     <div className="page heat-scope" style={rampVars}>
       <div className="page-head">
@@ -309,7 +385,7 @@ export default function Dashboard() {
 
       {/* What is next and the schedule beside it, in a box of their own, as on the team's page for parents. */}
       <section className="card fam-board" aria-label="What is next, and the schedule">
-        <PracticeTimeline plans={plans || []} tags={sportTags} onChanged={() => api.plansFull(teamId, 'practice').then(setPlans, (e) => setError((e as Error).message))} />
+        <PracticeTimeline plans={plans || []} tags={sportTags} empty={plans ? emptyBoard : null} onEmpty={setNoSchedule} onChanged={() => api.plansFull(teamId, 'practice').then(setPlans, (e) => setError((e as Error).message))} />
       </section>
 
       {/* Under the schedule: what has been told to the team's families, with a box to tell them something new, and the things done most often beside it. */}
@@ -337,66 +413,8 @@ export default function Dashboard() {
       </div>
 
       {fresh ? (
-        <>
-          {/* Someone whose season is already in a team app can bring it in before planning anything. */}
-          {linkFirst && (
-            <section className="start-cal" aria-label="Bring in your schedule">
-              <span className="start-cal-art" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="1.700" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M5 6h14v14H5ZM5 10h14M9 3.500V7M15 3.500V7M8.500 14.500l2.300 2.300 4.700-4.700" />
-                </svg>
-              </span>
-              <div>
-                <h2>Already have your schedule in a team app?</h2>
-                <p>Link your GameChanger, TeamSnap, SportsEngine or Google calendar, and your games and practices show up here, ready to plan. It takes about a minute.</p>
-              </div>
-              <Link className="btn primary" to="/teams?tab=schedule">
-                Link your team calendar
-              </Link>
-            </section>
-          )}
-        <section className="start-steps" aria-label="Getting started">
-          <h2>{linkFirst ? 'Or, three easy steps to your first practice' : 'Three easy steps to your first practice'}</h2>
-          <ol>
-            <li>
-              <DrillArt sport={kind} />
-              <span className="start-num" aria-hidden="true">
-                1
-              </span>
-              <h3>Create some reusable drills</h3>
-              <p>Write a drill once, with its length and your coaching notes, and use it in as many practices as you like.</p>
-              <Link className="btn" to="/library">
-                Go to drills
-              </Link>
-            </li>
-            <li>
-              <TimelineArt sport={kind} />
-              <span className="start-num" aria-hidden="true">
-                2
-              </span>
-              <h3>Create a practice</h3>
-              <p>Drop in your drills, or type in anything else on the spot: a team talk, a scrimmage, a water break.</p>
-              <Link className="btn primary" to="/practices?new=1">
-                Plan a practice
-              </Link>
-            </li>
-            <li>
-              <PlayArt sport={kind} />
-              <span className="start-num" aria-hidden="true">
-                3
-              </span>
-              <h3>Refine it</h3>
-              <p>
-                Add <Link to="/playbook">interactive plays</Link>, tag items with <Link to="/tags">categories</Link> to see your progress, or start{' '}
-                <Link to="/communities">sharing with other coaches</Link>.
-              </p>
-              <Link className="btn" to="/playbook">
-                Open the playbook
-              </Link>
-            </li>
-          </ol>
-        </section>
-        </>
+        // In the schedule box when that is empty, and here when a calendar has filled it.
+        !noSchedule && steps
       ) : (
         // Everything about how practice time has been spent, in one box: what it covers, the figures at a glance, and three ways of looking closer.
         <section className="card insights" aria-label="Practice insights">
