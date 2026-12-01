@@ -108,6 +108,20 @@ export function FamilyApp({ user, onChanged }: { user: User; onChanged: () => vo
  * and who turns it on. Paying for it will go here.
  */
 function StartCoaching({ user, onBack, onSignOut }: { user: User; onBack: () => void; onSignOut: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const [said, setSaid] = useState('');
+  const [problem, setProblem] = useState('');
+  const ask = async () => {
+    setAsking(true);
+    setProblem('');
+    try {
+      const r = await api.requestCoaching();
+      setSaid(r.on ? 'Coaching is already on for your account. Go back and press "+ New team".' : r.already ? 'Your request was already sent to the administrator. There is no need to ask again.' : 'Request sent to the administrator for ' + user.email + '. Once coaching is turned on, "+ New team" will start your first team.');
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+    setAsking(false);
+  };
   return (
     <div className="auth team-pick start-coach">
       <div className="auth-card">
@@ -133,7 +147,16 @@ function StartCoaching({ user, onBack, onSignOut }: { user: User; onBack: () => 
         </ul>
         <div className="start-coach-how">
           <strong>Coaching is not turned on for your account yet.</strong>
-          <p className="muted small">Ask the person who runs this site to turn it on for {user.email}. Once they have, "+ New team" will start your first team.</p>
+          {problem && <p className="error">{problem}</p>}
+          {said ? (
+            <p className="notice" role="status">
+              {said}
+            </p>
+          ) : (
+            <button type="button" className="btn primary" disabled={asking} onClick={ask}>
+              Request invitation
+            </button>
+          )}
         </div>
         <p className="muted small auth-foot team-pick-foot">
           <button type="button" className="link" onClick={onBack}>

@@ -1734,6 +1734,8 @@ export const api = {
   teamFamilyPost: (teamId: number, b: { kind: 'news' | 'board'; title: string; body: string; /** An announcement: the groups it goes out to. */ to?: Audience[] }) => req<FamilySettings>('POST', `/teams/${teamId}/family/posts`, b),
   deleteTeamFamilyPost: (teamId: number, postId: number) => req<FamilySettings>('DELETE', `/teams/${teamId}/family/posts/${postId}`),
   /** Turns an account that only follows teams into one that can coach too. Refused unless it is marked as paid. */
+  /** Asks the system administrators to turn coaching on for this account. `already` when they were asked in the last day. */
+  requestCoaching: () => req<{ ok: true; already?: boolean; on?: boolean }>('POST', '/family/request-coaching', {}),
   startCoaching: () => req<{ ok: true }>('POST', '/family/start-coaching', {}),
   followedTeams: () => req<FollowedTeam[]>('GET', '/family/teams'),
   familyTeam: (teamId: string) => req<FamilyTeam>('GET', `/family/teams/${teamId}`),

@@ -34,8 +34,19 @@ const markSent = (id) => run('UPDATE outbox SET sent_at=? WHERE id=?', new Date(
 // Mail programs do not show SVG, so the logo is a small PNG fetched from the site. It is only
 // used when the file has been built and the site's public address is known.
 const LOGO_FILE = path.join(import.meta.dirname, '..', 'dist', 'logo-mark.png');
-const siteUrl = () => String(process.env.PP_PUBLIC_URL || '').trim().replace(/\/+$/, '');
-const logoUrl = () => (/^https?:\/\//.test(siteUrl()) && fs.existsSync(LOGO_FILE) ? `${siteUrl()}/logo-mark.png` : '');
+// The site's address: the one it was given, or the one its host says it has.
+const siteUrl = () => String(process.env.PP_PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
+/** Where the site is, for a message: its known address, or failing that the address of the button in the message, which always leads to the site. */
+function siteFor(text) {
+  if (siteUrl()) return siteUrl();
+  const button = String(text).split(/\n{2,}/).map((p) => p.trim()).filter((p) => /^https?:\/\/\S+$/.test(p)).pop();
+  try {
+    return button ? new URL(button).origin : '';
+  } catch {
+    return '';
+  }
+}
+const logoUrl = (site) => (/^https?:\/\//.test(site) && fs.existsSync(LOGO_FILE) ? `${site}/logo-mark.png` : '');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 // Colors of the app, written out: mail programs do not read style sheets or variables.
 const C = { page: '#f3f3f0', card: '#ffffff', ink: '#0d0d0e', ink2: '#48484d', muted: '#76767d', line: '#e3e3dd', band: '#0d0d0e', accent: '#d2f24b', accentInk: '#151b00', soft: '#f6f6f3' };
@@ -61,8 +72,8 @@ function buttonLabel(lead) {
  * So a message looks right without anything extra being written for it.
  */
 export function htmlFor(text, subject = '') {
-  const logo = logoUrl();
-  const site = siteUrl();
+  const site = siteFor(text);
+  const logo = logoUrl(site);
   const paragraphs = String(text)
     .split(/\n{2,}/)
     .map((p) => p.trim())
@@ -125,7 +136,7 @@ export function htmlFor(text, subject = '') {
   // The first words, shown beside the subject in the list of messages.
   const preview = esc(paragraphs.slice(1, 3).join(' ').replace(LINK, '').replace(/\s+/g, ' ').slice(0, 140));
   // The mark is drawn for a light page, so on the dark band it sits on a small white tile.
-  const mark = logo ? `<span style="display:inline-block;vertical-align:middle;margin-right:10px;padding:4px 5px;border-radius:8px;background:#ffffff;line-height:0"><img src="${esc(logo)}" width="28" height="24" alt="" style="border:0"></span>` : '';
+  const mark = logo ? `<span style="display:inline-block;vertical-align:middle;margin-right:10px;padding:5px 6px;border-radius:9px;background:#ffffff;line-height:0"><img src="${esc(logo)}" width="35" height="30" alt="Dime Coach" style="border:0"></span>` : '';
   return (
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(subject || 'Dime Coach')}</title></head>` +
     `<body style="margin:0;padding:0;background:${C.page};font-family:${FONT};color:${C.ink};-webkit-text-size-adjust:100%">` +
@@ -139,7 +150,7 @@ export function htmlFor(text, subject = '') {
     blocks.join('') +
     `</td></tr>` +
     `<tr><td style="padding:16px 28px 22px;border-top:1px solid ${C.line};font-size:12px;line-height:1.5;color:${C.muted}">` +
-    `Dime Coach is where coaches plan practices, keep drills and draw plays.` +
+    `Dime Coach keeps a team's whole season in one place: practices, plays, the schedule, team chat and stats for the coaches, and for families the schedule, news from the coaches and games to follow live.` +
     (site ? ` <a href="${esc(site)}" style="color:${C.muted}">${esc(site.replace(/^https?:\/\//, ''))}</a>` : '') +
     `</td></tr>` +
     `</table></td></tr></table></body></html>`

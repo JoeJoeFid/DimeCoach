@@ -1,5 +1,7 @@
 // One example of each kind of email Dime Coach sends, for the system administrator to look at
 // and send to themselves. The words follow the real messages; the names and links are made up.
+import { familyInviteMail } from './familyMail.js';
+
 const DAYS = 14;
 export const MAIL_SAMPLES = [
   {
@@ -57,15 +59,13 @@ export const MAIL_SAMPLES = [
     }),
   },
   {
-    id: 'family', label: 'A parent, relative or friend added to a team',
-    make: ({ me }) => ({
-      subject: `${me.name} added you to Tigers on Dime Coach`,
-      text:
-        `Hi Pat,\n\n${me.name} added you to the parents, family and friends of Tigers, as a parent of Jordan Smith.\n\n` +
-        `${me.name} wrote:\nGlad to have you with us this season.\n\n` +
-        `Dime Coach is where the coaches of Tigers plan practices and games. Being on this list means they can send you practice plans, schedules and news at this address. You do not need an account.\n\n` +
-        `If you would rather not be on the list, write to ${me.name} at ${me.email}.`,
-    }),
+    id: 'family', label: 'A parent, relative or friend invited to a team\'s page',
+    // The very words of the real one, so this never drifts from what is sent.
+    make: ({ me, base }) =>
+      familyInviteMail({
+        inviter: me.name, name: 'Pat', team: 'Tigers', as: 'a parent', kids: ['Jordan Smith'], note: 'Glad to have you with us this season.',
+        can: { live: true, pbp: true, schedule: true, news: true, film: true, homework: true }, link: `${base}/join?token=sample`,
+      }),
   },
   {
     id: 'confirm', label: 'Confirm a new account',

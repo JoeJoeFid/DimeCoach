@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import { all, db, get, run } from './db.js';
 import { publicBase } from './invites.js';
 import { mailerStatus, sendMail } from './mailer.js';
+import { familyInviteMail } from './familyMail.js';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS team_contacts (
@@ -98,20 +99,13 @@ export async function inviteFamily({ user, base, team, contact: c, note = '', un
   const token = account ? '' : crypto.randomBytes(32).toString('base64url');
   if (account) run('UPDATE team_contacts SET user_id=? WHERE id=?', account.id, c.id);
   else run('UPDATE team_contacts SET token_hash=?, token_expires=? WHERE id=?', sha256(token), new Date(Date.now() + FAMILY_INVITE_DAYS * 86400_000).toISOString(), c.id);
-  const r = await sendMail({
-    to: c.email,
-    subject: `${user.name} added you to ${team.name} on Dime Coach`,
-    text:
-      `Hi${c.name ? ` ${c.name}` : ''},\n\n` +
-      `${user.name} added you to the parents, family and friends of ${team.name}, as ${as}${kids.length ? ` of ${kids.join(' and ')}` : ''}.${askedBy ? ` ${askedBy} asked for you to be invited.` : ''}\n\n` +
-      (note ? `${user.name} wrote:\n${note}\n\n` : '') +
-      `Dime Coach is where the coaches of ${team.name} plan practices and games. The team has a page there for its parents, family and friends, with what the coaches choose to share, such as the schedule and news from them.\n\n` +
-      (account
-        ? `You already have a Dime Coach account for this address. Sign in to open the team's page:\n\n${base}/portal\n\n`
-        : `Make your account to open the team's page:\n\n${base}/join?token=${token}\n\nThe link works for ${FAMILY_INVITE_DAYS} days.\n\n`) +
-      `If you would rather not be on the list, write to ${user.name} at ${user.email}.`,
-    ...(token ? { secret: token } : {}),
+  // What the team opens to their kind of follower is read from family.js, asked for here and not at the top of the file, since that file loads after this one.
+  const mail = familyInviteMail({
+    inviter: user.name, name: c.name, team: team.name, as, kids, askedBy, note,
+    can: (await import('./family.js')).settingsOf(team).access[c.kind] || {},
+    account: !!account, link: account ? `${base}/portal` : `${base}/join?token=${token}`,
   });
+  const r = await sendMail({ to: c.email, ...mail, ...(token ? { secret: token } : {}) });
   if (r.ok) run('UPDATE team_contacts SET invited_at=?, invited_by=? WHERE id=?', new Date().toISOString(), user.id, c.id);
   return r;
 }

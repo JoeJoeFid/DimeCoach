@@ -14,7 +14,8 @@ import { resourceList } from './resources.js';
 import { filmFor } from './film.js';
 import { sendUpload } from './images.js';
 import { coachesOfTeam, deliver, followersOfTeam } from './inbox.js';
-import { mention, mentionedIn } from './notices.js';
+import { mention, mentionedIn, notify } from './notices.js';
+import { sendMail } from './mailer.js';
 import { publicBase } from './invites.js';
 import { scoreOfPlan, teamStatsOut } from './games.js';
 import { liveNow } from './streams.js';
@@ -28,6 +29,8 @@ const addColumn = (table, column, ddl) => {
   if (!all(`PRAGMA table_info(${table})`).some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
 };
 addColumn('teams', 'family_json', "TEXT NOT NULL DEFAULT ''");
+// When someone who only follows teams last asked to be let in as a coach, so the administrators are not asked twice in a day.
+addColumn('users', 'coach_asked_at', 'TEXT');
 // A few random letters that stand for the team in the address of its page, so the address gives away nothing about how many teams there are.
 addColumn('teams', 'family_code', "TEXT NOT NULL DEFAULT ''");
 // A phone number a guardian keeps for themselves on a team's list.
@@ -471,6 +474,27 @@ export function mountFamily(app) {
   app.post('/api/family/start-coaching', (req, res) => {
     if (!req.user.paid) return res.status(402).json({ error: 'Coaching is not turned on for your account yet.' });
     run('UPDATE users SET follower=0 WHERE id=?', req.user.id);
+    res.json({ ok: true });
+  });
+  // Someone who follows teams asks to coach. The system administrators are told, in their Messages and by email, and turn it on from there.
+  app.post('/api/family/request-coaching', (req, res) => {
+    const u = req.user;
+    if (u.paid) return res.json({ ok: true, on: true });
+    const last = get('SELECT coach_asked_at FROM users WHERE id=?', u.id)?.coach_asked_at || '';
+    if (last && Date.now() - Date.parse(last) < 24 * 3600_000) return res.json({ ok: true, already: true });
+    run('UPDATE users SET coach_asked_at=? WHERE id=?', nowIso(), u.id);
+    const title = `${u.name} asked for a coach's account`;
+    const body = `${u.name} (${u.email}) follows teams on Dime Coach and asked to start a team of their own. To let them, open their account in System admin and turn on a paid subscription for it.`;
+    for (const admin of all("SELECT * FROM users WHERE status='active'").filter(isSystemAdmin)) {
+      notify(admin.id, { kind: 'coach-ask', ref: `coach-ask-${u.id}`, title, body, link: '/system' });
+      if (admin.email) sendMail({ to: admin.email, subject: title, text: `Hi ${String(admin.name || '').split(' ')[0] || 'there'},
+
+${body}
+
+Open System admin:
+
+${publicBase(req)}/system`, automatic: true }).catch(() => {});
+    }
     res.json({ ok: true });
   });
   app.get('/api/family/teams', (req, res) => {
