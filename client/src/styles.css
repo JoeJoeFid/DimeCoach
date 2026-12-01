@@ -4342,19 +4342,9 @@ text.play-mark.text.selected {
   background: var(--court-floor);
   border-radius: var(--radius-sm);
 }
+/* How much of a line shows is set frame by frame: it fades in at its turn, and away as the movement along it plays out. */
 .anim-line {
-  transition: opacity 0.25s;
-}
-/* A line waiting for its turn is drawn in full. It only fades as the movement along it plays out. */
-.anim-line.later {
-  opacity: 1;
-}
-.anim-line.done {
-  opacity: 0;
-}
-/* While a line is in use its opacity follows the movement exactly, frame by frame. */
-.anim-line.now {
-  transition: none;
+  pointer-events: none;
 }
 .anim-bar {
   display: flex;
@@ -26826,4 +26816,48 @@ body {
   grid-template-columns: 64px minmax(0, 1fr) auto;
   gap: 8px;
   width: 100%;
+}
+
+/* Invitations asked for from the team's page, put to its coaches. */
+.asks {
+  border-left: 4px solid var(--accent);
+}
+.asks h2 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+.asks-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.asks-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.asks-list p {
+  flex: 1 1 280px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.asks-acts {
+  display: flex;
+  gap: 8px;
+}
+.asked li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+}
+.dash-post-remove {
+  margin-left: auto;
+}
+.fam-head-acts .cm-count {
+  margin-left: 6px;
 }

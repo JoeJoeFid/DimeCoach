@@ -84,7 +84,7 @@ const sentLately = (userId) => {
  * `user` is who is asking. `unlimited` is for an organization publishing its rosters, which sends to
  * every family at once and is not held to one coach's hourly limit.
  */
-export async function inviteFamily({ user, base, team, contact: c, note = '', unlimited = false }) {
+export async function inviteFamily({ user, base, team, contact: c, note = '', unlimited = false, askedBy = '' }) {
   if (!mailerStatus().configured) return { ok: false, error: 'Email is not set up on this site, so an invitation cannot be sent.' };
   if (!c.email) return { ok: false, error: 'Add an email address for this person first.' };
   if (!unlimited && sentLately(user.id) >= LIMIT) return { ok: false, error: 'You have sent a lot of invitations in the last hour. Try again a little later.' };
@@ -103,7 +103,7 @@ export async function inviteFamily({ user, base, team, contact: c, note = '', un
     subject: `${user.name} added you to ${team.name} on Dime Coach`,
     text:
       `Hi${c.name ? ` ${c.name}` : ''},\n\n` +
-      `${user.name} added you to the parents, family and friends of ${team.name}, as ${as}${kids.length ? ` of ${kids.join(' and ')}` : ''}.\n\n` +
+      `${user.name} added you to the parents, family and friends of ${team.name}, as ${as}${kids.length ? ` of ${kids.join(' and ')}` : ''}.${askedBy ? ` ${askedBy} asked for you to be invited.` : ''}\n\n` +
       (note ? `${user.name} wrote:\n${note}\n\n` : '') +
       `Dime Coach is where the coaches of ${team.name} plan practices and games. The team has a page there for its parents, family and friends, with what the coaches choose to share, such as the schedule and news from them.\n\n` +
       (account

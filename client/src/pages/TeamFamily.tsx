@@ -6,6 +6,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, previewPath, PREVIEW_FROM_KEY, type Audience, type FamilyKind, type FamilySection, type FamilySettings, type TeamPost, type StreamPerson } from '../api';
 import type { Team } from '../types';
 import { SubTabs } from '../components/cx';
+import { confirmDialog } from '../components/dialogs';
 
 /** Opens a team's page as a parent finds it, for someone who runs the team, with a way back to where they were. */
 export function usePortalPreview() {
@@ -158,6 +159,10 @@ const ACCESS: { group: string; /** The line drawing beside its name. */ icon: st
 const ROLE: Record<TeamPost['role'], string> = { coach: 'Coach', parent: 'Parent', family: 'Family', friend: 'Friend' };
 const when = (at: string) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 type View = 'access' | 'messages';
+
+/** Asks before an announcement is taken down, since it is taken out of everyone's Messages too. */
+export const confirmRemove = (p: TeamPost) =>
+  confirmDialog({ title: 'Remove this announcement?', body: `${p.title ? `"${p.title}" is` : 'It is'} taken off the team's page and out of the Messages of everyone it was sent to. An email that already went out cannot be taken back.`, confirmLabel: 'Remove', danger: true });
 
 /** Who an announcement goes out to unless the coach says otherwise. */
 export const DEFAULT_AUDIENCE: Audience[] = ['coach', 'parent'];
@@ -367,8 +372,8 @@ export function FamilyPageCard({ team, canEdit }: { team: Team; canEdit: boolean
                 <strong>{p.author}</strong>
                 <span className="kind">{ROLE[p.role]}</span>
                 <span className="muted small">{when(p.at)}</span>
-                <button type="button" className="link small" disabled={busy} onClick={() => act(() => api.deleteTeamFamilyPost(team.id, p.id))}>
-                  Delete
+                <button type="button" className="link small" disabled={busy} onClick={async () => (await confirmRemove(p)) && act(() => api.deleteTeamFamilyPost(team.id, p.id))}>
+                  Remove
                 </button>
               </header>
               {p.title && <h3>{p.title}</h3>}

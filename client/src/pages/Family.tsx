@@ -7,7 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { SharedPlay } from '../api';
 import Chat, { useChatUnread } from '../components/Chat';
-import { api, listenLive, previewPath, PREVIEW_FROM_KEY, setPreviewing, type AvailabilityMark, type AwayTime, type FamilyDay, type FamilyKind, type FamilyResource, type FamilyTeam, type FollowedTeam, type TeamPost, type User } from '../api';
+import { api, listenLive, previewPath, PREVIEW_FROM_KEY, setPreviewing, type AvailabilityMark, type AwayTime, type FamilyDay, type FamilyKind, type FamilyResource, type FamilyTeam, type FollowedTeam, type MyInvite, type TeamPost, type User } from '../api';
 import { fmtClock, fmtDateShort, parseClock, todayISO } from '../util';
 import { Field, Modal } from '../components/bits';
 import { SharedPreview } from '../components/community';
@@ -480,6 +480,7 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
   const [data, setData] = useState<FamilyTeam | null>(null);
   /** Whether the visitor is changing their own name and phone number. */
   const [details, setDetails] = useState(false);
+  const [inviting, setInviting] = useState(false);
   const [error, setError] = useState('');
   const [others, setOthers] = useState(0);
   const [params, setParams] = useSearchParams();
@@ -639,6 +640,11 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
           </p>
         </div>
         <div className="fam-head-acts">
+          {data.me.kind !== 'guest' && (
+            <button type="button" className="btn" onClick={() => setInviting(true)}>
+              Invite others{data.invites.length > 0 && <span className="cm-count">{data.invites.length}</span>}
+            </button>
+          )}
           {data.me.contact && !frame && (
             <button type="button" className="btn" onClick={() => setDetails(true)}>
               Your details
@@ -719,6 +725,7 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
       )}
 
       {tab === 'schedule' && <Schedule preview={!!preview} days={data.schedule} today={today} teamId={team.id} availability={data.availability} onMarks={(marks) => setData((d) => (d && d.availability ? { ...d, availability: { ...d.availability, marks } } : d))} onAway={(away) => setData((d) => (d && d.availability ? { ...d, availability: { ...d.availability, away } } : d))} />}
+      {inviting && <InviteOthers slug={id} teamName={team.name} players={data.my_players} waiting={data.invites} onClose={() => setInviting(false)} onChanged={(invites) => setData((d) => (d ? { ...d, invites } : d))} />}
       {details && (frame || data.me.contact) && <MyDetails teamId={team.id} email={frame?.user.email} password={!!frame} contact={data.me.contact} onClose={() => setDetails(false)} onSaved={(contact) => setData((d) => (d ? { ...d, me: { ...d.me, contact } } : d))} />}
       {tab === 'film' && (preview ? <NotInPreview title="Filmroom">Video you share with someone from the Filmroom shows here. Each person sees only what was shared with them, so the preview has none.</NotInPreview> : <SharedFilms teamId={team.id} openId={Number(params.get('share')) || undefined} />)}
       {tab === 'chat' && frame && (preview ? <NotInPreview title="Chat">Each person’s own chats show here: the team’s chat, where it is open to them, and any they start with other people.</NotInPreview> : <Chat me={frame.user} openId={Number(params.get('chat')) || 0} onOpen={openChat} />)}
@@ -1153,6 +1160,108 @@ const SCHEDULE_VIEW_KEY = 'pp.familyScheduleView';
  * is on, with the same box of view and filters down the left and the same lines, month by month.
  * Nothing here can be changed: a line opens to be read.
  */
+/**
+ * Asking for someone to be invited to the team. Anyone on the team's page can: they say who, their
+ * email address and what they are to the team. A coach approves it before anything is sent.
+ */
+function InviteOthers({ slug, teamName, players, waiting, onClose, onChanged }: { slug: string; teamName: string; /** The asker's own players. */ players: { id: number; name: string }[]; waiting: MyInvite[]; onClose: () => void; onChanged: (invites: MyInvite[]) => void }) {
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [kind, setKind] = useState<FamilyKind>('parent');
+  // Someone invited by a parent is most often here for the same player.
+  const [forPlayers, setForPlayers] = useState<number[]>(players.length === 1 ? [players[0].id] : []);
+  const [problem, setProblem] = useState('');
+  const [sent, setSent] = useState('');
+  const [busy, setBusy] = useState(false);
+  const run = async (work: () => Promise<{ invites: MyInvite[] }>, done: string) => {
+    setBusy(true);
+    setProblem('');
+    try {
+      onChanged((await work()).invites);
+      setSent(done);
+      setBusy(false);
+      return true;
+    } catch (e) {
+      setSent('');
+      setProblem((e as Error).message);
+      setBusy(false);
+      return false;
+    }
+  };
+  return (
+    <Modal title={`Invite someone to ${teamName}`} onClose={onClose}>
+      <p className="muted small">Say who they are. A coach of {teamName} is asked to approve it, and then they are emailed an invitation.</p>
+      <form
+        className="fields stack"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (await run(() => api.askInvite(slug, { name, email, kind, player_ids: kind === 'friend' ? [] : forPlayers }), `Sent to the coaches. ${name.trim()} is invited once one of them approves.`)) {
+            setName('');
+            setEmail('');
+          }
+        }}
+      >
+        {problem && <p className="error">{problem}</p>}
+        {sent && (
+          <p className="notice" role="status">
+            {sent}
+          </p>
+        )}
+        <Field label="Their name">
+          <input className="input" required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label="Their email address">
+          <input className="input" type="email" required maxLength={200} value={email} onChange={(e) => setEmail(e.target.value)} />
+        </Field>
+        <Field label="They are">
+          <select className="input" value={kind} onChange={(e) => setKind(e.target.value as FamilyKind)}>
+            <option value="parent">A parent or guardian</option>
+            <option value="family">Family</option>
+            <option value="friend">A friend of the team</option>
+          </select>
+        </Field>
+        {kind !== 'friend' && players.length > 0 && (
+          <div className="field">
+            <span className="field-label">Of which player</span>
+                  <div className="chips" role="group" aria-label="The players they are connected to">
+                    {players.map((pl) => {
+                      const on = forPlayers.includes(pl.id);
+                      return (
+                        <button key={pl.id} type="button" className={`chip toggle ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => setForPlayers(on ? forPlayers.filter((x) => x !== pl.id) : [...forPlayers, pl.id])}>
+                          {pl.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+          </div>
+        )}
+        <div className="modal-actions">
+          <button className="btn primary" disabled={busy || !name.trim() || !email.trim()}>
+            Ask the coaches
+          </button>
+        </div>
+      </form>
+      {waiting.length > 0 && (
+        <>
+          <h3 className="sub-h">Waiting for a coach</h3>
+          <ul className="cx-rows asked">
+            {waiting.map((w) => (
+              <li key={w.id}>
+                <span>
+                  <strong>{w.name}</strong> <span className="muted small">as {w.as}</span>
+                </span>
+                <button type="button" className="link small" disabled={busy} onClick={() => run(() => api.cancelAskedInvite(slug, w.id), `The invitation for ${w.name} was taken back.`)}>
+                  Take back
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Modal>
+  );
+}
+
 /**
  * A follower's account, opened from the menu under their name: their own name and phone number on
  * the team's list, where they are on it, and their password. Their email address is how they sign in.

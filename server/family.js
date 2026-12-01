@@ -21,6 +21,8 @@ import { liveNow } from './streams.js';
 import { livePlays } from './liveFeed.js';
 import { orgAccess } from './orgs.js';
 import { isSystemAdmin } from './auth.js';
+import { addAsk, asksBy, cancelAsk } from './inviteAsks.js';
+import { poke } from './live.js';
 
 const addColumn = (table, column, ddl) => {
   if (!all(`PRAGMA table_info(${table})`).some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
@@ -67,6 +69,8 @@ CREATE INDEX IF NOT EXISTS idx_team_posts ON team_posts(team_id, kind, id);
 `);
 // Who an announcement went out to: 'coach', 'parent', 'family', 'friend', with commas between. Empty for one from before this was asked.
 addColumn('team_posts', 'audience', "TEXT NOT NULL DEFAULT ''");
+// The message an announcement went out as, so taking the announcement down takes it out of people's Messages too.
+addColumn('team_posts', 'message_id', 'INTEGER');
 
 export const FAMILY_KINDS = ['parent', 'family', 'friend'];
 // There was a message board once ('board'). It is gone: people talk in the team's chat. What was written on it is kept.
@@ -179,7 +183,7 @@ function addPost(team, user, role, kind, b, base = '') {
   if (kind === 'news') {
     const to = new Set([...(audience.includes('coach') ? coachesOfTeam(team) : []), ...followersOfTeam(team).filter((p) => audience.includes(p.kind))].map((p) => p.id));
     to.delete(user.id);
-    if (to.size) deliver(user, [...to], { subject: title || `${team.name} announcement`, body, title: (name) => `${team.name}: announcement from ${name}`, tag: 'news' });
+    if (to.size) run('UPDATE team_posts SET message_id=? WHERE id=?', deliver(user, [...to], { subject: title || `${team.name} announcement`, body, title: (name) => `${team.name}: announcement from ${name}`, tag: 'news' }), postId);
   }
   // Someone named with "@" on the board is told, with a link to the message that names them.
   if (kind === 'board')
@@ -189,6 +193,26 @@ function addPost(team, user, role, kind, b, base = '') {
         link: p.coach ? `/go/board/${team.id}?post=${postId}` : `/portal/${slugOf(team)}?tab=messages&show=board&post=${postId}`,
       });
   return '';
+}
+
+/**
+ * Takes down something on a team's page. An announcement also went to people's Messages: that
+ * message is taken back from everyone, so nobody is left reading what the coaches removed.
+ */
+function removePost(teamId, postId) {
+  const p = get('SELECT * FROM team_posts WHERE id=? AND team_id=?', Number(postId) || 0, teamId);
+  if (!p) return;
+  if (p.kind === 'news') {
+    // One from before the message was kept with it is found by who sent it and what it says.
+    const messages = p.message_id ? [{ id: p.message_id }] : all("SELECT id FROM direct_messages WHERE from_id=? AND tag='news' AND body=?", p.user_id, p.body);
+    for (const m of messages) {
+      const readers = all('SELECT user_id FROM direct_recipients WHERE message_id=?', m.id).map((r) => r.user_id);
+      run('DELETE FROM direct_recipients WHERE message_id=?', m.id);
+      run('DELETE FROM direct_messages WHERE id=?', m.id);
+      if (readers.length) poke(readers);
+    }
+  }
+  run('DELETE FROM team_posts WHERE id=?', p.id);
 }
 
 /** How many teams a person follows, for the menu. */
@@ -471,6 +495,9 @@ export function mountFamily(app) {
         : [],
       schedule: can.schedule ? scheduleOf(team, can) : [],
       news: can.news ? postsOf(team.id, 'news', me, f.kind) : [],
+      // The invitations this person asked for that a coach has not answered yet, and the players of theirs a new person can be tied to.
+      invites: f.preview || f.kind === 'guest' ? [] : asksBy(team.id, me),
+      my_players: f.players.map((p) => ({ id: p.id, name: p.name })),
       board: can.board ? postsOf(team.id, 'board', me) : [],
       // The names that can be written with "@" on the board.
       board_people: can.board ? boardNames(team) : [],
@@ -576,6 +603,21 @@ export function mountFamily(app) {
       }
     }
     res.json({ contact: myContact(req.user.id, f.team.id) });
+  });
+  // Anyone on the team's page can ask for someone to be invited. A coach of the team says yes or no.
+  app.post('/api/family/teams/:id/invites', (req, res) => {
+    const f = enter(req, res);
+    if (!f) return;
+    if (f.kind === 'guest') return res.status(403).json({ error: 'Inviting people is not open to you on this team.' });
+    const problem = addAsk(f.team, req.user, f.players, req.body);
+    if (problem) return res.status(400).json({ error: problem });
+    res.json({ invites: asksBy(f.team.id, req.user.id) });
+  });
+  app.delete('/api/family/teams/:id/invites/:askId', (req, res) => {
+    const f = enter(req, res);
+    if (!f) return;
+    cancelAsk(f.team.id, req.user.id, req.params.askId);
+    res.json({ invites: asksBy(f.team.id, req.user.id) });
   });
   app.post('/api/family/teams/:id/board', (req, res) => {
     const f = enter(req, res);
@@ -705,7 +747,7 @@ export function mountFamilyCoach(app) {
   app.delete('/api/teams/:id/family/posts/:postId', (req, res) => {
     const team = enter(req, res);
     if (!team) return;
-    run('DELETE FROM team_posts WHERE id=? AND team_id=?', Number(req.params.postId), team.id);
+    removePost(team.id, req.params.postId);
     res.json(out(req, team));
   });
 }

@@ -9,6 +9,7 @@ import type { Player, StaffMember, Team, TeamInvite, TeamPerm } from '../types';
 import { Field, Modal } from '../components/bits';
 import { TopTabs } from '../components/TopTabs';
 import OpponentsCard from './TeamOpponents';
+import InviteAsks from '../components/InviteAsks';
 import SportIcon from '../components/SportIcon';
 import PageTitle from '../components/PageTitle';
 import { fmtSynced, roomyScreen } from '../util';
@@ -144,6 +145,8 @@ function FamilyCard({ team, players, canSee, canEdit }: { team: Team; players: P
   const [email, setEmail] = useState('');
   const [kind, setKind] = useState<TeamContact['kind']>('parent');
   const [invite, setInvite] = useState(true);
+  // The players the new person is tied to from the start.
+  const [forPlayers, setForPlayers] = useState<number[]>([]);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [linking, setLinking] = useState<TeamContact | null>(null);
@@ -178,7 +181,8 @@ function FamilyCard({ team, players, canSee, canEdit }: { team: Team; players: P
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
     const sending = invite && !!data?.mail && !!email.trim();
-    if (await act(() => api.addTeamContact(team.id, { name, email, kind, player_ids: [], invite: sending, note }), sending ? `${name || email} was added and sent an invitation.` : `${name || email} was added.`)) {
+    if (await act(() => api.addTeamContact(team.id, { name, email, kind, player_ids: kind === 'guest' ? [] : forPlayers, invite: sending, note }), sending ? `${name || email} was added and sent an invitation.` : `${name || email} was added.`)) {
+      setForPlayers([]);
       setName('');
       setEmail('');
       setNote('');
@@ -211,6 +215,7 @@ function FamilyCard({ team, players, canSee, canEdit }: { team: Team; players: P
         <p className="muted small">Parent and family contacts are hidden for you on this team.</p>
       ) : (
         <>
+          <InviteAsks teamId={team.id} teamName={team.name} onAnswered={() => api.teamContacts(team.id).then(setData, () => {})} />
           <p className="muted small">The people around the team who do not coach it. Link each one to their players now or later. Someone linked to nobody is a friend of the whole team.</p>
           {error && <p className="error">{error}</p>}
           <Done text={said} clear={() => setSaid('')} />
@@ -231,6 +236,22 @@ function FamilyCard({ team, players, canSee, canEdit }: { team: Team; players: P
                   ))}
                 </select>
               </Field>
+              {kind !== 'guest' && roster.length > 0 && (
+                <div className="family-wide">
+                  <span className="field-label">Connected to (optional)</span>
+                  <div className="chips" role="group" aria-label="The players they are connected to">
+                    {roster.map((pl) => {
+                      const on = forPlayers.includes(pl.id);
+                      return (
+                        <button key={pl.id} type="button" className={`chip toggle ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => setForPlayers(on ? forPlayers.filter((x) => x !== pl.id) : [...forPlayers, pl.id])}>
+                          {pl.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <span className="muted small">Choose their player, or leave it empty for the whole team. The invitation names the player.</span>
+                </div>
+              )}
               {data?.mail ? (
                 <label className="check family-wide">
                   <input type="checkbox" checked={invite} onChange={(e) => setInvite(e.target.checked)} /> Send them an invitation by email, saying you added them to {team.name}

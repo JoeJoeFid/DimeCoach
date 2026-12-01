@@ -200,12 +200,14 @@ export function snapshot(frame: PlayFrame, beat: number, t: number): Snapshot {
   };
 }
 
-/** One stretch of the playback: a beat moving, or a pause to take it in. */
+/** One stretch of the playback: a beat's lines being shown one by one, the beat moving, or a pause to take it in. */
 export interface Segment {
   frame: number;
   beat: number;
   /** True while things move. Otherwise the picture holds still at the end of `beat`. */
   moving: boolean;
+  /** True while the lines of `beat` appear, one after another, before anything moves along them. */
+  reveal?: boolean;
   /** Milliseconds at normal speed. */
   ms: number;
   start: number;
@@ -214,8 +216,16 @@ const MOVE_MS = 1300;
 const BEAT_PAUSE_MS = 350;
 const STEP_PAUSE_MS = 900;
 const OPEN_MS = 700;
+// Before a group moves, its lines appear one at a time, in the order of the list: each starts this
+// long after the one before it, and the last is looked at for a moment before anyone moves.
+const REVEAL_MS = 500;
+const REVEAL_FADE_MS = 400;
+const REVEAL_HOLD_MS = 300;
+const revealMs = (lines: number) => (lines - 1) * REVEAL_MS + REVEAL_FADE_MS + REVEAL_HOLD_MS;
+/** How far line number `index` of `lines` has faded in (0 to 1), a share `t` of the way through its group's reveal. */
+export const revealed = (lines: number, index: number, t: number) => Math.min(1, Math.max(0, (t * revealMs(lines) - index * REVEAL_MS) / REVEAL_FADE_MS));
 
-/** The whole play laid out in time: each step opens with a look, runs its beats in order, then rests. */
+/** The whole play laid out in time: each step opens with a look, then for each beat in order shows its lines and runs them, then rests. */
 export function timeline(play: Pick<Play, 'frames'>, fromFrame = 0): { segments: Segment[]; total: number } {
   const segments: Segment[] = [];
   let at = 0;
@@ -225,9 +235,11 @@ export function timeline(play: Pick<Play, 'frames'>, fromFrame = 0): { segments:
   };
   play.frames.forEach((frame, f) => {
     if (f < fromFrame) return;
-    const beats = beatsOf(frame).length;
+    const groups = beatsOf(frame);
+    const beats = groups.length;
     add({ frame: f, beat: 0, moving: false, ms: f === fromFrame ? OPEN_MS : STEP_PAUSE_MS / 2 });
     for (let b = 0; b < beats; b++) {
+      add({ frame: f, beat: b, moving: false, reveal: true, ms: revealMs(groups[b].length) });
       add({ frame: f, beat: b, moving: true, ms: MOVE_MS });
       add({ frame: f, beat: b + 1, moving: false, ms: b === beats - 1 ? STEP_PAUSE_MS : BEAT_PAUSE_MS });
     }

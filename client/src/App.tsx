@@ -666,6 +666,7 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
 
           <Route path="/go/plan/:teamId/:planId" element={<GoToPlan />} />
           <Route path="/go/board/:teamId" element={<GoToBoard />} />
+          <Route path="/go/asks/:teamId" element={<GoToAsks />} />
           <Route path="/plans/:id/print" element={<PrintView />} />
           {user.can_import && <Route path="/import" element={<ImportPlans />} />}
           <Route path="/library" element={<Library />} />
@@ -986,6 +987,11 @@ function GoToBoard() {
   const { teamId } = useParams();
   // The board is gone: an old link to something written on it opens the team's chat, where people talk now.
   return <GoToTeam team={Number(teamId)} to="/chat" />;
+}
+/** An invitation waiting for a coach's yes: the team's dashboard, where it is asked at the top. */
+function GoToAsks() {
+  const { teamId } = useParams();
+  return <GoToTeam team={Number(teamId)} to="/" />;
 }
 function GoToTeam({ team, to }: { team: number; to: string }) {
   const app = useApp();

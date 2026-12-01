@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Play } from '../types';
-import { beatsOf, locate, ordinal, snapshot, timeline } from '../playAnimation';
+import { beatsOf, locate, ordinal, revealed, snapshot, timeline } from '../playAnimation';
 import { Apron, Court, Grain, LineShape, MarkShape, ShapeView, Surface, courtClass, courtHeight, isLine, isShape, viewBoxOf } from './PlayDiagram';
 
 const SPEEDS = [0.5, 1, 2];
@@ -42,12 +42,22 @@ export default function PlayAnimation({ play, startFrame = 0 }: { play: Pick<Pla
 
   const { segment, t } = locate(segments, ms);
   const frame = play.frames[segment.frame];
-  const beats = beatsOf(frame).length;
+  const groups = beatsOf(frame);
+  const beats = groups.length;
   // A pause shows everything up to its beat as finished and nothing after it started.
   const shot = segment.moving ? snapshot(frame, segment.beat, t) : snapshot(frame, segment.beat - 1, 1);
   const h = courtHeight(play.court);
   const finished = ms >= total;
-  const beatNow = Math.min(beats, segment.moving ? segment.beat + 1 : Math.max(1, segment.beat));
+  const beatNow = Math.min(beats, segment.moving || segment.reveal ? segment.beat + 1 : Math.max(1, segment.beat));
+  // How much of each line shows. A line is not drawn until its group's turn. Then the group's lines
+  // fade in one after another, in the order of the list, and each fades away as the movement along
+  // it plays out: gone by the time it is finished.
+  const showing = (id: string) => {
+    const group = segment.moving || segment.reveal ? groups[segment.beat] : undefined;
+    const index = group ? group.findIndex((l) => l.id === id) : -1;
+    if (index < 0) return 0;
+    return segment.reveal ? revealed(group!.length, index, t) : 1 - t;
+  };
   const caption = [`Step ${segment.frame + 1} of ${play.frames.length}`, beats > 1 ? `${ordinal(beatNow)} of ${beats} movements` : ''].filter(Boolean).join(' · ');
 
   return (
@@ -61,8 +71,7 @@ export default function PlayAnimation({ play, startFrame = 0 }: { play: Pick<Pla
           <ShapeView key={o.id} shape={o} />
         ))}
         {frame.objects.filter(isLine).map((o) => (
-          // A line is drawn in full until its turn, then fades away as the movement along it plays out: gone by the time it is finished.
-          <g key={o.id} className={`anim-line ${shot.active.has(o.id) ? 'now' : shot.done.has(o.id) ? 'done' : 'later'}`} style={shot.active.has(o.id) ? { opacity: 1 - t } : undefined}>
+          <g key={o.id} className="anim-line" style={{ opacity: showing(o.id) }}>
             <LineShape line={o} objects={frame.objects} />
           </g>
         ))}

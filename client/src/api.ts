@@ -1279,6 +1279,10 @@ export interface FamilyTeam {
   can: Record<FamilySection, boolean>;
   schedule: FamilyDay[];
   news: TeamPost[];
+  /** The invitations this person asked for that a coach has not answered yet. */
+  invites: MyInvite[];
+  /** Their own players, who someone they invite can be tied to. */
+  my_players: { id: number; name: string }[];
   board: TeamPost[];
   board_people: string[];
   homework: { id: number; title: string; date: string; /** The day it is due, or '' for none. */ due?: string; for: string[]; content: SharedPlan }[];
@@ -1286,6 +1290,18 @@ export interface FamilyTeam {
   drills: (SharedDrill & { id: number })[];
   resources: FamilyResource[];
   roster: { name: string; number: string }[];
+}
+/** An invitation asked for from a team's page, waiting for a coach. `as` reads "a parent of Sam". */
+export interface MyInvite {
+  id: number;
+  name: string;
+  email: string;
+  as: string;
+  at: string;
+}
+/** The same, as a coach is asked it: `by` is who wants them invited. */
+export interface InviteAsk extends MyInvite {
+  by: string;
 }
 /** A team the caller's team plays: named on a game, or added by hand. `id` is null until something is written about it. */
 export interface Opponent {
@@ -1706,6 +1722,10 @@ export const api = {
   /** Saves one opponent. `was` is the name it had in the list, or '' for a new one. */
   saveOpponent: (teamId: number, o: Pick<Opponent, 'name' | 'home' | 'notes' | 'players'> & { was: string }) => req<Opponent[]>('PUT', `/teams/${teamId}/opponents`, o),
   deleteOpponent: (teamId: number, id: number) => req<Opponent[]>('DELETE', `/teams/${teamId}/opponents/${id}`),
+  inviteAsks: (teamId: number) => req<{ asks: InviteAsk[] }>('GET', `/teams/${teamId}/invite-asks`),
+  answerInviteAsk: (teamId: number, askId: number, approve: boolean) => req<{ asks: InviteAsk[]; said: string }>('POST', `/teams/${teamId}/invite-asks/${askId}`, { approve }),
+  askInvite: (team: number | string, b: { name: string; email: string; kind: FamilyKind; player_ids: number[] }) => req<{ invites: MyInvite[] }>('POST', `/family/teams/${team}/invites`, b),
+  cancelAskedInvite: (team: number | string, askId: number) => req<{ invites: MyInvite[] }>('DELETE', `/family/teams/${team}/invites/${askId}`),
   teamContacts: (teamId: number) => req<TeamContacts>('GET', `/teams/${teamId}/contacts`),
   teamFamily: (teamId: number) => req<FamilySettings>('GET', `/teams/${teamId}/family`),
   saveTeamFamily: (teamId: number, b: { access?: Partial<Record<FamilyKind, Partial<Record<FamilySection, boolean>>>>; plays?: number[]; drills?: number[]; resources?: string[] }) => req<FamilySettings>('PUT', `/teams/${teamId}/family`, b),

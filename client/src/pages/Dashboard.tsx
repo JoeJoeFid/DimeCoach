@@ -4,7 +4,8 @@ import { Link } from 'react-router-dom';
 import { api, type Audience, type GameStream, type TeamPost } from '../api';
 import GameVideo from '../components/GameVideo';
 import { Modal } from '../components/bits';
-import { AudiencePick, DEFAULT_AUDIENCE, audienceWords } from './TeamFamily';
+import { AudiencePick, DEFAULT_AUDIENCE, audienceWords, confirmRemove } from './TeamFamily';
+import InviteAsks from '../components/InviteAsks';
 import { useApp } from '../App';
 import type { Plan, Tag } from '../types';
 import PracticeTimeline from '../components/PracticeTimeline';
@@ -304,6 +305,7 @@ export default function Dashboard() {
       </div>
 
       <LiveNow teamId={teamId} />
+      <InviteAsks teamId={teamId} teamName={team?.name || 'the team'} />
 
       {/* What is next and the schedule beside it, in a box of their own, as on the team's page for parents. */}
       <section className="card fam-board" aria-label="What is next, and the schedule">
@@ -575,6 +577,17 @@ function Announcements({ teamId }: { teamId: number }) {
     }
     setBusy(false);
   };
+  const remove = async (p: TeamPost) => {
+    if (!(await confirmRemove(p))) return;
+    setBusy(true);
+    try {
+      setNews((await api.deleteTeamFamilyPost(teamId, p.id)).news);
+      setError('');
+    } catch (err) {
+      setError((err as Error).message);
+    }
+    setBusy(false);
+  };
   return (
     <section className="card dash-news" aria-label="Announcements">
       <div className="card-head">
@@ -596,6 +609,9 @@ function Announcements({ teamId }: { teamId: number }) {
                   {postedWhen(p.at)}
                   {!!p.audience?.length && ` · to ${audienceWords(p.audience)}`}
                 </span>
+                <button type="button" className="link small dash-post-remove" disabled={busy} onClick={() => remove(p)}>
+                  Remove
+                </button>
               </header>
               <p>{p.body}</p>
             </article>

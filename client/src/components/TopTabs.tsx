@@ -35,6 +35,7 @@ const SIGNS = {
   pushpin: 'M9 4.500h6l-1 5 3 3.500H7l3-3.500ZM12 13v7',
   globe: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM4 12h16M12 4c2.500 2.300 3.500 5 3.500 8s-1 5.700-3.500 8c-2.500-2.300-3.500-5-3.500-8s1-5.700 3.500-8Z',
   gauge: 'M4.500 16.500a7.500 7.500 0 1 1 15 0M12 16.500l3.500-5M10.800 16.500a1.200 1.200 0 1 0 2.400 0',
+  flag: 'M6 20.500V4.500M6 5.500h11.500l-2.500 3.700 2.500 3.800H6',
   list: 'M9 6.500h10.500M9 12h10.500M9 17.500h10.500M4.800 6.500h.01M4.800 12h.01M4.800 17.500h.01',
 } as const;
 export type Sign = keyof typeof SIGNS;
@@ -48,7 +49,7 @@ const SIGN_OF: Record<string, Sign> = {
   // Stats.
   season: 'calendar', mine: 'user', shared: 'users', setup: 'sliders', stats: 'bars', box: 'grid',
   // A team, and its page for parents.
-  team: 'shield', people: 'users', family: 'heart', access: 'key', schedule: 'calendar', roster: 'users',
+  team: 'shield', people: 'users', family: 'heart', access: 'key', schedule: 'calendar', roster: 'users', opponents: 'flag',
   home: 'home', chat: 'chat', messages: 'megaphone', inbox: 'mail', homework: 'pencil', playbook: 'clipboard', drills: 'target', resources: 'folder',
   // A community, and running an organization.
   'org-home': 'home', programs: 'layers', 'org-messages': 'megaphone', registration: 'clipboard', community: 'chat', settings: 'gear',
