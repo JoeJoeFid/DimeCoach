@@ -28826,17 +28826,17 @@ body {
   }
 }
 
-/* ---------- Play designer: the tools are things to pick up, each in a lightly tinted box ---------- */
+/* ---------- Play designer: the tools are things to pick up, each in a light grey box ---------- */
 .builder-bar .tool.draggable,
 .builder-bar .tool-menu > .tool {
-  border-color: color-mix(in srgb, var(--accent-edge) 45%, var(--line));
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  border-color: var(--line-strong);
+  background: var(--surface-2);
   cursor: grab;
 }
 .builder-bar .tool.draggable:hover:not(:disabled),
 .builder-bar .tool-menu > .tool:hover:not(:disabled) {
-  border-color: var(--accent-edge);
-  background: color-mix(in srgb, var(--accent) 28%, var(--surface));
+  border-color: var(--ink-2);
+  background: var(--surface-3);
 }
 .builder-bar .tool.draggable.on,
 .builder-bar .tool-menu > .tool.on {
@@ -28893,5 +28893,113 @@ body {
   .builder-mid .bar-play {
     flex: 0 0 226px;
     padding-left: 12px;
+  }
+}
+
+/* ---------- Play designer: a bar only as tall as its tools ----------
+   The tools run across the whole of their part of the bar, one after another, and the bar is as tall as the rows they
+   make. The place at the end of the bar is one width whether it holds the play's name or the options for what is
+   selected, so the tools never re-flow and the court never moves. Options that need more height than the bar has hang
+   down from it over the corner of the court, and go when nothing is selected. */
+@media (min-width: 1101px) {
+  .builder-mid .builder-bar {
+    position: relative;
+    z-index: 4;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    align-items: stretch;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  .builder-mid .bar-tools,
+  .builder-mid .builder-bar:not(:has(.bar-selection .selection:not(:empty))) .bar-tools {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: none;
+  }
+  .builder-mid .builder-bar .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: center;
+    gap: 6px;
+  }
+  /* The groups stop being boxes of their own, so every tool is one of a single run that wraps where the bar ends. */
+  .builder-mid .builder-bar .tool-group,
+  .builder-mid .builder-bar .tool-group:has(.tool:nth-child(3):last-child) {
+    display: contents;
+  }
+  .builder-mid .bar-play {
+    flex: 0 0 226px;
+    gap: 6px;
+  }
+  .builder-mid .bar-selection {
+    position: relative;
+    flex: 0 0 226px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+    overflow: visible;
+  }
+  .builder-mid .bar-selection .selection {
+    position: absolute;
+    top: -8px;
+    left: 0;
+    right: -12px;
+    box-sizing: border-box;
+    min-height: calc(100% + 16px);
+    margin: 0;
+    padding: 8px 12px 10px;
+    align-content: flex-start;
+    border-left: 1px solid var(--line);
+    border-radius: 0 var(--radius) var(--radius) var(--radius);
+    background: var(--surface);
+    box-shadow: 0 16px 22px -16px rgba(0, 0, 0, 0.4);
+  }
+  .builder-mid .bar-selection .selection:empty {
+    display: none;
+  }
+}
+
+/* The tools' boxes sit closer round what is in them. */
+@media (min-width: 1101px) {
+  .builder-mid .builder-bar .tool,
+  .builder-mid .builder-bar .tool-group:has(.tool:nth-child(3):last-child) .tool {
+    gap: 4px;
+    min-height: 32px;
+    padding: 0 8px 0 5px;
+    font-size: 0.88rem;
+  }
+  .builder-mid .builder-bar .tool-icon {
+    width: 22px;
+  }
+  .builder-mid .builder-bar .tool-icon.plain,
+  .builder-mid .builder-bar svg.tool-icon.mark {
+    width: 15px;
+    margin: 0 1px;
+  }
+  .builder-mid .builder-bar .tool-group:last-child .tool {
+    padding: 0 6px;
+  }
+  .builder-mid .builder-bar .toolbar {
+    gap: 5px;
+  }
+}
+
+@media (min-width: 1101px) {
+  /* As tall as the name and category beside it, so the bar is one height whether or not they are showing. */
+  .builder-mid .bar-tools {
+    min-height: 78px;
+  }
+  /* The bar is shorter now, and the court has the height it gave up. */
+  .builder-mid .play-svg.editing {
+    max-height: calc(100vh - 170px);
+  }
+}
+@media (min-width: 1400px) {
+  .builder-mid .play-svg.editing {
+    max-height: calc(100vh - 150px);
   }
 }
