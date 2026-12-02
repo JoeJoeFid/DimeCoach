@@ -28884,3 +28884,14 @@ body {
   min-height: 36px;
   padding: 0 9px;
 }
+
+/* The name and category have a little more room, in a section only as wide as they are: it sits at the end of the bar and the tools have the rest. */
+@media (min-width: 1101px) {
+  .builder-mid .builder-bar:not(:has(.bar-selection .selection:not(:empty))) .bar-tools {
+    flex: 1 1 auto;
+  }
+  .builder-mid .bar-play {
+    flex: 0 0 226px;
+    padding-left: 12px;
+  }
+}
