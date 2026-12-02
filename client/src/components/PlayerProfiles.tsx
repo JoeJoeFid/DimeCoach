@@ -83,7 +83,7 @@ export default function RosterProfiles({ team, players, canEdit, canSee, onSave,
                 <th>#</th>
                 <th>Pos.</th>
                 <th>Grade</th>
-                {canSee && <th>Last note</th>}
+                {canSee && <th className="pp-last">Last note</th>}
                 {canEdit && <th />}
               </tr>
             </thead>

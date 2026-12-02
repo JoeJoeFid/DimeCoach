@@ -165,7 +165,7 @@ export function ResourceBrowser<R extends BrowseResource>({
             {shown.length === 0 ? (
               <p className="muted">Nothing matches.</p>
             ) : (
-              <div className={`res-grid ${compact ? 'compact' : ''}`}>
+              <div className={`res-grid res-links ${compact ? 'compact' : ''}`}>
                 {shown.map((r) => (
                   <ResourceCard key={r.key} r={r} thumb={thumb(r)} onView={() => onView(r)} sharedWith={sharedWith?.(r) ?? []} actions={actions} picked={picking ? picked.has(r.key) : undefined} onPick={(on) => pick(r.key, on)} />
                 ))}

@@ -28157,3 +28157,317 @@ body {
     color: var(--muted);
   }
 }
+
+/* ---------- Phones: the roster, the family list and the access boxes fit the screen with no sideways scrolling ---------- */
+@media (max-width: 640px) {
+  /* The roster: no last note, and tighter lines, so the menu at the end of each stays on the screen. */
+  .pp-table .pp-last {
+    display: none;
+  }
+  .pp-table {
+    table-layout: auto;
+  }
+  .pp-table th,
+  .pp-table td {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .pp-table td:first-child {
+    width: 100%;
+  }
+  .pp-name {
+    gap: 8px;
+    overflow-wrap: anywhere;
+  }
+  .pp-av {
+    width: 28px;
+    height: 28px;
+    font-size: 0.72rem;
+  }
+
+  /* Parents, family and friends: each person is a small block under their player, not a line across four columns. */
+  .table.fam-groups,
+  .table.fam-groups tbody {
+    display: block;
+    width: 100%;
+  }
+  .table.fam-groups thead {
+    display: none;
+  }
+  .table.fam-groups tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 10px;
+    padding: 12px 4px;
+    border-bottom: 1px solid var(--line);
+  }
+  .table.fam-groups tbody tr:last-child {
+    border-bottom: none;
+  }
+  .table.fam-groups tbody tr > td,
+  .table.fam-groups tbody tr > th {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: none;
+  }
+  .table.fam-groups tbody tr:not(.fam-group) > td:first-child {
+    grid-column: 1 / -1;
+    padding-left: 0;
+    overflow-wrap: anywhere;
+  }
+  .table.fam-groups tbody tr:not(.fam-group) > td:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+  .table.fam-groups tbody tr:not(.fam-group) > td:nth-child(3) {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 10px;
+  }
+  .table.fam-groups tbody tr:not(.fam-group) > td.fam-acts {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: space-between;
+    text-align: left;
+  }
+  .table.fam-groups tbody tr:not(.fam-group) > td:empty {
+    display: none;
+  }
+  .table.fam-groups .fam-role {
+    width: 100%;
+  }
+  .table.fam-groups .fam-invite {
+    margin-left: 0;
+  }
+  /* The player's own line: the name, and "+ Add" at its end. */
+  .table.fam-groups tbody tr.fam-group {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line-strong);
+    border-radius: 8px 8px 0 0;
+    background: var(--surface-3);
+  }
+  .table.fam-groups tbody:first-of-type tr.fam-group {
+    margin-top: 0;
+  }
+  .table.fam-groups tbody tr.fam-group > th,
+  .table.fam-groups tbody tr.fam-group > td,
+  .table.fam-groups tbody + tbody tr.fam-group > th,
+  .table.fam-groups tbody + tbody tr.fam-group > td {
+    border: none;
+    border-radius: 0;
+    background: none;
+  }
+  .table.fam-groups tbody tr.fam-group > th[colspan='4'] {
+    grid-column: 1 / -1;
+  }
+  .fam-group-none {
+    display: block;
+    margin-left: 0;
+  }
+
+  /* Access & permissions: what a line opens stands on a line of its own, with the four boxes under it, each below its heading. */
+  .tf-box,
+  .tf-box .table-scroll {
+    overflow: visible;
+  }
+  .tf-box .tf-access,
+  .tf-box .tf-access thead,
+  .tf-box .tf-access tbody {
+    display: block;
+    width: 100%;
+  }
+  .tf-box .tf-access tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: center;
+  }
+  .tf-box .tf-access tr > th,
+  .tf-box .tf-access tr > td {
+    display: block;
+    min-width: 0;
+    border-bottom: none;
+  }
+  .tf-box .tf-access tr > :first-child {
+    grid-column: 1 / -1;
+  }
+  .tf-box .tf-access thead tr {
+    border-bottom: 1px solid var(--line-strong);
+  }
+  .tf-box .tf-access thead th {
+    padding: 12px 12px 6px;
+  }
+  .tf-box .tf-access tbody tr {
+    border-bottom: 1px solid var(--line);
+  }
+  .tf-box .tf-access tbody tr:last-child,
+  .tf-box .tf-access tbody tr.tf-has-people {
+    border-bottom: none;
+  }
+  .tf-box .tf-access tbody td {
+    padding: 10px 12px 2px;
+  }
+  .tf-box .tf-access .tf-col {
+    width: auto;
+    padding: 4px 2px 10px;
+    font-size: 0.7rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .tf-box .tf-access thead .tf-col {
+    padding-bottom: 8px;
+  }
+  .tf-box .tf-access tr.tf-people-row td {
+    padding: 0 12px 12px;
+  }
+  /* The note behind the "i" opens across the line it belongs to, so it cannot leave the screen. */
+  .tf-box .tf-access tbody td:first-child {
+    position: relative;
+  }
+  .tf-access td:first-child .tf-info {
+    position: static;
+  }
+  .tf-access td:first-child .tf-info-pop {
+    left: 8px;
+    right: 8px;
+    bottom: calc(100% - 6px);
+    width: auto;
+    max-width: none;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Nothing in the roster may hold it wider than the screen. */
+  .pp > * {
+    min-width: 0;
+  }
+  .pp-add {
+    flex-wrap: wrap;
+  }
+  .pp-add .input {
+    flex: 1 1 150px;
+    min-width: 0;
+  }
+  .pp-add .btn {
+    flex: 1 1 auto;
+  }
+  /* Access & permissions: the headings over the boxes wrap inside their own quarter. */
+  .tf-box .tf-access thead tr {
+    align-items: start;
+  }
+  .tf-box .tf-access thead th,
+  .tf-box .tf-access thead th small,
+  .tf-box-title small {
+    white-space: normal;
+  }
+  .tf-box .tf-access thead .tf-col {
+    font-size: 0.62rem;
+    letter-spacing: 0.02em;
+  }
+  .tf-box-title > span:last-child {
+    min-width: 0;
+  }
+}
+
+/* System admin: the pulse of someone active is wider, stronger and quicker, and the dot itself swells with it. */
+.status-cell .presence.active::before {
+  animation: presence-pulse-strong 1.3s ease-out infinite;
+}
+@keyframes presence-pulse-strong {
+  0% {
+    transform: scale(1);
+    box-shadow:
+      0 0 0 0 color-mix(in srgb, var(--good) 85%, transparent),
+      0 0 0 0 color-mix(in srgb, var(--good) 45%, transparent);
+  }
+  35% {
+    transform: scale(1.3);
+  }
+  80%,
+  100% {
+    transform: scale(1);
+    box-shadow:
+      0 0 0 8px transparent,
+      0 0 0 15px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-cell .presence.active::before {
+    animation: none;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Parents, family and friends: the buttons over the list wrap, and what someone is sits beside their invitation. */
+  .card-head .row-actions {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .table.fam-groups tbody tr:not(.fam-group) > td:nth-child(2) {
+    grid-column: 1;
+  }
+  .table.fam-groups tbody tr:not(.fam-group) > td:nth-child(3) {
+    grid-column: 2;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+  .table.fam-groups tbody tr.fam-group {
+    padding: 8px 12px;
+  }
+}
+
+/* Drills as compact rows on a phone: the name and the buttons only, with no categories for the buttons to cover. */
+@media (max-width: 640px) {
+  .drill-cards.compact .chips {
+    display: none;
+  }
+  .drill-cards.compact .drill-card-name {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}
+
+/* Resources as compact rows on a phone: no categories and no "shared" tag, so the name has the row. */
+@media (max-width: 640px) {
+  .res-links.compact .res-tags,
+  .res-links.compact .res-dots,
+  .res-links.compact .shared-with-line {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .res-links.compact .res-card,
+  .res-links.compact .res-info {
+    min-width: 0;
+  }
+  .res-links.compact .res-title {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+/* Compact resources on a phone: Open, Play and View are their arrow alone, which leaves the row to the name. */
+@media (max-width: 640px) {
+  .res-links.compact .res-open {
+    gap: 0;
+    font-size: 0;
+  }
+}
+
+/* A page's heading on a phone: what sits beside the name, such as the storage meter, drops under it when there is no room. */
+@media (max-width: 640px) {
+  .page-head h1.section-name {
+    flex-wrap: wrap;
+  }
+  .page-head > div:first-child {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
