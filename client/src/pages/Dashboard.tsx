@@ -1,6 +1,6 @@
 import PageTitle from '../components/PageTitle';
 import { useEffect, useMemo, useRef, useState, type FocusEvent, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api, type Audience, type GameStream, type TeamPost } from '../api';
 import GameVideo from '../components/GameVideo';
 import { Modal } from '../components/bits';
@@ -111,6 +111,58 @@ function LiveNow({ teamId, box }: { teamId: number; /** The box in the dashboard
   );
 }
 
+/** The picture on a quick action: larger than the one beside a heading. */
+const TileIcon = ({ d }: { d: string }) => (
+  <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={d} />
+  </svg>
+);
+
+/** A time of day as it is said: "17:00" is "5:00 PM". */
+const sayTime = (t: string) => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(t || '');
+  if (!m) return '';
+  const h = Number(m[1]);
+  return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
+};
+
+/** Choosing which game to broadcast: the games still to come, soonest first. Picking one opens that game's video. */
+function BroadcastPick({ plans, onClose }: { plans: Plan[]; onClose: () => void }) {
+  const navigate = useNavigate();
+  const today = todayISO();
+  const games = plans
+    .filter((p) => p.is_game && !p.is_template && p.date && p.date >= today)
+    .sort((a, b) => (a.date + (a.start_time || '')).localeCompare(b.date + (b.start_time || '')));
+  return (
+    <Modal title="Which game are you broadcasting?" onClose={onClose}>
+      {games.length === 0 ? (
+        <div className="bc-pick-none">
+          <p className="muted">There are no games coming up on the schedule. Add the game first, then start its broadcast from here.</p>
+          <Link className="btn primary" to="/practices?new=1">
+            Add a game
+          </Link>
+        </div>
+      ) : (
+        <ul className="bc-pick">
+          {games.map((g) => (
+            <li key={g.id}>
+              <button type="button" onClick={() => navigate(`/plans/${g.id}?view=video`)}>
+                <span className="bc-pick-text">
+                  <strong>{g.title || (g.game?.opponent ? `vs. ${g.game.opponent}` : 'Game')}</strong>
+                  <span className="muted small">{[g.date === today ? 'Today' : fmtDateShort(g.date), sayTime(g.start_time), g.location].filter(Boolean).join(' · ')}</span>
+                </span>
+                <span className="bc-pick-go" aria-hidden="true">
+                  →
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Modal>
+  );
+}
+
 export default function Dashboard() {
   const { team, sportTags, sport, can } = useApp();
   const [plans, setPlans] = useState<Plan[] | null>(null);
@@ -151,6 +203,17 @@ export default function Dashboard() {
   const { reload } = useApp();
   const [tip, setTip] = useState<Tip | null>(null);
   const teamId = team!.id;
+  // Whether this person may broadcast the team's games, and the list of games to choose from when they ask to.
+  const [mayBroadcast, setMayBroadcast] = useState(false);
+  const [pickGame, setPickGame] = useState(false);
+  useEffect(() => {
+    setMayBroadcast(false);
+    let gone = false;
+    api.streams(teamId).then((l) => !gone && setMayBroadcast(l.can.broadcast), () => {});
+    return () => {
+      gone = true;
+    };
+  }, [teamId]);
 
   useEffect(() => {
     setPlans(null);
@@ -392,21 +455,30 @@ export default function Dashboard() {
         <Announcements teamId={teamId} />
         <section className="card dash-quick" aria-label="Quick actions">
           <h2>Quick actions</h2>
-          {/* Straight into a new one, not the list of them. */}
-          <Link className="btn primary" to="/practices?new=1">
-            <HeadIcon d="M5 6h14v14H5ZM5 10h14M9 3.500V7M15 3.500V7M12 12.500v5M9.500 15h5" />
-            Add practice or game
-          </Link>
-          {can('manage') && (
-            <Link className="btn primary" to="/teams?tab=people">
-              <HeadIcon d="M9 11.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM2.500 20c.600-3.300 3.200-5 6.500-5s5.900 1.700 6.500 5M19 8v6M16 11h6" />
-              Invite coaches, parents, etc.
+          <div className="quick-tiles">
+            {/* Straight into a new one, not the list of them. */}
+            <Link className="quick-tile blue" to="/practices?new=1">
+              <TileIcon d="M5 6h14v14H5ZM5 10h14M9 3.500V7M15 3.500V7M12 12.500v5M9.500 15h5" />
+              Add event
             </Link>
-          )}
-          <Link className="btn primary" to="/messages">
-            <HeadIcon d="M4 6h16v12H4ZM4 7l8 6 8-6" />
-            Message someone
-          </Link>
+            {can('manage') && (
+              <Link className="quick-tile green" to="/teams?tab=people">
+                <TileIcon d="M9 11.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM2.500 20c.600-3.300 3.200-5 6.500-5s5.900 1.700 6.500 5M19 8v6M16 11h6" />
+                Invite to team
+              </Link>
+            )}
+            <Link className="quick-tile purple" to="/messages">
+              <TileIcon d="M4 6h16v12H4ZM4 7l8 6 8-6" />
+              Send message
+            </Link>
+            {mayBroadcast && (
+              <button type="button" className="quick-tile orange" onClick={() => setPickGame(true)}>
+                <TileIcon d="M3.500 7.500h11v9h-11ZM14.500 10.500l6-3v9l-6-3" />
+                Start broadcast
+              </button>
+            )}
+          </div>
+          {pickGame && <BroadcastPick plans={plans || []} onClose={() => setPickGame(false)} />}
         </section>
       </div>
 

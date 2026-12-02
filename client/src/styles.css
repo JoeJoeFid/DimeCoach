@@ -29561,3 +29561,124 @@ body {
 .team-now-line .org-now-tag {
   align-self: center;
 }
+
+/* Dashboard, quick actions: large tiles two across, each a soft color with its picture above its name. */
+.dash-row > .dash-quick {
+  display: block;
+}
+.dash-quick h2 {
+  margin: 0 0 12px;
+}
+.quick-tiles {
+  display: grid;
+  flex: 1 1 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.quick-tile {
+  --tile: #2563eb;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 92px;
+  padding: 14px 8px;
+  border: 1px solid color-mix(in srgb, var(--tile) 26%, var(--surface));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--tile) 10%, var(--surface));
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.15s;
+}
+.quick-tile svg {
+  flex: none;
+  color: color-mix(in srgb, var(--tile) 78%, var(--ink));
+}
+.quick-tile:hover {
+  border-color: color-mix(in srgb, var(--tile) 55%, var(--surface));
+  background: color-mix(in srgb, var(--tile) 17%, var(--surface));
+  transform: translateY(-1px);
+}
+.quick-tile:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.quick-tile.green {
+  --tile: #16a34a;
+}
+.quick-tile.purple {
+  --tile: #7c3aed;
+}
+.quick-tile.orange {
+  --tile: #ea580c;
+}
+/* Where the box runs the width of the page and there is room, the four sit in one line. */
+@media (min-width: 560px) and (max-width: 900px) {
+  .quick-tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quick-tile {
+    transition: none;
+  }
+  .quick-tile:hover {
+    transform: none;
+  }
+}
+/* Choosing the game to broadcast. */
+.bc-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.bc-pick button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bc-pick button:hover {
+  border-color: var(--ink);
+  background: var(--surface-2);
+}
+.bc-pick-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.bc-pick-go {
+  flex: none;
+  color: var(--muted);
+}
+.bc-pick-none {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.bc-pick-none p {
+  margin: 0;
+}
