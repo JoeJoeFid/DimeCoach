@@ -24,18 +24,23 @@ export const viewBoxOf = (play: Pick<Play, 'court' | 'upright'>) => {
   return isSideways(play) ? `${-OUT} ${-PAD} ${h + OUT * 2} ${COURT.width + PAD * 2}` : viewBoxFor(h);
 };
 const Sideways = createContext(false);
+/** How big the players, cones, balls and arrowheads of a play are drawn, where 1 is the usual size. */
+const Scale = createContext(1);
+export const cleanScale = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(1.6, Math.max(0.6, v)) : 1);
 /**
  * Everything drawn for a play goes inside this. A court seen sideways is the same drawing turned a
  * quarter turn, so nothing about where things are changes. Letters and numbers are turned back by
  * whatever draws them, so they still read left to right.
  */
-export function Surface({ play, children, gRef }: { play: Pick<Play, 'court' | 'upright'>; children: ReactNode; /** For turning a place on the screen into a place on the court. */ gRef?: Ref<SVGGElement> }) {
+export function Surface({ play, children, gRef }: { play: Pick<Play, 'court' | 'upright' | 'scale'>; children: ReactNode; /** For turning a place on the screen into a place on the court. */ gRef?: Ref<SVGGElement> }) {
   const sideways = isSideways(play);
   return (
     <Sideways.Provider value={sideways}>
-      <g ref={gRef} transform={sideways ? `translate(0 ${COURT.width}) rotate(-90)` : undefined}>
-        {children}
-      </g>
+      <Scale.Provider value={cleanScale(play.scale)}>
+        <g ref={gRef} transform={sideways ? `translate(0 ${COURT.width}) rotate(-90)` : undefined}>
+          {children}
+        </g>
+      </Scale.Provider>
     </Sideways.Provider>
   );
 }
@@ -329,21 +334,22 @@ function slice(pts: Pt[], from: number, to: number): Pt[] {
 }
 
 /** How far a line stops short of whatever it is attached to, so it meets the edge of a player and not the middle. */
-export function lineTrims(line: PlayLine, objects: PlayObject[]) {
+export function lineTrims(line: PlayLine, objects: PlayObject[], k = 1) {
   const gap = (id: string | undefined, atEnd: boolean) => {
     if (!id) return 0;
     if (id.startsWith('basket')) return atEnd ? 1.1 : 0;
     const m = objects.find((o) => o.id === id);
     if (!m || !isMark(m)) return 0;
-    if (m.type === 'ball') return 0.95;
-    return MARK_R + (atEnd ? 0.3 : 0.1);
+    if (m.type === 'ball') return 0.95 * k;
+    return MARK_R * k + (atEnd ? 0.3 : 0.1);
   };
   return { start: gap(line.from, false), end: gap(line.to, true) };
 }
 
-const HEAD = 1.5;
+const HEAD_LENGTH = 1.5;
 /** The drawn shape of a line: its body, and the arrowhead or screen bar at the end. */
-function lineShape(line: PlayLine, trims = { start: 0, end: 0 }) {
+function lineShape(line: PlayLine, trims = { start: 0, end: 0 }, size = 1) {
+  const HEAD = HEAD_LENGTH * size;
   let pts = sampleLine(line.points);
   const full = lengthOf(pts);
   // Only trim when the line is long enough to still be a line afterwards.
@@ -359,7 +365,7 @@ function lineShape(line: PlayLine, trims = { start: 0, end: 0 }) {
   const py = ux;
 
   if (line.kind === 'screen') {
-    const bar = `M ${end[0] + px * 1.3} ${end[1] + py * 1.3} L ${end[0] - px * 1.3} ${end[1] - py * 1.3}`;
+    const bar = `M ${end[0] + px * 1.3 * size} ${end[1] + py * 1.3 * size} L ${end[0] - px * 1.3 * size} ${end[1] - py * 1.3 * size}`;
     return { body: toPath(pts), bar, head: '' };
   }
 
@@ -387,13 +393,14 @@ function lineShape(line: PlayLine, trims = { start: 0, end: 0 }) {
   }
   const bx = end[0] - ux * HEAD;
   const byy = end[1] - uy * HEAD;
-  const head = `M ${end[0]} ${end[1]} L ${bx + px * 0.65} ${byy + py * 0.65} L ${bx - px * 0.65} ${byy - py * 0.65} Z`;
+  const head = `M ${end[0]} ${end[1]} L ${bx + px * 0.65 * size} ${byy + py * 0.65 * size} L ${bx - px * 0.65 * size} ${byy - py * 0.65 * size} Z`;
   return { body: bodyPath, bar: '', head };
 }
 
 // --- Shapes, lines and marks ---------------------------------------------------
 export function LineShape({ line, objects, selected, hit }: { line: PlayLine; objects?: PlayObject[]; selected?: boolean; hit?: ReactNode }) {
-  const s = lineShape(line, objects ? lineTrims(line, objects) : undefined);
+  const k = useContext(Scale);
+  const s = lineShape(line, objects ? lineTrims(line, objects, k) : undefined, k);
   // A line drawn from a player who has a color of their own is drawn in that color, so it is plain whose it is.
   // A line started from the end of another line belongs to whoever that one belongs to.
   let from = line.from;
@@ -404,7 +411,7 @@ export function LineShape({ line, objects, selected, hit }: { line: PlayLine; ob
   const owner = from ? objects?.find((o) => o.id === from) : undefined;
   const color = owner && isPlayer(owner) ? owner.color : undefined;
   return (
-    <g className={`play-line ${line.kind} ${selected ? 'selected' : ''} ${color ? 'owned' : ''}`} style={color ? ({ '--line-color': color } as CSSProperties) : undefined}>
+    <g className={`play-line ${line.kind} ${selected ? 'selected' : ''} ${color ? 'owned' : ''}`} style={{ ...(color ? { '--line-color': color } : null), ...(k !== 1 ? { '--line-scale': k } : null) } as CSSProperties}>
       {hit}
       <path d={s.body} className="line-body" />
       {s.bar && <path d={s.bar} className="line-body bar" />}
@@ -530,13 +537,14 @@ export function Ball({ court, r = 0.8 }: { court?: Play['court']; r?: number }) 
 export function MarkShape({ mark, selected, court }: { mark: PlayMark; selected?: boolean; /** The surface, which says what kind of ball this sport plays with. */ court?: Play['court'] }) {
   const cls = `play-mark ${mark.type} ${mark.hasBall ? 'has-ball' : ''} ${selected ? 'selected' : ''}`;
   const turn = useUpright()(mark.x, mark.y);
+  const k = useContext(Scale);
   if (mark.type === 'ball')
     return (
-      <g className={cls} transform={`translate(${mark.x} ${mark.y})${turn ? ' rotate(90)' : ''}`}>
+      <g className={cls} transform={`translate(${mark.x} ${mark.y})${turn ? ' rotate(90)' : ''}${k !== 1 ? ` scale(${k})` : ''}`}>
         <Ball court={court} />
       </g>
     );
-  if (mark.type === 'cone') return <path className={cls} transform={turn} d={`M ${mark.x} ${mark.y - 1} L ${mark.x + 0.9} ${mark.y + 0.8} L ${mark.x - 0.9} ${mark.y + 0.8} Z`} />;
+  if (mark.type === 'cone') return <path className={cls} transform={turn} d={`M ${mark.x} ${mark.y - k} L ${mark.x + 0.9 * k} ${mark.y + 0.8 * k} L ${mark.x - 0.9 * k} ${mark.y + 0.8 * k} Z`} />;
   if (mark.type === 'text') {
     const box = textBox(mark);
     return (
@@ -556,7 +564,7 @@ export function MarkShape({ mark, selected, court }: { mark: PlayMark; selected?
   // A player's own color, if one was chosen, replaces the default ink.
   const style = mark.color ? ({ '--mark-color': mark.color } as CSSProperties) : undefined;
   return (
-    <g className={cls} style={style}>
+    <g className={cls} style={style} transform={k !== 1 ? `translate(${mark.x} ${mark.y}) scale(${k}) translate(${-mark.x} ${-mark.y})` : undefined}>
       {/* Only the player with the ball is circled. Everyone else is a bare label, with an invisible disc so it is easy to grab. */}
       <circle cx={mark.x} cy={mark.y} r={MARK_R} className={mark.hasBall ? 'ring' : 'grab'} />
       <text x={mark.x} y={mark.y} textAnchor="middle" dominantBaseline="central" transform={turn}>
@@ -567,7 +575,7 @@ export function MarkShape({ mark, selected, court }: { mark: PlayMark; selected?
 }
 
 /** A finished, non-interactive drawing of one step. Shapes sit under the lines, and marks on top. */
-export function PlayDiagram({ play, frame, className = '' }: { play: Pick<Play, 'court' | 'flipped' | 'upright' | 'theme'>; frame: PlayFrame; className?: string }) {
+export function PlayDiagram({ play, frame, className = '' }: { play: Pick<Play, 'court' | 'flipped' | 'upright' | 'theme' | 'scale'>; frame: PlayFrame; className?: string }) {
   const h = courtHeight(play.court);
   return (
     <svg className={`play-svg ${courtClass(play.theme)} ${className}`} viewBox={viewBoxOf(play)} role="img" aria-label={frame.note || 'Play diagram'}>

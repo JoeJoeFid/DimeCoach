@@ -28598,3 +28598,108 @@ body {
     grid-template-columns: 196px minmax(0, 1fr) clamp(330px, 25%, 430px);
   }
 }
+
+/* ---------- Play designer: the size of players and arrows, the court's settings behind a gear, and boxes that scroll on their own ---------- */
+.play-line .line-body {
+  stroke-width: calc(0.28px * var(--line-scale, 1));
+}
+.play-line .line-body.bar {
+  stroke-width: calc(0.5px * var(--line-scale, 1));
+}
+.court-menu {
+  position: relative;
+  display: inline-flex;
+}
+.btn.court-gear {
+  padding-left: 11px;
+  padding-right: 11px;
+}
+.btn.court-gear.on {
+  border-color: var(--ink-2);
+}
+.court-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  padding: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-3);
+  text-align: left;
+}
+.court-pop-title {
+  font-size: 1rem;
+}
+.court-pop .play-info-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+}
+.court-pop .court-box-part {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.court-pop select.input {
+  width: 100%;
+}
+.size-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.size-row input[type='range'] {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: var(--ink);
+}
+.size-now {
+  min-width: 3.2em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
+@media (max-width: 640px) {
+  .court-menu {
+    position: static;
+  }
+  .head-actions:has(.court-menu) {
+    position: relative;
+  }
+  .court-pop {
+    left: 0;
+    right: auto;
+  }
+}
+/* On a wide screen the steps and the animation each scroll inside their own box, so a long play does not push the court away. */
+@media (min-width: 1101px) {
+  .builder-left .builder-steps {
+    max-height: calc(100vh - 32px);
+  }
+  .builder-left .step-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    align-content: start;
+    overflow-y: auto;
+    padding-right: 4px;
+    scrollbar-width: thin;
+  }
+  .builder > .builder-settings {
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+
+/* The court's settings moved behind the gear, so what the play is has the whole box. */
+.play-head.play-info {
+  grid-template-columns: minmax(0, 1fr);
+}

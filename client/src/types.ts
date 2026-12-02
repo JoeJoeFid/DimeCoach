@@ -155,6 +155,8 @@ export interface Play {
   court: 'half' | 'full' | 'infield' | 'diamond' | 'gridiron' | 'redzone' | 'vfull' | 'vhalf';
   /** How the court is colored: '' as the app draws it, light wood, or dark with white players. */
   theme?: '' | 'wood' | 'dark';
+  /** How big the players and arrows are drawn: 1 is the usual size, from 0.6 to 1.6. */
+  scale?: number;
   /** Half court only: true when the basket is drawn at the bottom. */
   flipped: boolean;
   /** Basketball only: true when the court is seen up and down. Otherwise it is seen sideways, baskets left and right. */

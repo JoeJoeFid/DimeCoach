@@ -194,7 +194,6 @@ export default function PlayEditor() {
   useEffect(() => setNoting(false), [step]);
   // On a phone the details are one line until asked for, so the court comes first.
   const [headOpen, setHeadOpen] = useState(false);
-  const [courtOpen, setCourtOpen] = useState(false);
   /** A tool being dragged from the palette: which one, and where the pointer is on the page. */
   const [carry, setCarry] = useState<{ tool: Tool; x: number; y: number } | null>(null);
   const carrying = useRef<{ tool: Tool; x: number; y: number; active: boolean } | null>(null);
@@ -904,6 +903,64 @@ export default function PlayEditor() {
               {l.label}
             </button>
           ))}
+          {/* The court or field itself, and how big the players and arrows are drawn on it, behind a gear. */}
+          <SettingsMenu label={surfaceWord(sport) === 'court' ? 'Court settings' : 'Field settings'}>
+            <div className="play-info-row">
+              <div className="court-box-part">
+                <span className="field-label">{surfaceWord(sport) === 'court' ? 'Which court' : 'Which field'}</span>
+                <select className="input" aria-label={surfaceWord(sport) === 'court' ? 'Court' : 'Field'} value={play.court} onChange={(e) => changeSurface(e.target.value as Play['court'])}>
+                  {SURFACES[sport].map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="court-box-part">
+                <span className="field-label">{surfaceWord(sport) === 'court' ? 'Court color' : 'Field color'}</span>
+                <div className="court-looks" role="group" aria-label="How the court is colored">
+                  {COURT_LOOKS.map(([id, label, hint]) => (
+                    <button key={id} type="button" className={`court-look ${id || 'plain'} ${(play.theme || '') === id ? 'on' : ''}`} aria-pressed={(play.theme || '') === id} title={hint} onClick={() => update({ theme: id })}>
+                      <span className="court-look-swatch" aria-hidden="true">
+                        <b>1</b>
+                      </span>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            {(play.court === 'half' || play.court === 'full') && (
+              <div className="court-box-part">
+                <span className="field-label">Which way round</span>
+                <div className="court-box-turns">
+                  {play.court === 'half' && (
+                    <button type="button" className="btn" onClick={flip} title="Turn the court so the basket is at the other end">
+                      Flip court
+                    </button>
+                  )}
+                  <div className="seg" role="group" aria-label="How the court is seen">
+                    <button type="button" className={play.upright ? 'on' : ''} aria-pressed={!!play.upright} title="See the court up and down, with the baskets top and bottom" onClick={() => !play.upright && update({ upright: true })}>
+                      Up and down
+                    </button>
+                    <button type="button" className={play.upright ? '' : 'on'} aria-pressed={!play.upright} title="See the court sideways, with the baskets left and right" onClick={() => play.upright && update({ upright: false })}>
+                      Sideways
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+            <div className="court-box-part">
+              <span className="field-label">Size of players and arrows</span>
+              <div className="size-row">
+                <input type="range" min={60} max={160} step={5} value={Math.round((play.scale ?? 1) * 100)} aria-label="Size of players and arrows, as a percentage" onChange={(e) => update({ scale: Number(e.target.value) / 100 })} />
+                <span className="size-now">{Math.round((play.scale ?? 1) * 100)}%</span>
+                <button type="button" className="btn small" disabled={(play.scale ?? 1) === 1} onClick={() => update({ scale: 1 })}>
+                  Reset
+                </button>
+              </div>
+            </div>
+          </SettingsMenu>
           {/* The less-used things, behind "...". */}
           <MoreMenu
             label="More for this play"
@@ -978,64 +1035,6 @@ export default function PlayEditor() {
                 }}
               />
             </Field>
-          </section>
-          <section className={`play-info-part court-settings ${courtOpen ? 'open' : ''}`} role="group" aria-label={surfaceWord(sport) === 'court' ? 'Court settings' : 'Field settings'}>
-            <h2>{surfaceWord(sport) === 'court' ? 'Court settings' : 'Field settings'}</h2>
-            {/* On a tablet or phone the stylesheet shows this in place of the heading, and keeps the settings shut until it is pressed. */}
-            <button type="button" className="court-fold" aria-expanded={courtOpen} onClick={() => setCourtOpen(!courtOpen)}>
-              <span className="court-fold-text">
-                <strong>{surfaceWord(sport) === 'court' ? 'Court settings' : 'Field settings'}</strong>
-                <span className="muted">{SURFACES[sport].find((v) => v.id === play.court)?.label}</span>
-              </span>
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M6 9l6 6 6-6" />
-              </svg>
-            </button>
-            <div className="play-info-row">
-              <div className="court-box-part">
-                <span className="field-label">{surfaceWord(sport) === 'court' ? 'Which court' : 'Which field'}</span>
-                <select className="input" aria-label={surfaceWord(sport) === 'court' ? 'Court' : 'Field'} value={play.court} onChange={(e) => changeSurface(e.target.value as Play['court'])}>
-                  {SURFACES[sport].map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="court-box-part">
-                <span className="field-label">{surfaceWord(sport) === 'court' ? 'Court color' : 'Field color'}</span>
-                <div className="court-looks" role="group" aria-label="How the court is colored">
-                  {COURT_LOOKS.map(([id, label, hint]) => (
-                    <button key={id} type="button" className={`court-look ${id || 'plain'} ${(play.theme || '') === id ? 'on' : ''}`} aria-pressed={(play.theme || '') === id} title={hint} onClick={() => update({ theme: id })}>
-                      <span className="court-look-swatch" aria-hidden="true">
-                        <b>1</b>
-                      </span>
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-            {(play.court === 'half' || play.court === 'full') && (
-              <div className="court-box-part">
-                <span className="field-label">Which way round</span>
-                <div className="court-box-turns">
-                  {play.court === 'half' && (
-                    <button type="button" className="btn" onClick={flip} title="Turn the court so the basket is at the other end">
-                      Flip court
-                    </button>
-                  )}
-                  <div className="seg" role="group" aria-label="How the court is seen">
-                    <button type="button" className={play.upright ? 'on' : ''} aria-pressed={!!play.upright} title="See the court up and down, with the baskets top and bottom" onClick={() => !play.upright && update({ upright: true })}>
-                      Up and down
-                    </button>
-                    <button type="button" className={play.upright ? '' : 'on'} aria-pressed={!play.upright} title="See the court sideways, with the baskets left and right" onClick={() => play.upright && update({ upright: false })}>
-                      Sideways
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
           </section>
         </div>
       </div>
@@ -1774,6 +1773,28 @@ function ColorPick({ colors, value, onPick, what }: { colors: string[]; value: s
               }}
             />
           ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** A gear in the top bar. Pressing it opens the settings under it, which stay open while they are changed so the court can be watched. */
+function SettingsMenu({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useShutOutside(open, () => setOpen(false));
+  return (
+    <span className="court-menu" ref={box}>
+      <button type="button" className={`btn court-gear ${open ? 'on' : ''}`} aria-haspopup="dialog" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen(!open)}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.400 15a1.650 1.650 0 0 0 .330 1.820l.060.060a2 2 0 1 1-2.830 2.830l-.060-.060a1.650 1.650 0 0 0-1.820-.330 1.650 1.650 0 0 0-1 1.510V21a2 2 0 1 1-4 0v-.090a1.650 1.650 0 0 0-1.080-1.510 1.650 1.650 0 0 0-1.820.330l-.060.060a2 2 0 1 1-2.830-2.830l.060-.060a1.650 1.650 0 0 0 .330-1.820 1.650 1.650 0 0 0-1.510-1H3a2 2 0 1 1 0-4h.090a1.650 1.650 0 0 0 1.510-1.080 1.650 1.650 0 0 0-.330-1.820l-.060-.060a2 2 0 1 1 2.830-2.830l.060.060a1.650 1.650 0 0 0 1.820.330H9a1.650 1.650 0 0 0 1-1.510V3a2 2 0 1 1 4 0v.090a1.650 1.650 0 0 0 1 1.510 1.650 1.650 0 0 0 1.820-.330l.060-.060a2 2 0 1 1 2.830 2.830l-.060.060a1.650 1.650 0 0 0-.330 1.820V9a1.650 1.650 0 0 0 1.510 1H21a2 2 0 1 1 0 4h-.090a1.650 1.650 0 0 0-1.510 1Z" />
+        </svg>
+      </button>
+      {open && (
+        <span className="court-pop" role="dialog" aria-label={label}>
+          <strong className="court-pop-title">{label}</strong>
+          {children}
         </span>
       )}
     </span>

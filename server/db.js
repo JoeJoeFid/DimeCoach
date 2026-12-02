@@ -321,6 +321,8 @@ addColumn('drills', 'extras_json', "TEXT DEFAULT '{}'");
 addColumn('plays', 'attachments_json', "TEXT DEFAULT '{}'");
 // How the court is colored: '' as the app draws it, 'wood' or 'dark'.
 addColumn('plays', 'theme', "TEXT DEFAULT ''");
+// How big a play's players and arrows are drawn: 1 is the usual size.
+addColumn('plays', 'scale', 'REAL DEFAULT 1');
 // A basketball court is drawn sideways, baskets left and right, unless a play is set to be seen up and down.
 addColumn('plays', 'upright', 'INTEGER DEFAULT 0');
 
