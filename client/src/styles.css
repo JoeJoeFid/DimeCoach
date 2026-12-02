@@ -28505,3 +28505,96 @@ body {
     display: block;
   }
 }
+
+/* ---------- Play designer: each step can be picked up, and has its own bin; the buttons that add a step sit over the pictures ---------- */
+.step-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.step-top .btn.small {
+  flex: 1 1 auto;
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 0.78rem;
+}
+.step-wrap {
+  position: relative;
+  min-width: 0;
+}
+.step-wrap.moving {
+  z-index: 2;
+}
+.step-wrap > .step-thumb {
+  display: block;
+  width: 100%;
+  cursor: grab;
+}
+.step-wrap > .step-thumb.moving {
+  cursor: grabbing;
+}
+.step-list.has-notes .step-wrap > .step-thumb {
+  display: grid;
+}
+.builder-left .step-list.has-notes .step-wrap > .step-thumb {
+  display: block;
+}
+.step-thumb .step-grab {
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  color: var(--ink-2);
+  transform: translateX(-50%) rotate(90deg);
+  opacity: 0.9;
+}
+.step-thumb .step-grab svg {
+  width: 18px;
+  height: 18px;
+}
+.step-wrap:hover .step-grab {
+  opacity: 1;
+}
+.step-del {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--danger);
+  cursor: pointer;
+  opacity: 0;
+}
+.step-wrap:hover .step-del,
+.step-del:focus-visible {
+  opacity: 1;
+}
+.step-del:hover {
+  border-color: var(--danger);
+}
+.step-wrap.moving .step-del {
+  opacity: 0;
+}
+/* Nothing hovers on a touch screen: there the open step shows its bin. */
+@media (hover: none) {
+  .step-thumb.on + .step-del {
+    opacity: 1;
+  }
+}
+/* On a wide screen the box that animates the play has more room for its lines. */
+@media (min-width: 1400px) {
+  .builder {
+    grid-template-columns: 196px minmax(0, 1fr) clamp(330px, 25%, 430px);
+  }
+}

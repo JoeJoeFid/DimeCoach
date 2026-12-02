@@ -756,9 +756,12 @@ export default function PlayEditor() {
     const next = arrayMove(play.frames, from, to);
     setFrames(next, next.indexOf(open));
   };
-  const removeStep = async () => {
-    if (frame.objects.length > 0 && !(await confirmDialog({ title: `Delete step ${index + 1}?`, body: 'Its drawing is removed. You can undo this.', confirmLabel: 'Delete step', danger: true }))) return;
-    setFrames(play.frames.filter((_, i) => i !== index), Math.max(0, index - 1));
+  /** Takes a step out, once the person has said they are sure. The step that was open stays open, unless it was the one. */
+  const removeStep = async (i: number) => {
+    if (!(await confirmDialog({ title: `Delete step ${i + 1}?`, body: 'Its drawing is removed. You can undo this.', confirmLabel: 'Delete step', danger: true }))) return;
+    const open = play.frames[index];
+    const next = play.frames.filter((_, k) => k !== i);
+    setFrames(next, i === index ? Math.max(0, index - 1) : next.indexOf(open));
   };
   const flip = () => {
     remember();
@@ -1051,7 +1054,15 @@ export default function PlayEditor() {
                 Steps <span className="box-title-count">{play.frames.length}</span>
               </h3>
             </div>
-            <p className="muted small box-sub">Each step is one moment of the play. Pick one to draw on it.</p>
+            {/* Over the pictures: a new step after the open one, or a copy of it. */}
+            <div className="step-top">
+              <button className="btn small" onClick={addStep} title="A new step after this one. Players and the ball start where their lines end in this step">
+                + Next step
+              </button>
+              <button className="btn small" onClick={duplicateStep} disabled={play.frames.length >= MAX_STEPS} title={`An exact copy of step ${index + 1}, placed right after it`}>
+                Duplicate
+              </button>
+            </div>
             <DndContext sensors={stepSensors} collisionDetection={closestCenter} onDragEnd={moveStep}>
               <SortableContext items={play.frames.map((_, i) => String(i))} strategy={rectSortingStrategy}>
                 {/* When any step has a note, every step becomes a row: its picture, then its note beside it. */}
@@ -1063,6 +1074,7 @@ export default function PlayEditor() {
                       number={i + 1}
                       note={f.note}
                       on={i === index}
+                      onDelete={play.frames.length > 1 ? () => removeStep(i) : undefined}
                       onOpen={() => {
                         setStep(i);
                         setSelected(null);
@@ -1075,20 +1087,6 @@ export default function PlayEditor() {
               </SortableContext>
             </DndContext>
             {play.frames.length > 1 && <p className="muted small step-help">Drag a step to change the order.</p>}
-            {/* One above the other in the narrow column; side by side, as wide as their words, when the box runs across the page. */}
-            <div className="step-buttons">
-              <button className="btn small" onClick={addStep} title="Players and the ball start where their lines end in this step">
-                + Next step
-              </button>
-              <button className="btn small" onClick={duplicateStep} disabled={play.frames.length >= MAX_STEPS} title="An exact copy of this step, placed right after it">
-                Duplicate step {index + 1}
-              </button>
-              {play.frames.length > 1 && (
-                <button className="btn small danger" onClick={removeStep}>
-                  Delete step {index + 1}
-                </button>
-              )}
-            </div>
           </div>
         </div>
 
@@ -1498,9 +1496,6 @@ export default function PlayEditor() {
                             </button>
                           </div>
                         )}
-                        {lineCount > 1 && (
-                          <p className="muted small order-help">Lines run from top to bottom. Set a line to "With previous" to start it at the same time as the one above.</p>
-                        )}
                         <ol className="order-list">
                           {beats.map((lines, b) => (
                             <li key={b} className={`order-beat ${lines.length > 1 ? 'group' : ''}`}>
@@ -1640,25 +1635,45 @@ function ToolIcon({ tool }: { tool: Tool }) {
 }
 
 /** One step in the strip: click to open it, drag to move it earlier or later. */
-function StepThumb({ id, number, note, on, onOpen, children }: { id: string; number: number; note?: string; on: boolean; onOpen: () => void; children: ReactNode }) {
+function StepThumb({ id, number, note, on, onOpen, onDelete, children }: { id: string; number: number; note?: string; on: boolean; onOpen: () => void; /** Left out when the step is the only one. */ onDelete?: () => void; children: ReactNode }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
   return (
-    <button
-      ref={setNodeRef}
-      type="button"
-      className={`step-thumb ${on ? 'on' : ''} ${isDragging ? 'moving' : ''} ${note?.trim() ? 'noted' : ''}`}
-      style={{ transform: CSS.Translate.toString(transform), transition }}
-      {...attributes}
-      {...listeners}
-      aria-pressed={on}
-      aria-label={note?.trim() ? `Step ${number}: ${note.trim()}` : `Step ${number}`}
-      onClick={onOpen}
-    >
-      {children}
-      <span>{number}</span>
-      {/* A step that has a note shows it beside its picture, and takes the full width of the list to do so. */}
-      {note?.trim() && <em className="step-note">{note.trim()}</em>}
-    </button>
+    <div ref={setNodeRef} className={`step-wrap ${isDragging ? 'moving' : ''}`} style={{ transform: CSS.Translate.toString(transform), transition }}>
+      <button
+        type="button"
+        className={`step-thumb ${on ? 'on' : ''} ${isDragging ? 'moving' : ''} ${note?.trim() ? 'noted' : ''}`}
+        {...attributes}
+        {...listeners}
+        aria-pressed={on}
+        aria-label={note?.trim() ? `Step ${number}: ${note.trim()}` : `Step ${number}`}
+        title="Press to open. Drag to move it earlier or later."
+        onClick={onOpen}
+      >
+        {children}
+        <span>{number}</span>
+        {/* The six dots that say it can be picked up and moved. */}
+        <i className="step-grab" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <circle cx="9" cy="6" r="1.700" />
+            <circle cx="15" cy="6" r="1.700" />
+            <circle cx="9" cy="12" r="1.700" />
+            <circle cx="15" cy="12" r="1.700" />
+            <circle cx="9" cy="18" r="1.700" />
+            <circle cx="15" cy="18" r="1.700" />
+          </svg>
+        </i>
+        {/* A step that has a note shows it beside its picture, and takes the full width of the list to do so. */}
+        {note?.trim() && <em className="step-note">{note.trim()}</em>}
+      </button>
+      {/* Beside the step and not inside it, so pressing it neither opens the step nor picks it up. */}
+      {onDelete && (
+        <button type="button" className="step-del" aria-label={`Delete step ${number}`} title={`Delete step ${number}`} onClick={onDelete}>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.900" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500M10 11v5M14 11v5" />
+          </svg>
+        </button>
+      )}
+    </div>
   );
 }
 
