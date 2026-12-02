@@ -3,7 +3,7 @@ import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 're
 import { api, type User } from '../api';
 import type { InviteInfo } from '../types';
 import { ThemeToggle } from '../theme';
-import { Field, NameFields, splitName, type NameParts } from '../components/bits';
+import { Field, Modal, NameFields, splitName, type NameParts } from '../components/bits';
 import AuthHero from '../components/AuthHero';
 
 const MIN_PASSWORD = 10;
@@ -66,8 +66,8 @@ export function AuthShell({
 function useSubmit(action: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  /** Does it, with no form sending it: for after something else has been agreed to first. */
+  const go = async () => {
     setBusy(true);
     setError('');
     try {
@@ -78,7 +78,130 @@ function useSubmit(action: () => Promise<void>) {
       setBusy(false);
     }
   };
-  return { busy, error, submit };
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    await go();
+  };
+  return { busy, error, submit, go };
+}
+
+/**
+ * The boxes to tick to agree to the Terms of Service and to the Privacy Policy, each with a way to
+ * read it. Both are needed before an account is made. Nothing is shown when a system administrator
+ * has put the terms away. `value` is true once every box shown is ticked.
+ */
+function TermsAgree({ value, onChange }: { value: boolean; onChange: (on: boolean) => void }) {
+  const [on, setOn] = useState(false);
+  const [hasPrivacy, setHasPrivacy] = useState(false);
+  const [terms, setTerms] = useState(value);
+  const [privacy, setPrivacy] = useState(value);
+  useEffect(() => {
+    let alive = true;
+    api.terms().then(
+      (t) => alive && (setOn(t.on), setHasPrivacy(!!t.privacy)),
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!on) return null;
+  const tick = (t: boolean, p: boolean) => {
+    setTerms(t);
+    setPrivacy(p);
+    onChange(t && (p || !hasPrivacy));
+  };
+  return (
+    <div className="terms-agree-set" role="group" aria-label="What you agree to">
+      <label className="check terms-agree">
+        <input type="checkbox" required checked={terms} onChange={(e) => tick(e.target.checked, privacy)} />
+        <span>
+          I have read and agree to the{' '}
+          <a href="/terms" target="_blank" rel="noopener">
+            Terms of Service
+          </a>
+        </span>
+      </label>
+      {hasPrivacy && (
+        <label className="check terms-agree">
+          <input type="checkbox" required checked={privacy} onChange={(e) => tick(terms, e.target.checked)} />
+          <span>
+            I have read and agree to the{' '}
+            <a href="/privacy" target="_blank" rel="noopener">
+              Privacy Policy
+            </a>
+          </span>
+        </label>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Shown to someone making a coach's account, once the form is filled in and before the account is
+ * made: Dime Coach is still being built. They say they understand, or write to the administrators
+ * first. Their address comes from the form they just filled in.
+ */
+function CoachNotice({ email, name, onAgree, onClose }: { email: string; name: string; onAgree: () => void; onClose: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const [from, setFrom] = useState(email);
+  const [message, setMessage] = useState('');
+  const [sentTo, setSentTo] = useState('');
+  const { busy, error, submit } = useSubmit(async () => {
+    await api.askAdmin({ email: from.trim(), name: name.trim(), message: message.trim() });
+    setSentTo(from.trim());
+    setMessage('');
+    setAsking(false);
+  });
+  if (asking)
+    return (
+      <Modal title="Message the administrator" onClose={onClose}>
+        <form className="fields stack" onSubmit={submit}>
+          {error && <p className="error">{error}</p>}
+          <Field label="Your email, for the reply">
+            <input className="input" type="email" required value={from} onChange={(e) => setFrom(e.target.value)} autoComplete="email" />
+          </Field>
+          <Field label="Your question">
+            <textarea className="input" rows={5} required maxLength={2000} autoFocus value={message} onChange={(e) => setMessage(e.target.value)} />
+          </Field>
+          <div className="modal-actions">
+            <button type="button" className="btn" onClick={() => setAsking(false)}>
+              Back
+            </button>
+            <button className="btn primary" disabled={busy || !message.trim() || !from.trim()}>
+              {busy ? 'Sending…' : 'Send'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    );
+  return (
+    <Modal title="Before you create your account" onClose={onClose}>
+      <div className="coach-notice">
+        <p>
+          <strong>Dime Coach is still a work in progress.</strong>
+        </p>
+        <p>By creating a coach account, you understand that:</p>
+        <ul>
+          <li>the system will keep changing as it is built, and</li>
+          <li>there may be changes to subscriptions in the future.</li>
+        </ul>
+        {sentTo && (
+          <p className="coach-notice-sent" role="status">
+            Your message was sent. The administrator will write back to {sentTo}.
+          </p>
+        )}
+      </div>
+      <div className="modal-actions">
+        <button type="button" className="btn" onClick={() => setAsking(true)}>
+          Message the administrator
+        </button>
+        <button type="button" className="btn primary" autoFocus onClick={onAgree}>
+          I understand
+        </button>
+      </div>
+    </Modal>
+  );
 }
 
 /**
@@ -340,8 +463,10 @@ export function Welcome({ signedInAs, onSignedIn, onSignOut }: { /** Whoever is 
     navigate('/', { replace: true });
     onSignedIn();
   };
-  const { busy, error, submit } = useSubmit(async () => {
-    await api.acceptWelcome({ token, name, first_name: parts.first, last_name: parts.last, password });
+  const [notice, setNotice] = useState(false);
+  const [agree, setAgree] = useState(false);
+  const { busy, error, go } = useSubmit(async () => {
+    await api.acceptWelcome({ token, name, first_name: parts.first, last_name: parts.last, password, understood: true, terms: agree, privacy: agree });
     enter();
   });
   if (bad)
@@ -374,7 +499,24 @@ export function Welcome({ signedInAs, onSignedIn, onSignOut }: { /** Whoever is 
     );
   return (
     <AuthShell title="Welcome to Dime Coach" lead="You have been invited. Choose a password to finish setting up your account.">
-      <form className="fields stack" onSubmit={submit}>
+      {notice && (
+        <CoachNotice
+          email={email ?? ''}
+          name={name}
+          onClose={() => setNotice(false)}
+          onAgree={() => {
+            setNotice(false);
+            go();
+          }}
+        />
+      )}
+      <form
+        className="fields stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setNotice(true);
+        }}
+      >
         {error && <p className="error">{error}</p>}
         <Field label="Email">
           <input className="input" type="email" value={email} readOnly autoComplete="username" />
@@ -383,6 +525,7 @@ export function Welcome({ signedInAs, onSignedIn, onSignOut }: { /** Whoever is 
         <Field label={`Password (at least ${MIN_PASSWORD} characters)`}>
           <input className="input" type="password" autoFocus required minLength={MIN_PASSWORD} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
         </Field>
+        <TermsAgree value={agree} onChange={setAgree} />
         <button className="btn primary" disabled={busy}>
           {busy ? 'Creating…' : 'Create account'}
         </button>
@@ -437,8 +580,11 @@ export function Join({ signedInAs, onSignedIn, onSignOut }: { /** Whoever is sig
       alive = false;
     };
   }, [existing, added, token]);
-  const { busy, error, submit } = useSubmit(async () => {
-    await api.acceptTeamInvite({ token, name, first_name: parts.first, last_name: parts.last, password });
+  const [notice, setNotice] = useState(false);
+  const [agree, setAgree] = useState(false);
+  const { busy, error, submit, go } = useSubmit(async () => {
+    // Someone joining as a coach has said they understand; a parent or relative is not asked.
+    await api.acceptTeamInvite({ token, name, first_name: parts.first, last_name: parts.last, password, understood: !info?.family, terms: agree, privacy: agree });
     navigate('/', { replace: true });
     onSignedIn();
   });
@@ -523,7 +669,26 @@ export function Join({ signedInAs, onSignedIn, onSignOut }: { /** Whoever is sig
   return (
     <AuthShell title={info.family ? `${info.inviter} added you to ${info.team}` : `${info.inviter} invited you to ${info.community || 'a team'}`} lead={info.family ? 'Make your Dime Coach account to open the team’s page: its schedule, and what its coaches share with you.' : 'Create your Dime Coach account to join it.'}>
       {card}
-      <form className="fields stack" onSubmit={submit}>
+      {notice && (
+        <CoachNotice
+          email={info.email}
+          name={name}
+          onClose={() => setNotice(false)}
+          onAgree={() => {
+            setNotice(false);
+            go();
+          }}
+        />
+      )}
+      <form
+        className="fields stack"
+        onSubmit={(e) => {
+          // A coach is shown what they are signing up to first. A parent or relative goes straight in.
+          if (info.family) return submit(e);
+          e.preventDefault();
+          setNotice(true);
+        }}
+      >
         {error && <p className="error">{error}</p>}
         <Field label="Email">
           <input className="input" type="email" value={info.email} readOnly autoComplete="username" />
@@ -532,6 +697,7 @@ export function Join({ signedInAs, onSignedIn, onSignOut }: { /** Whoever is sig
         <Field label={`Password (at least ${MIN_PASSWORD} characters)`}>
           <input className="input" type="password" required minLength={MIN_PASSWORD} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
         </Field>
+        <TermsAgree value={agree} onChange={setAgree} />
         <button className="btn primary" disabled={busy}>
           {busy ? 'Creating…' : info.family ? 'Create account and open the page' : 'Create account and join'}
         </button>
@@ -549,8 +715,10 @@ function Register({ confirm, onSignedIn }: { /** Whether a confirmation link is 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [sent, setSent] = useState(false);
-  const { busy, error, submit } = useSubmit(async () => {
-    const r = await api.register({ name, first_name: parts.first, last_name: parts.last, email, password });
+  const [notice, setNotice] = useState(false);
+  const [agree, setAgree] = useState(false);
+  const { busy, error, go } = useSubmit(async () => {
+    const r = await api.register({ name, first_name: parts.first, last_name: parts.last, email, password, understood: true, terms: agree, privacy: agree });
     // With no confirmation step the account is ready and already signed in.
     if (r.user) onSignedIn();
     else setSent(true);
@@ -565,7 +733,24 @@ function Register({ confirm, onSignedIn }: { /** Whether a confirmation link is 
     );
   return (
     <AuthShell title="Join the bench" lead={confirm ? 'Create your account. You will get an email with a link to confirm your address.' : 'Create your account with an email and a password, and you are in.'} tab="up">
-      <form className="fields stack" onSubmit={submit}>
+      {notice && (
+        <CoachNotice
+          email={email}
+          name={name}
+          onClose={() => setNotice(false)}
+          onAgree={() => {
+            setNotice(false);
+            go();
+          }}
+        />
+      )}
+      <form
+        className="fields stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setNotice(true);
+        }}
+      >
         {error && <p className="error">{error}</p>}
         <NameFields name={name} parts={parts} autoFocus onChange={(n, p) => (setName(n), setParts(p))} />
         <Field label="Email">
@@ -574,6 +759,7 @@ function Register({ confirm, onSignedIn }: { /** Whether a confirmation link is 
         <Field label={`Password (at least ${MIN_PASSWORD} characters)`}>
           <input className="input" type="password" required minLength={MIN_PASSWORD} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
         </Field>
+        <TermsAgree value={agree} onChange={setAgree} />
         <button className="btn primary" disabled={busy}>
           {busy ? (confirm ? 'Sending…' : 'Creating…') : 'Create account'}
         </button>
@@ -664,6 +850,7 @@ export function WatchLink({ signedInAs, onSignedIn, onSignOut }: { signedInAs?: 
   const [info, setInfo] = useState<{ team: string; title: string; kind: 'video' | 'clip' | 'reel'; by: string } | null>(null);
   const [bad, setBad] = useState('');
   const [mode, setMode] = useState<'new' | 'have'>('new');
+  const [agree, setAgree] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -671,14 +858,14 @@ export function WatchLink({ signedInAs, onSignedIn, onSignOut }: { signedInAs?: 
     api.filmLinkInfo(token).then(setInfo, (e) => setBad((e as Error).message));
   }, [token]);
   /** In: the video is theirs to watch, on the team's page, or in the Filmroom for one of the team's own coaches. */
-  const enter = async (made?: { name: string; email: string; password: string }) => {
+  const enter = async (made?: { name: string; email: string; password: string; terms?: boolean; privacy?: boolean }) => {
     const r = await api.openFilmLink({ token, ...made });
     navigate(r.coach ? '/filmroom' : `/portal/${r.team_id}?tab=film${r.share ? `&share=${r.share}` : ''}`, { replace: true });
     onSignedIn();
   };
   const { busy, error, submit } = useSubmit(async () => {
     if (signedInAs) return enter();
-    if (mode === 'new') return enter({ name, email, password });
+    if (mode === 'new') return enter({ name, email, password, terms: agree, privacy: agree });
     await api.login(email, password);
     await enter();
   });
@@ -744,6 +931,7 @@ export function WatchLink({ signedInAs, onSignedIn, onSignOut }: { signedInAs?: 
         <Field label={mode === 'new' ? `Choose a password (at least ${MIN_PASSWORD} characters)` : 'Password'}>
           <input className="input" type="password" required minLength={mode === 'new' ? MIN_PASSWORD : undefined} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'new' ? 'new-password' : 'current-password'} />
         </Field>
+        {mode === 'new' && <TermsAgree value={agree} onChange={setAgree} />}
         <button className="btn primary" disabled={busy}>
           {busy ? 'Opening…' : mode === 'new' ? 'Make my account and watch' : 'Sign in and watch'}
         </button>

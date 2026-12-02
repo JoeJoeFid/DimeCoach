@@ -145,6 +145,12 @@ function prefsOf(u) {
 const SYSTEM_ADMIN_EMAIL = String(process.env.PP_SYSTEM_ADMIN || 'fid.joe@gmail.com').trim().toLowerCase();
 // That account can give the same powers to others, and take them back. It cannot lose its own.
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'system_admin')) db.exec('ALTER TABLE users ADD COLUMN system_admin INTEGER DEFAULT 0');
+// When a new coach said they understand that Dime Coach is still being built and that subscriptions may change.
+if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'understood_at')) db.exec('ALTER TABLE users ADD COLUMN understood_at TEXT');
+/** Writes down that someone pressed "I understand" while making their account. */
+const noteUnderstood = (userId, body) => {
+  if (userId && body?.understood) run('UPDATE users SET understood_at=? WHERE id=? AND understood_at IS NULL', new Date().toISOString(), userId);
+};
 /** The account named by email address, which is always a system administrator. */
 const isSystemOwner = (u) => !!u && String(u.email).trim().toLowerCase() === SYSTEM_ADMIN_EMAIL;
 export const isSystemAdmin = (u) => !!u && u.status === 'active' && (isSystemOwner(u) || !!u.system_admin);
@@ -215,6 +221,50 @@ const registrationMode = () => {
   // Before there was a choice, "on" meant with email confirmation.
   return setting('registration_enabled') === '1' ? 'verify' : 'closed';
 };
+// --- The Terms of Service ---
+// The words are kept in docs/terms-of-service.md. They are posted, and everyone making an account
+// is asked to agree to them, unless a system administrator has put them away. They are never
+// shown while they still have blanks in double square brackets to fill in.
+for (const c of ['terms_accepted_at', 'terms_version', 'privacy_accepted_at', 'privacy_version'])
+  if (!db.prepare('PRAGMA table_info(users)').all().some((x) => x.name === c)) db.exec(`ALTER TABLE users ADD COLUMN ${c} TEXT`);
+const TERMS_FILE = process.env.PP_TERMS_FILE || path.join(import.meta.dirname, '..', 'docs', 'terms-of-service.md');
+// The Privacy Policy is kept beside them, in docs/privacy-policy.md, and is posted and put away with them.
+const PRIVACY_FILE = process.env.PP_PRIVACY_FILE || path.join(import.meta.dirname, '..', 'docs', 'privacy-policy.md');
+/** One of the two as it stands in its file: its words, a short mark that changes when the words do, and what is still blank. */
+const readDoc = (file) => {
+  try {
+    const text = fs.readFileSync(file, 'utf8');
+    if (!text.trim()) return null;
+    return {
+      text,
+      version: crypto.createHash('sha256').update(text).digest('hex').slice(0, 12),
+      updated: (text.match(/^Last updated:\s*(.+)$/m) || [])[1]?.trim() || '',
+      blanks: [...new Set(text.match(/\[\[[^\]]+\]\]/g) || [])],
+    };
+  } catch {
+    return null;
+  }
+};
+const termsDoc = () => readDoc(TERMS_FILE);
+const privacyDoc = () => readDoc(PRIVACY_FILE);
+/** Everything still blank in either, which keeps them from being posted. */
+const legalBlanks = () => [...new Set([...(termsDoc()?.blanks ?? []), ...(privacyDoc()?.blanks ?? [])])];
+const termsOn = () => setting('terms_on') !== '0' && !!termsDoc() && legalBlanks().length === 0;
+/** Answers a request to make an account that did not agree to the terms, while they are on. True when it was refused. */
+const termsMissing = (req, res) => {
+  // Each has a box of its own, and both are needed.
+  if (!termsOn() || (req.body?.terms === true && (!privacyDoc() || req.body?.privacy === true))) return false;
+  res.status(400).json({ error: privacyDoc() ? 'Tick both boxes, to agree to the Terms of Service and to the Privacy Policy.' : 'Tick the box to agree to the Terms of Service.' });
+  return true;
+};
+/** Writes down that someone agreed to the terms while making their account, and which wording it was. */
+const noteTerms = (userId, body) => {
+  if (!userId || !termsOn()) return;
+  const now = new Date().toISOString();
+  if (body?.terms === true) run('UPDATE users SET terms_accepted_at=?, terms_version=? WHERE id=?', now, termsDoc().version, userId);
+  if (body?.privacy === true && privacyDoc()) run('UPDATE users SET privacy_accepted_at=?, privacy_version=? WHERE id=?', now, privacyDoc().version, userId);
+};
+
 /** Confirmation by email only works while email can be sent. */
 const registrationOpen = () => registrationMode() === 'open' || (registrationMode() === 'verify' && mailerStatus().configured);
 
@@ -222,6 +272,9 @@ const registrationOpen = () => registrationMode() === 'open' || (registrationMod
 const signups = new Map();
 const SIGNUP_LIMIT = 5;
 const SIGNUP_WINDOW_MS = 60 * 60_000;
+// Questions sent to the administrators by people who have no account yet.
+const questions = new Map();
+const QUESTION_LIMIT = 5;
 function tooManySignups(ip) {
   const recent = (signups.get(ip) || []).filter((t) => Date.now() - t < SIGNUP_WINDOW_MS);
   signups.set(ip, recent);
@@ -453,6 +506,7 @@ export function mountAuth(app) {
     if (!validEmail(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
     const problem = passwordProblem(req.body.password);
     if (problem) return res.status(400).json({ error: problem });
+    if (termsMissing(req, res)) return;
 
     const existing = get('SELECT id, status FROM users WHERE email=?', email);
     if (registrationMode() === 'open') {
@@ -467,6 +521,8 @@ export function mountAuth(app) {
         return existing.id;
       });
       signups.get(req.ip).push(Date.now());
+      noteUnderstood(userId, req.body);
+      noteTerms(userId, req.body);
       startSession(req, res, userId);
       return res.json({ ok: true, user: userOut(get('SELECT * FROM users WHERE id=?', userId)) });
     }
@@ -480,6 +536,8 @@ export function mountAuth(app) {
       else
         run("INSERT INTO users (email, name, password_hash, status, confirm_token_hash, confirm_expires_at, paid) VALUES (?,?,?,'pending',?,?,1)",
           email, name, hashPassword(str(req.body.password)), sha256(token), expires);
+      noteUnderstood(get('SELECT id FROM users WHERE email=?', email)?.id, req.body);
+      noteTerms(get('SELECT id FROM users WHERE email=?', email)?.id, req.body);
       const base = process.env.PP_PUBLIC_URL || `${req.protocol}://${req.headers.host}`;
       sendMail({
         to: email,
@@ -557,12 +615,15 @@ export function mountAuth(app) {
     if (name.length > 80) return res.status(400).json({ error: 'Keep your name under 80 characters.' });
     const problem = passwordProblem(req.body.password);
     if (problem) return res.status(400).json({ error: problem });
+    if (termsMissing(req, res)) return;
     tx(() => {
       run("UPDATE users SET name=?, password_hash=?, status='active', must_change_password=0, confirm_token_hash=NULL, confirm_expires_at=NULL WHERE id=?", name, hashPassword(str(req.body.password)), u.id);
       run("INSERT INTO memberships (user_id, owner_id, role) VALUES (?,?,'owner')", u.id, createWorkspace(`${name}'s workspace`));
       // Opening the link shows the address is theirs, so teams it was invited to are theirs to open.
       claimAll(u.id, u.email);
     });
+    noteUnderstood(u.id, req.body);
+    noteTerms(u.id, req.body);
     startSession(req, res, u.id);
     res.json({ ok: true, user: userOut(get('SELECT * FROM users WHERE id=?', u.id)) });
   });
@@ -594,6 +655,7 @@ export function mountAuth(app) {
     if (name.length > 80) return res.status(400).json({ error: 'Keep your name under 80 characters.' });
     const problem = passwordProblem(req.body.password);
     if (problem) return res.status(400).json({ error: problem });
+    if (termsMissing(req, res)) return;
     const userId = tx(() => {
       let id;
       if (existing) {
@@ -607,8 +669,35 @@ export function mountAuth(app) {
       else if (orgOnly && !existing) run('UPDATE users SET paid=0 WHERE id=?', id);
       return id;
     });
+    noteUnderstood(userId, req.body);
+    noteTerms(userId, req.body);
     startSession(req, res, userId);
     res.json({ ok: true, user: userOut(get('SELECT * FROM users WHERE id=?', userId)) });
+  });
+
+  // --- A question for the administrators from someone who has not made their account yet ---
+  // Anyone can send one, so it is kept short, and only a few an hour are taken from one place.
+  app.post('/api/auth/ask', (req, res) => {
+    const email = normEmail(req.body.email);
+    const name = str(req.body.name, 80).trim();
+    const message = str(req.body.message, 2000).trim();
+    if (!validEmail(email)) return res.status(400).json({ error: 'Enter your email address, so the administrator can write back.' });
+    if (!message) return res.status(400).json({ error: 'Write your question.' });
+    const recent = (questions.get(req.ip) || []).filter((t) => Date.now() - t < SIGNUP_WINDOW_MS);
+    if (recent.length >= QUESTION_LIMIT) return res.status(429).json({ error: 'That is a lot of questions from here. Try again in an hour.' });
+    questions.set(req.ip, [...recent, Date.now()]);
+    const who = name ? `${name} (${email})` : email;
+    const admins = all("SELECT * FROM users WHERE status='active'").filter(isSystemAdmin);
+    for (const a of admins) {
+      notify(a.id, { kind: 'signup-question', title: `A question from ${who}, before signing up as a coach`, body: `${message}\n\nWrite back to ${email}.` });
+      sendMail({
+        to: a.email,
+        replyTo: email,
+        subject: `Dime Coach: a question from ${name || email} before signing up`,
+        text: `${who} was shown the notice that Dime Coach is still a work in progress while making a coach account, and has a question:\n\n${message}\n\nReply to this email to write back to ${email}.`,
+      });
+    }
+    res.json({ ok: true });
   });
 
   // --- A link to a video in a team's Filmroom, made by the system administrator to be passed around (filmLinks.js) ---
@@ -632,6 +721,7 @@ export function mountAuth(app) {
       if (!validEmail(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
       const problem = passwordProblem(req.body.password);
       if (problem) return res.status(400).json({ error: problem });
+      if (termsMissing(req, res)) return;
       if (tooManySignups(req.ip)) return res.status(429).json({ error: 'Too many new accounts from here. Try again in an hour.' });
       if (get('SELECT id FROM users WHERE email=?', email)) return res.status(409).json({ error: 'There is already an account with that email. Sign in with it instead.' });
       // Nothing shows this address is theirs, so one that an invitation is waiting for is left for the invitation.
@@ -642,10 +732,21 @@ export function mountAuth(app) {
         return made;
       });
       signups.get(req.ip).push(Date.now());
+      noteTerms(id, req.body);
       startSession(req, res, id);
       user = get('SELECT * FROM users WHERE id=?', id);
     }
     res.json({ ok: true, ...claimFilmLink(found, user) });
+  });
+
+  // The Terms of Service, for anyone, once they are switched on. Until then there is nothing to read here.
+  app.get('/api/auth/terms', (_req, res) => {
+    const doc = termsOn() ? termsDoc() : null;
+    res.json(doc ? { on: true, updated: doc.updated, version: doc.version, text: doc.text, privacy: !!privacyDoc() } : { on: false });
+  });
+  app.get('/api/auth/privacy', (_req, res) => {
+    const doc = termsOn() ? privacyDoc() : null;
+    res.json(doc ? { on: true, updated: doc.updated, version: doc.version, text: doc.text } : { on: false });
   });
 
   // --- Everything below this line needs a signed-in user ---------------------
@@ -731,6 +832,10 @@ export function mountAuth(app) {
     keyboard_access: setting('keyboard_access') === '1',
     play_import: setting('play_import') === '1',
     coach_library: coachLibraryShown(),
+    terms_on: termsOn(),
+    terms_found: !!termsDoc(),
+    terms_blanks: legalBlanks(),
+    privacy_found: !!privacyDoc(),
     registration_open: registrationOpen(),
     mailer: mailerStatus(),
     unsent_emails: get('SELECT COUNT(*) AS n FROM outbox WHERE sent_at IS NULL').n,
@@ -1225,10 +1330,25 @@ export function mountAuth(app) {
     const rows = all(`SELECT date(o.created_at, ?) AS day, COUNT(*) AS n, SUM(o.sent_at IS NULL) AS unsent ${from} GROUP BY day ORDER BY day DESC`, shift, ...args);
     res.json({ days: rows.map((d) => ({ day: d.day, count: d.n, unsent: d.unsent || 0 })) });
   });
+  // The terms as they stand in the file, posted or not, for the system administrator to read over.
+  app.get('/api/admin/terms', admin, (_req, res) => {
+    const doc = termsDoc();
+    res.json(doc ? { on: termsOn(), ...doc, privacy: !!privacyDoc() } : { on: false });
+  });
+  app.get('/api/admin/privacy', admin, (_req, res) => {
+    const doc = privacyDoc();
+    res.json(doc ? { on: termsOn(), ...doc } : { on: false });
+  });
   app.put('/api/admin/settings', admin, (req, res) => {
     if (typeof req.body.keyboard_access === 'boolean') setSetting('keyboard_access', req.body.keyboard_access ? '1' : '0');
     if (typeof req.body.play_import === 'boolean') setSetting('play_import', req.body.play_import ? '1' : '0');
     if (typeof req.body.coach_library === 'boolean') setSetting('coach_library', req.body.coach_library ? '1' : '0');
+    if (typeof req.body.terms_on === 'boolean') {
+      const doc = termsDoc();
+      if (req.body.terms_on && !doc) return res.status(400).json({ error: 'There are no Terms of Service to show: docs/terms-of-service.md was not found.' });
+      if (req.body.terms_on && legalBlanks().length) return res.status(400).json({ error: `The Terms of Service or the Privacy Policy still have blanks to fill in: ${legalBlanks().join(', ')}.` });
+      setSetting('terms_on', req.body.terms_on ? '1' : '0');
+    }
     const mode = typeof req.body.registration_enabled === 'boolean' ? (req.body.registration_enabled ? 'verify' : 'closed') : req.body.registration_mode;
     if (mode !== undefined) {
       if (!['closed', 'open', 'verify'].includes(mode)) return res.status(400).json({ error: 'Choose how people sign up.' });

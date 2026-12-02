@@ -29134,3 +29134,98 @@ body {
     width: 20px;
   }
 }
+
+/* The open step is outlined in the same green as the open step in the animation box. */
+.step-thumb.on {
+  border-color: var(--accent-edge);
+}
+
+/* ---------- Making a coach's account: what they are told first ---------- */
+.coach-notice p {
+  margin: 0 0 10px;
+}
+.coach-notice ul {
+  margin: 0 0 14px;
+  padding-left: 20px;
+}
+.coach-notice li {
+  margin-bottom: 4px;
+}
+.coach-notice-sent {
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--ok-soft);
+}
+
+/* ---------- The Terms of Service: the page they are read on, the box ticked to agree, and their switch ---------- */
+.terms-page {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 28px 20px 80px;
+}
+.terms-back {
+  margin: 0 0 18px;
+  font-size: 0.9rem;
+}
+.terms-draft {
+  margin: 0 0 20px;
+  padding: 10px 14px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.terms-text {
+  line-height: 1.6;
+}
+.terms-text h1 {
+  margin: 0 0 6px;
+  font-size: 1.9rem;
+}
+.terms-text h2 {
+  margin: 30px 0 8px;
+  font-size: 1.25rem;
+}
+.terms-text h3 {
+  margin: 20px 0 6px;
+  font-size: 1.02rem;
+}
+.terms-text p {
+  margin: 0 0 12px;
+}
+.terms-text ul {
+  margin: 0 0 14px;
+  padding-left: 22px;
+}
+.terms-text li {
+  margin-bottom: 5px;
+}
+.terms-agree {
+  align-items: flex-start;
+  font-size: 0.92rem;
+}
+.terms-agree input {
+  margin-top: 3px;
+}
+.reg-terms {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.reg-terms h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+.reg-terms p {
+  margin: 8px 0 0;
+}
+
+.terms-back {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.terms-agree-set {
+  display: grid;
+  gap: 8px;
+}

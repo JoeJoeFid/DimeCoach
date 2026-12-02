@@ -1334,6 +1334,16 @@ export interface TeamContacts {
   warning?: string;
 }
 type ContactFields = Pick<TeamContact, 'name' | 'email' | 'kind' | 'player_ids'>;
+/** The Terms of Service: their words, once they are switched on (or, for a system administrator, as a draft). */
+export interface TermsDoc {
+  on: boolean;
+  updated?: string;
+  version?: string;
+  text?: string;
+  blanks?: string[];
+  /** With the terms: whether there is a Privacy Policy to read beside them. */
+  privacy?: boolean;
+}
 export interface AdminSettings {
   registration_mode: 'closed' | 'open' | 'verify';
   keyboard_access: boolean;
@@ -1341,6 +1351,12 @@ export interface AdminSettings {
   play_import: boolean;
   /** Whether the coach library is shown to everyone. */
   coach_library: boolean;
+  /** Whether people making an account are asked to agree to the Terms of Service. */
+  terms_on: boolean;
+  /** Whether the file of terms is there at all, and what in it is still blank. They cannot be switched on with blanks. */
+  terms_found: boolean;
+  terms_blanks: string[];
+  privacy_found: boolean;
   registration_enabled: boolean;
   registration_open: boolean;
   mailer: { configured: boolean; transport: string };
@@ -1363,15 +1379,17 @@ export const api = {
   pushSubscribe: (sub: { endpoint: string; keys: { p256dh: string; auth: string } }) => req<{ ok: true }>('POST', '/push/subscribe', sub),
   pushUnsubscribe: (endpoint: string) => req<{ ok: true }>('POST', '/push/unsubscribe', { endpoint }),
   pushTest: () => req<{ ok: true; devices: number }>('POST', '/push/test', {}),
-  register: (b: { name: string; first_name?: string; last_name?: string; email: string; password: string }) => req<{ ok: true; user?: User }>('POST', '/auth/register', b),
+  /** A question for the administrators from someone still making their account. */
+  askAdmin: (b: { email: string; name?: string; message: string }) => req<{ ok: true }>('POST', '/auth/ask', b),
+  register: (b: { name: string; first_name?: string; last_name?: string; email: string; password: string; understood?: boolean; terms?: boolean; privacy?: boolean }) => req<{ ok: true; user?: User }>('POST', '/auth/register', b),
   confirm: (token: string) => req('POST', '/auth/confirm', { token }),
   forgotPassword: (email: string) => req<{ ok: true; minutes: number }>('POST', '/auth/forgot', { email }),
   resetCheck: (token: string) => req<{ ok: true; email: string }>('GET', `/auth/reset?token=${encodeURIComponent(token)}`),
   resetPassword: (token: string, password: string) => req<{ user: User }>('POST', '/auth/reset', { token, password }),
   welcomeInfo: (token: string) => req<{ name: string; first_name?: string; last_name?: string; email: string }>('GET', `/auth/welcome?token=${encodeURIComponent(token)}`),
-  acceptWelcome: (b: { token: string; name: string; first_name?: string; last_name?: string; password: string }) => req<{ ok: true; user: User }>('POST', '/auth/welcome', b),
+  acceptWelcome: (b: { token: string; name: string; first_name?: string; last_name?: string; password: string; understood?: boolean; terms?: boolean; privacy?: boolean }) => req<{ ok: true; user: User }>('POST', '/auth/welcome', b),
   inviteInfo: (token: string) => req<InviteInfo>('GET', `/auth/invite?token=${encodeURIComponent(token)}`),
-  acceptTeamInvite: (b: { token: string; name?: string; first_name?: string; last_name?: string; password?: string }) => req<{ ok: true; existing?: boolean; user?: User }>('POST', '/auth/invite/accept', b),
+  acceptTeamInvite: (b: { token: string; name?: string; first_name?: string; last_name?: string; password?: string; understood?: boolean; terms?: boolean; privacy?: boolean }) => req<{ ok: true; existing?: boolean; user?: User }>('POST', '/auth/invite/accept', b),
   savePrefs: (prefs: { heat_color?: string | null; tour_done?: boolean; play_intro_done?: boolean; mention_email_off?: boolean; message_email_off?: boolean; hide_in_to?: boolean }) => req<{ user: User }>('PUT', '/auth/prefs', prefs),
   setName: (name: string, parts?: { first: string; last: string }) => req<{ user: User }>('PUT', '/auth/profile', { name, first_name: parts?.first, last_name: parts?.last }),
   changePassword: (current: string, next: string) => req<{ user: User }>('POST', '/auth/password', { current, next }),
@@ -1383,6 +1401,10 @@ export const api = {
   adminUpdateUser: (id: number, b: { can_import?: boolean; paid?: boolean; plan_id?: number | null; status?: 'active' | 'disabled'; password?: string }) =>
     req<AdminUser>('PUT', `/admin/users/${id}`, b),
   adminSettings: () => req<AdminSettings>('GET', '/admin/settings'),
+  terms: () => req<TermsDoc>('GET', '/auth/terms'),
+  adminTerms: () => req<TermsDoc>('GET', '/admin/terms'),
+  privacy: () => req<TermsDoc>('GET', '/auth/privacy'),
+  adminPrivacy: () => req<TermsDoc>('GET', '/admin/privacy'),
   system: () => req<SystemState>('GET', '/system'),
   systemPresence: () => req<Record<string, 'active' | 'inactive' | 'out'>>('GET', '/system/presence'),
   /** Says this person has just clicked or typed, so they count as active. */
@@ -1441,7 +1463,7 @@ export const api = {
   /** What a link to a video is to. Open to someone not signed in. */
   filmLinkInfo: (token: string) => req<{ team: string; title: string; kind: FilmShare['kind']; by: string }>('GET', `/auth/film-link?token=${encodeURIComponent(token)}`),
   /** Comes in by a link: as whoever is signed in, or by making an account with a name, an address and a password. */
-  openFilmLink: (b: { token: string; name?: string; email?: string; password?: string }) => req<{ ok: true; team_id: number; coach: boolean; share: number }>('POST', '/auth/film-link', b),
+  openFilmLink: (b: { token: string; name?: string; email?: string; password?: string; terms?: boolean; privacy?: boolean }) => req<{ ok: true; team_id: number; coach: boolean; share: number }>('POST', '/auth/film-link', b),
   /** What has been shared with the person signed in, from one team. */
   sharedFilm: (teamId: number) => req<SharedFilm[]>('GET', `/family/film?team_id=${teamId}`),
   watchedShare: (id: number) => req<{ ok: true }>('POST', `/family/film/${id}/watched`),
@@ -1675,7 +1697,7 @@ export const api = {
   addTier: (b: { name: string; features: Partial<Record<FeatureKey, boolean>> }) => req<TierList>('POST', '/system/tiers', b),
   updateTier: (id: number, b: { name?: string; features?: Partial<Record<FeatureKey, boolean>> }) => req<TierList>('PUT', `/system/tiers/${id}`, b),
   deleteTier: (id: number) => req<TierList>('DELETE', `/system/tiers/${id}`),
-  adminSetSettings: (b: { registration_mode?: AdminSettings['registration_mode']; keyboard_access?: boolean; play_import?: boolean; coach_library?: boolean }) => req<AdminSettings>('PUT', '/admin/settings', b),
+  adminSetSettings: (b: { registration_mode?: AdminSettings['registration_mode']; keyboard_access?: boolean; play_import?: boolean; coach_library?: boolean; terms_on?: boolean }) => req<AdminSettings>('PUT', '/admin/settings', b),
   mailRules: () => req<MailRules>('GET', '/admin/mail-rules'),
   addMailRule: (d: MailRuleDraft) => req<MailRules>('POST', '/admin/mail-rules', d),
   updateMailRule: (id: number, d: MailRuleDraft | { enabled: boolean }) => req<MailRules>('PUT', `/admin/mail-rules/${id}`, d),

@@ -30,6 +30,7 @@ import { MessageSettings } from './components/Inbox';
 import CoachLibraryPage from './pages/CoachLibrary';
 import CommunityPage, { ORG_NAV, ORG_SEEN_EVENT, type OrgSeen, type OrgTop } from './pages/Community';
 import OrgPublic from './pages/OrgPublic';
+import Terms from './pages/Terms';
 import SignUpForm from './pages/SignUpForm';
 import SharedPlan from './pages/SharedPlan';
 import SharedItem from './pages/SharedItem';
@@ -242,8 +243,11 @@ export default function App() {
   if (!auth) return <div className="page muted">Loading…</div>;
 
   let view;
+  // The Terms of Service and the Privacy Policy are for anyone to read, signed in or not.
+  if (/^\/terms\/?$/.test(pathname)) view = <Terms />;
+  else if (/^\/privacy\/?$/.test(pathname)) view = <Terms which="privacy" />;
   // An organization's public schedule is for anyone, signed in or not.
-  if (/^\/o\/[^/]+\/?$/.test(pathname))
+  else if (/^\/o\/[^/]+\/?$/.test(pathname))
     view = (
       <Routes>
         <Route path="/o/:slug" element={<OrgPublic />} />

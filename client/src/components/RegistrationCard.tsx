@@ -59,6 +59,41 @@ export default function RegistrationCard({ settings, run }: { settings: AdminSet
           Send me a test email
         </button>
       )}
+      {/* The Terms of Service: off until they have been read over and their blanks filled in. */}
+      <div className="reg-terms">
+        <h3>Terms of Service and Privacy Policy</h3>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={settings.terms_on}
+            disabled={!settings.terms_on && (!settings.terms_found || settings.terms_blanks.length > 0)}
+            onChange={(e) => run(() => api.adminSetSettings({ terms_on: e.target.checked }), e.target.checked ? 'The Terms of Service and the Privacy Policy are posted, and everyone making an account is asked to agree to them.' : 'The Terms of Service and the Privacy Policy are put away.')}
+          />
+          <span>Post the Terms of Service and the Privacy Policy, and ask everyone making an account to agree to them</span>
+        </label>
+        <p className="muted small">
+          {!settings.terms_found
+            ? 'No terms were found. They are kept in docs/terms-of-service.md.'
+            : settings.terms_blanks.length > 0
+              ? `They cannot be posted yet: ${settings.terms_blanks.length} ${settings.terms_blanks.length === 1 ? 'blank is' : 'blanks are'} still to fill in, in docs/terms-of-service.md or docs/privacy-policy.md (${settings.terms_blanks.join(', ')}).`
+              : settings.terms_on
+                ? 'Anyone can read them, and everyone making an account ticks a box for each. People who already have an account are not asked.'
+                : 'They are put away: nobody is asked to agree, and only a system administrator can read them.'}{' '}
+          {settings.terms_found && (
+            <a href="/terms" target="_blank" rel="noopener">
+              {settings.terms_on ? 'Read the terms' : 'Read the draft terms'}
+            </a>
+          )}
+          {settings.privacy_found && (
+            <>
+              {' · '}
+              <a href="/privacy" target="_blank" rel="noopener">
+                {settings.terms_on ? 'Read the privacy policy' : 'Read the draft privacy policy'}
+              </a>
+            </>
+          )}
+        </p>
+      </div>
     </div>
   );
 }
