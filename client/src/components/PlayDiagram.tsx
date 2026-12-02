@@ -544,7 +544,15 @@ export function MarkShape({ mark, selected, court }: { mark: PlayMark; selected?
         <Ball court={court} />
       </g>
     );
-  if (mark.type === 'cone') return <path className={cls} transform={turn} d={`M ${mark.x} ${mark.y - k} L ${mark.x + 0.9 * k} ${mark.y + 0.8 * k} L ${mark.x - 0.9 * k} ${mark.y + 0.8 * k} Z`} />;
+  if (mark.type === 'cone')
+    return (
+      // A training cone seen from the side: a flat foot, a tapering body with a rounded top, and a white band round it.
+      <g className={cls} transform={`${turn ?? ''} translate(${mark.x} ${mark.y})${k !== 1 ? ` scale(${k})` : ''}`}>
+        <rect className="cone-foot" x={-1.08} y={0.6} width={2.16} height={0.34} rx={0.13} />
+        <path className="cone-body" d="M -0.74 0.6 L -0.17 -0.98 Q 0 -1.14 0.17 -0.98 L 0.74 0.6 Z" />
+        <path className="cone-band" d="M -0.43 -0.27 L 0.43 -0.27 L 0.55 0.07 L -0.55 0.07 Z" />
+      </g>
+    );
   if (mark.type === 'text') {
     const box = textBox(mark);
     return (

@@ -1183,8 +1183,10 @@ export default function PlayEditor() {
                 ))}
                 <option value={NEW_CATEGORY}>+ New category…</option>
               </select>
-                <button type="button" className="btn small" title="About this play, and its tags" onClick={() => setDetails(true)}>
-                  More details
+                <button type="button" className="btn small icon-btn bar-play-more" aria-label="More details: about this play, and its tags" title="More details: about this play, and its tags" onClick={() => setDetails(true)}>
+                  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M6 3.500h9l4 4v13H6zM14.500 3.500v4.500H19M9 12.500h7M9 16h7" />
+                  </svg>
                 </button>
               </div>
             </div>

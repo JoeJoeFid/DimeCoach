@@ -28856,3 +28856,31 @@ body {
     max-height: calc(100vh - 250px);
   }
 }
+
+/* A cone looks like one: a darker foot under the body, and a white band round it. */
+.play-mark.cone .cone-foot {
+  fill: #d98200;
+}
+.play-mark.cone .cone-band {
+  fill: #fff;
+  stroke: none;
+}
+/* The play's name and category take a little less of the bar, and the rest of its details are behind a small picture of a page. */
+@media (min-width: 1101px) {
+  .builder-mid .bar-play {
+    flex: 0 0 190px;
+    min-width: 0;
+  }
+  .builder-mid .bar-play-row {
+    flex-wrap: nowrap;
+  }
+  .builder-mid .bar-play-row select.input {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+.bar-play-row .btn.bar-play-more {
+  flex: none;
+  min-height: 36px;
+  padding: 0 9px;
+}
