@@ -51,6 +51,9 @@ type Insight = 'history' | 'time' | 'attention';
 function LiveNow({ teamId, box }: { teamId: number; /** The box in the dashboard's second row: always there, and quiet when nothing is going out. */ box?: boolean }) {
   const [live, setLive] = useState<GameStream[]>([]);
   const [watching, setWatching] = useState(false);
+  // A basketball team's box is an arena with the lights on, waiting for a game.
+  const { sport } = useApp();
+  const hoops = /basketball/i.test(sport?.name || '');
   useEffect(() => {
     setLive([]);
     let gone = false;
@@ -66,7 +69,21 @@ function LiveNow({ teamId, box }: { teamId: number; /** The box in the dashboard
     };
   }, [teamId]);
   if (live.length === 0)
-    return box ? (
+    return box && hoops ? (
+      <section className="card cx-card fam-now dash-broadcast bc-court" aria-label="Broadcast">
+        <BroadcastHead />
+        <div className="bc-court-quiet">
+          <span className="bc-court-play" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+              <path d="M8 5.500v13l11-6.500Z" />
+            </svg>
+          </span>
+          <strong>Nothing is live right now.</strong>
+          <span className="bc-court-rule" aria-hidden="true" />
+          <span className="bc-court-note">A game's video shows here the moment someone starts broadcasting.</span>
+        </div>
+      </section>
+    ) : box ? (
       <section className="card cx-card fam-now dash-broadcast" aria-label="Broadcast">
         <BroadcastHead />
         <BroadcastQuiet title="Nothing is live right now.">

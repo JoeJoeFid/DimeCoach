@@ -29978,3 +29978,74 @@ body {
 .team-record-row .muted {
   font-size: 0.86rem;
 }
+
+/* ---------- Dashboard, broadcast box of a basketball team with nothing live: an arena with the lights on ---------- */
+/* The photograph is dark, so the box is dark in either theme, with white words. */
+.dash-row > .dash-broadcast.bc-court {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 300px;
+  border-color: #26262a;
+  background:
+    linear-gradient(180deg, rgba(12, 12, 14, 0.82) 0%, rgba(12, 12, 14, 0.25) 26%, rgba(12, 12, 14, 0.2) 48%, rgba(12, 12, 14, 0.9) 72%, #0c0c0e 100%),
+    url('/media/court.webp') center 30% / cover no-repeat,
+    #0c0c0e;
+  color: #fff;
+}
+.dash-broadcast.bc-court .cx-card-head h2 {
+  color: #fff;
+}
+.bc-court-quiet {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.bc-court-play {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 66px;
+  height: 44px;
+  margin: 26px 0 auto;
+  border: 2px solid #d2f24b;
+  border-radius: 11px;
+  background: rgba(12, 12, 14, 0.62);
+  color: #d2f24b;
+  box-shadow: 0 0 22px rgba(210, 242, 75, 0.28);
+}
+.bc-court-quiet strong {
+  max-width: 9em;
+  margin-top: 26px;
+  font-family: var(--display);
+  font-size: 1.9rem;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 0.98;
+  text-transform: uppercase;
+}
+.bc-court-rule {
+  width: 54px;
+  height: 4px;
+  margin: 8px 0 10px;
+  border-radius: 2px;
+  background: #e5484d;
+  transform: skewX(-14deg);
+}
+.bc-court-note {
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 0.92rem;
+  font-style: italic;
+  line-height: 1.4;
+}
+/* The big card's lighter buttons are solid, so nothing shows through them. */
+.tl-focus.tl-next .tl-actions .btn:not(.primary) {
+  background: #f7fbdf;
+  border-color: rgba(21, 27, 0, 0.16);
+  color: #151b00;
+}
+.tl-focus.tl-next .tl-actions .btn:not(.primary):hover {
+  background: #fff;
+}
