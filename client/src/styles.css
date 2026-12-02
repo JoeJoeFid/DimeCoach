@@ -29677,3 +29677,148 @@ body {
 .bc-pick-none p {
   margin: 0;
 }
+
+/* Left menu: the lines sit a little closer together, and so do the groups. */
+.sidebar .side-nav a {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+@media (min-width: 901px) {
+  .sidebar .nav-group {
+    margin-top: 7px;
+    padding-top: 9px;
+  }
+}
+
+/* ---------- The tall slanted letters: the team's name, and the heading of each box on the dashboard ---------- */
+:root {
+  --display: 'Barlow Condensed', 'Arial Narrow', var(--sans);
+}
+.team-title {
+  gap: 4px 14px;
+  font-family: var(--display);
+  font-size: 3.5rem;
+  font-style: italic;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1;
+  text-transform: uppercase;
+}
+/* The season stands after a slanted bar of the loud color. */
+.team-title-season {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 1.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+.team-title-season::before {
+  content: '';
+  flex: none;
+  width: 4px;
+  height: 1.55em;
+  border-radius: 2px;
+  background: var(--accent-edge);
+  transform: skewX(-14deg);
+}
+/* The record: dark letters on a slanted box of the loud color. */
+.team-title .team-record {
+  font-style: normal;
+  text-transform: none;
+}
+.team-record-btn {
+  position: relative;
+  isolation: isolate;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 18px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: var(--accent-ink);
+  font-family: var(--display);
+  font-size: 1.6rem;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+}
+.team-record-btn::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border: 1px solid var(--accent-edge);
+  border-radius: 5px;
+  background: var(--accent);
+  transform: skewX(-14deg);
+}
+.team-record-word {
+  font-family: var(--display);
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--accent-ink);
+}
+@media (max-width: 720px) {
+  .team-title {
+    font-size: 2.5rem;
+  }
+  .team-title-season {
+    gap: 10px;
+    font-size: 1.3rem;
+  }
+  .team-record-btn {
+    font-size: 1.3rem;
+  }
+}
+/* Dashboard: every box's heading is the same letters at the same size, with its picture before it. */
+.dash-quick h2,
+.dash-broadcast .cx-card-head h2,
+.dash-news .card-head h2,
+.insights-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.7rem;
+  font-style: italic;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.dash-quick h2,
+.dash-broadcast .cx-card-head {
+  margin-bottom: 14px;
+}
+.tile-ico,
+.dash-broadcast .fam-ico {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  transform: none;
+}
+.tile-ico {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.card:hover > .cx-card-head .dash-broadcast-ico,
+.dash-broadcast:hover > .cx-card-head .fam-ico {
+  transform: none;
+}
+.news-ico {
+  flex: none;
+  color: var(--danger);
+}
+/* The announcements box gives some of its width to the two beside it. */
+@media (min-width: 1001px) {
+  .dash-row {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.2fr) minmax(0, 2.1fr);
+  }
+}

@@ -488,7 +488,14 @@ export default function Dashboard() {
         <LiveNow teamId={teamId} box />
         <Announcements teamId={teamId} />
         <section className="card dash-quick" aria-label="Quick actions">
-          <h2>Quick actions</h2>
+          <h2>
+            <span className="tile-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" stroke="currentColor" strokeWidth="1.200" strokeLinejoin="round">
+                <path d="M13.500 2.500 5 13.500h5.500l-1 8 8.500-11h-5.500Z" />
+              </svg>
+            </span>
+            Quick actions
+          </h2>
           <div className="quick-tiles">
             {/* Straight into a new one, not the list of them. */}
             <Link className="quick-tile" to="/practices?new=1">
@@ -522,6 +529,11 @@ export default function Dashboard() {
         <section className="card insights" aria-label="Practice insights">
           <div className="insights-head">
             <h2>
+              <span className="tile-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.600" strokeLinecap="round">
+                  <path d="M6 20v-5M12 20V9M18 20V4" />
+                </svg>
+              </span>
               Practice insights
             </h2>
             <div className="dash-controls">
@@ -711,7 +723,13 @@ function Announcements({ teamId }: { teamId: number }) {
   return (
     <section className="card dash-news" aria-label="Announcements">
       <div className="card-head">
-        <h2>Announcements</h2>
+        <h2>
+          <svg className="news-ico" viewBox="0 0 24 24" width="26" height="26" fill="currentColor" stroke="currentColor" strokeWidth="1.400" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3.500 9.500v5h3.500l8.500 4.500V5L7 9.500Z" />
+            <path d="M18.500 9.200a4 4 0 0 1 0 5.600M7.500 14.500l1 5.500h2.800l-1-4.800" fill="none" strokeWidth="1.900" />
+          </svg>
+          Announcements
+        </h2>
         <Link className="link small" to="/teams?tab=access&view=messages">
           All announcements →
         </Link>
