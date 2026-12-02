@@ -193,7 +193,8 @@ export default function PlayEditor() {
   const [noting, setNoting] = useState(false);
   useEffect(() => setNoting(false), [step]);
   // On a phone the details are one line until asked for, so the court comes first.
-  const [headOpen, setHeadOpen] = useState(false);
+  /** The rest of what the play is, about it and its tags, open in a box of its own. */
+  const [details, setDetails] = useState(false);
   /** A tool being dragged from the palette: which one, and where the pointer is on the page. */
   const [carry, setCarry] = useState<{ tool: Tool; x: number; y: number } | null>(null);
   const carrying = useRef<{ tool: Tool; x: number; y: number; active: boolean } | null>(null);
@@ -979,51 +980,12 @@ export default function PlayEditor() {
         </div>
       </div>
       {error && <p className="error">{error}</p>}
-
-      {/* One box across the top: what the play is on the left, and the court or field it is drawn on, on the right. */}
-      <div className={`card play-card play-setup ${headOpen ? 'open' : ''}`}>
-        <button type="button" className="head-brief" onClick={() => setHeadOpen(!headOpen)} aria-expanded={headOpen}>
-          <span className="head-brief-text">
-            <strong>{play.name || 'Untitled play'}</strong>
-            <span className="muted">{[play.category, SURFACES[sport].find((v) => v.id === play.court)?.label].filter(Boolean).join(' · ')}</span>
-          </span>
-          <span className="head-brief-action">{headOpen ? 'Done' : 'Edit details'}</span>
-        </button>
-        <div className="play-head play-info">
-          <section className="play-info-part">
-            <h2>Play information</h2>
-            <div className="play-info-row">
-              <Field label="Play name" grow>
-                <input className="input" value={play.name} onChange={(e) => update({ name: e.target.value })} />
-              </Field>
-              <Field label="Category">
-                {/* A plain list, so every category is always offered. A text box with suggestions only
-                    offers the ones matching what is already typed, which hides the rest once one is chosen. */}
-                <select
-                  className="input"
-                  aria-label="Category"
-                  value={play.category}
-                  onChange={async (e) => {
-                    if (e.target.value !== NEW_CATEGORY) return update({ category: e.target.value });
-                    const name = (await promptDialog({ title: 'New category', confirmLabel: 'Use category' }))?.trim().slice(0, 60);
-                    if (!name) return;
-                    setCategories((cs) => (cs.includes(name) ? cs : [...cs, name]));
-                    update({ category: name });
-                  }}
-                >
-                  <option value="">No category</option>
-                  {[...new Set([...categories, ...(play.category ? [play.category] : [])])].map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                  <option value={NEW_CATEGORY}>+ New category…</option>
-                </select>
-              </Field>
-            <Field label="About this play" grow>
-              <textarea className="input" rows={1} placeholder="When to call it, what to look for" value={play.notes} onChange={(e) => update({ notes: e.target.value })} />
+      {details && (
+        <Modal title="More details" onClose={() => setDetails(false)}>
+          <div className="fields stack">
+            <Field label="About this play">
+              <textarea className="input" rows={4} placeholder="When to call it, what to look for" value={play.notes} onChange={(e) => update({ notes: e.target.value })} />
             </Field>
-            </div>
             <Field label="Tags, separated by commas">
               <input
                 className="input"
@@ -1035,9 +997,14 @@ export default function PlayEditor() {
                 }}
               />
             </Field>
-          </section>
-        </div>
-      </div>
+          </div>
+          <div className="modal-actions">
+            <button type="button" className="btn primary" onClick={() => setDetails(false)}>
+              Done
+            </button>
+          </div>
+        </Modal>
+      )}
 
       <div className="builder">
         <div className="builder-left">
@@ -1151,6 +1118,35 @@ export default function PlayEditor() {
                   Now click where it ends. Click a player or the basket to attach it there. Press Escape to cancel.
                 </p>
               )}
+            </div>
+            {/* What the play is called and filed under, beside the tools. On a wide screen it gives its place to the options for whatever is selected. */}
+            <div className="bar-play">
+              <input className="input bar-play-name" aria-label="Play name" placeholder="Play name" value={play.name} onChange={(e) => update({ name: e.target.value })} />
+              <div className="bar-play-row">
+              <select
+                className="input"
+                aria-label="Category"
+                value={play.category}
+                onChange={async (e) => {
+                  if (e.target.value !== NEW_CATEGORY) return update({ category: e.target.value });
+                  const name = (await promptDialog({ title: 'New category', confirmLabel: 'Use category' }))?.trim().slice(0, 60);
+                  if (!name) return;
+                  setCategories((cs) => (cs.includes(name) ? cs : [...cs, name]));
+                  update({ category: name });
+                }}
+              >
+                <option value="">No category</option>
+                {[...new Set([...categories, ...(play.category ? [play.category] : [])])].map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+                <option value={NEW_CATEGORY}>+ New category…</option>
+              </select>
+                <button type="button" className="btn small" title="About this play, and its tags" onClick={() => setDetails(true)}>
+                  More details
+                </button>
+              </div>
             </div>
             {/* Options for whatever is selected in the drawing. The space is always there, so the court does not jump. */}
             <div className="bar-selection">

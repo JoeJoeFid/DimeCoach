@@ -28703,3 +28703,80 @@ body {
 .play-head.play-info {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* ---------- Play designer: the play's name and category beside the tools ---------- */
+.bar-play {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.bar-play .input {
+  min-width: 0;
+}
+.bar-play-name {
+  flex: 1 1 180px;
+  font-weight: 650;
+}
+.bar-play-row {
+  display: flex;
+  flex: 1 1 240px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.bar-play-row select.input {
+  flex: 1 1 0;
+}
+.bar-play-row .btn {
+  flex: none;
+  white-space: nowrap;
+}
+@media (min-width: 1101px) {
+  .builder-mid .bar-play {
+    flex: 1 1 200px;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    justify-content: center;
+    min-width: 200px;
+    margin-top: 0;
+    padding: 0 0 0 14px;
+    border-top: none;
+    border-left: 1px solid var(--line);
+  }
+  .builder-mid .bar-play-name,
+  .builder-mid .bar-play-row {
+    flex: none;
+  }
+  /* With something selected, its options have this place; with nothing, the play's name does. */
+  .builder-mid .builder-bar:has(.bar-selection .selection:not(:empty)) .bar-play,
+  .builder-mid .bar-selection:has(.selection:empty) {
+    display: none;
+  }
+}
+
+/* In a narrow bar the category has a line to itself, with More details under it. */
+@media (min-width: 1101px) {
+  .builder-mid .bar-play {
+    gap: 6px;
+  }
+  .builder-mid .bar-play-row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .builder-mid .bar-play-row select.input {
+    flex: 1 1 130px;
+  }
+  .builder-mid .bar-play .input {
+    min-height: 36px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+  .builder-mid .bar-play-row .btn.small {
+    min-height: 30px;
+  }
+}
