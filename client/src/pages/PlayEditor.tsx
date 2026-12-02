@@ -39,7 +39,7 @@ import { beatsOf, describeLine, ordinal, sequenceOf, withOrder, withSequence, ty
 import { END, HOLD, carryForward, describeAnchor, followAnchor, nearestAnchor, sources, syncEnds, targets, withEnd } from '../playLogic';
 import Attachments from '../components/Attachments';
 import PlayIntro from '../components/PlayIntro';
-import { Field, Modal, MoreMenu, SaveState, ShareIcon } from '../components/bits';
+import { Field, InfoTip, Modal, MoreMenu, SaveState, ShareIcon } from '../components/bits';
 import { confirmDialog, promptDialog } from '../components/dialogs';
 import { deleteLater } from '../components/toasts';
 import { TAG_COLORS } from '../util';
@@ -81,6 +81,8 @@ const TOOLS: { id: Tool; label: string; hint: string; group: 'pointer' | 'mark' 
   { id: 'ellipse', label: 'Oval', hint: 'Drag onto the court to place an oval, then drag its corners to resize it.', group: 'shape' },
   { id: 'triangle', label: 'Triangle', hint: 'Drag onto the court to place a triangle, then drag its corners to reshape it.', group: 'shape' },
 ];
+/** Said on every tool when it is pointed at. */
+const MANY_HINT = 'Hold Shift to place several, one after another.';
 const LINE_KINDS: PlayLine['kind'][] = ['cut', 'pass', 'dribble', 'screen'];
 const SHAPE_KINDS: ShapeKind[] = ['rect', 'ellipse', 'triangle'];
 const isLineTool = (t: Tool): t is PlayLine['kind'] => (LINE_KINDS as string[]).includes(t);
@@ -200,6 +202,37 @@ export default function PlayEditor() {
   const carrying = useRef<{ tool: Tool; x: number; y: number; active: boolean } | null>(null);
   /** A click that ends a palette drag must not also pick the tool. */
   const skipClick = useRef(false);
+  /** Whether Shift is down, and whether something has been placed while it was: letting go then puts the tool away. */
+  const shiftHeld = useRef(false);
+  const placedMany = useRef(false);
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.key === 'Shift') shiftHeld.current = true;
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.key !== 'Shift') return;
+      shiftHeld.current = false;
+      if (placedMany.current) setTool('select');
+      placedMany.current = false;
+    };
+    const away = () => {
+      shiftHeld.current = false;
+      placedMany.current = false;
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', away);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', away);
+    };
+  }, []);
+  /** Something was just put on the court with a tool: the tool is put away, unless Shift is held to place more. */
+  const afterPlace = () => {
+    if (shiftHeld.current) placedMany.current = true;
+    else setTool('select');
+  };
   /** A line dropped from the palette whose far end still follows the pointer, waiting for a destination. */
   const [aim, setAim] = useState<string | null>(null);
   /** The area being dragged out with the pointer tool, as two opposite corners. */
@@ -522,7 +555,7 @@ export default function PlayEditor() {
       const shape = newShape(tool, p);
       setObjects((os) => [...os, shape]);
       setSelected(shape.id);
-      setTool('select');
+      afterPlace();
       return;
     }
     let label = '';
@@ -535,6 +568,7 @@ export default function PlayEditor() {
     const markId = newKey();
     setObjects((os) => [...os, { id: markId, type: tool, x: p[0], y: p[1], label }]);
     setSelected(markId);
+    afterPlace();
   };
   /**
    * Pressing on something already drawn. With the pointer tool it selects and starts a move.
@@ -699,6 +733,7 @@ export default function PlayEditor() {
       // Let go on a player, the ball, the basket or the end of another player's line, and the line ends there.
       const to = nearestAnchor(line.points[2] as Pt, targets(current(), play, d.id), line.from);
       if (to) setObjects((os) => os.map((o) => (o.id === d.id && isLine(o) ? { ...withEnd(o, 2, [to.x, to.y]), to: to.id } : o)), false);
+      afterPlace();
     }
     if (d.kind === 'handle' && d.index !== 1 && d.moved && line && isLine(line)) {
       const isStart = d.index === 0;
@@ -1052,7 +1087,6 @@ export default function PlayEditor() {
                 </div>
               </SortableContext>
             </DndContext>
-            {play.frames.length > 1 && <p className="muted small step-help">Drag a step to change the order.</p>}
           </div>
         </div>
 
@@ -1067,7 +1101,7 @@ export default function PlayEditor() {
           <div className="card builder-bar">
             <div className="bar-tools">
               <div className="toolbar" role="toolbar" aria-label="Drawing tools">
-                {(['pointer', 'mark', 'line', 'shape'] as const).map((g) => (
+                {(['mark', 'line', 'shape'] as const).map((g) => (
                   <div className="tool-group" key={g}>
                     {g === 'shape' && (
                       <ShapeMenu
@@ -1077,19 +1111,19 @@ export default function PlayEditor() {
                         onPick={(id) => {
                           if (skipClick.current) return;
                           if (aim) cancelAim();
-                          setTool(id);
+                          setTool(tool === id ? 'select' : id);
                         }}
                       />
                     )}
                     {tools.filter((t) => t.group === g && g !== 'shape').map((t) => (
-                      <button key={t.id} type="button" className={`tool ${tool === t.id ? 'on' : ''} ${t.id === 'select' ? '' : 'draggable'}`}
+                      <button key={t.id} type="button" className={`tool ${tool === t.id ? 'on' : ''} draggable`}
                         aria-pressed={tool === t.id}
-                        title={t.hint}
+                        title={`${t.hint} ${MANY_HINT}`}
                         onPointerDown={(e) => onToolDown(e, t.id)}
                         onClick={() => {
                           if (skipClick.current) return;
                           if (aim) cancelAim();
-                          setTool(t.id);
+                          setTool(tool === t.id ? 'select' : t.id);
                         }}
                       >
                         <ToolIcon tool={t.id} />
@@ -1111,6 +1145,9 @@ export default function PlayEditor() {
                     </svg>
                     Redo
                   </button>
+                  <InfoTip about="How the tools work">
+                    Pick a tool, then click the court to place it. The tool is put away once it is placed: <strong>hold Shift</strong> to keep placing the same thing until you let go. With no tool picked, click something to select it, drag across the court to select an area, or Shift-click to add to the selection.
+                  </InfoTip>
                 </div>
               </div>
               {aim && (
@@ -1121,7 +1158,10 @@ export default function PlayEditor() {
             </div>
             {/* What the play is called and filed under, beside the tools. On a wide screen it gives its place to the options for whatever is selected. */}
             <div className="bar-play">
-              <input className="input bar-play-name" aria-label="Play name" placeholder="Play name" value={play.name} onChange={(e) => update({ name: e.target.value })} />
+              <label className="bar-play-named">
+                <span className="field-label">Name</span>
+                <input className="input bar-play-name" aria-label="Play name" placeholder="Play name" value={play.name} onChange={(e) => update({ name: e.target.value })} />
+              </label>
               <div className="bar-play-row">
               <select
                 className="input"

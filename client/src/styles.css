@@ -28780,3 +28780,79 @@ body {
     min-height: 30px;
   }
 }
+
+/* A step's grip shows only while the step is pointed at, in the top left corner beside its number. */
+.step-thumb .step-grab {
+  top: 2px;
+  left: 26px;
+  transform: rotate(90deg);
+  opacity: 0;
+}
+.step-wrap:hover .step-grab,
+.step-thumb:focus-visible .step-grab {
+  opacity: 0.9;
+}
+.step-wrap.moving .step-grab {
+  opacity: 0.9;
+}
+@media (hover: none) {
+  .step-thumb.on .step-grab {
+    opacity: 0.9;
+  }
+}
+
+/* The play's name in the bar, with the word Name ahead of its box. */
+.bar-play-named {
+  display: flex;
+  flex: 1 1 200px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.bar-play-named .field-label {
+  flex: none;
+  margin: 0;
+}
+.bar-play-named .bar-play-name {
+  flex: 1 1 0;
+  min-width: 0;
+}
+@media (min-width: 1101px) {
+  .builder-mid .bar-play-named {
+    flex: none;
+  }
+  .builder-mid .bar-play-named .bar-play-name {
+    flex: 1 1 0;
+  }
+}
+
+/* ---------- Play designer: the tools are things to pick up, each in a lightly tinted box ---------- */
+.builder-bar .tool.draggable,
+.builder-bar .tool-menu > .tool {
+  border-color: color-mix(in srgb, var(--accent-edge) 45%, var(--line));
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  cursor: grab;
+}
+.builder-bar .tool.draggable:hover:not(:disabled),
+.builder-bar .tool-menu > .tool:hover:not(:disabled) {
+  border-color: var(--accent-edge);
+  background: color-mix(in srgb, var(--accent) 28%, var(--surface));
+}
+.builder-bar .tool.draggable.on,
+.builder-bar .tool-menu > .tool.on {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+}
+.builder-bar .tool-menu > .tool {
+  cursor: pointer;
+}
+.builder-bar .toolbar .info-tip {
+  align-self: center;
+}
+/* The steps stay at the top of the screen for as long as the animation box does: short enough to have room to stay while the page is scrolled to its end. */
+@media (min-width: 1101px) {
+  .builder-left .builder-steps {
+    max-height: calc(100vh - 250px);
+  }
+}
