@@ -29979,46 +29979,47 @@ body {
   font-size: 0.86rem;
 }
 
-/* ---------- Dashboard, broadcast box of a basketball team with nothing live: an arena with the lights on ---------- */
-/* The photograph is dark, so the box is dark in either theme, with white words. */
-.dash-row > .dash-broadcast.bc-court {
-  position: relative;
+/* ---------- Broadcast box of a basketball team with nothing live: an arena in grey across the top, the words under it ---------- */
+.fam-quiet.court {
   display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  min-height: 300px;
-  border-color: #26262a;
-  background:
-    linear-gradient(180deg, rgba(12, 12, 14, 0.82) 0%, rgba(12, 12, 14, 0.25) 26%, rgba(12, 12, 14, 0.2) 48%, rgba(12, 12, 14, 0.9) 72%, #0c0c0e 100%),
-    url('/media/court.webp') center 30% / cover no-repeat,
-    #0c0c0e;
-  color: #fff;
-}
-.dash-broadcast.bc-court .cx-card-head h2 {
-  color: #fff;
-}
-.bc-court-quiet {
-  display: flex;
-  flex: 1;
   flex-direction: column;
   align-items: flex-start;
+  gap: 0;
+  padding: 0;
+  text-align: left;
 }
-.bc-court-play {
+.bc-court-img {
+  position: relative;
   display: grid;
   place-items: center;
-  align-self: center;
-  width: 66px;
-  height: 44px;
-  margin: 26px 0 auto;
+  align-self: stretch;
+  overflow: hidden;
+  height: 150px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-sm);
+  background: #0c0c0e;
+}
+/* The photograph is its own layer, so only it is turned grey and the button on it keeps its color. */
+.bc-court-img::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('/media/court.webp') center 42% / cover no-repeat;
+  filter: grayscale(1) contrast(1.05);
+}
+.bc-court-play {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 82px;
+  height: 54px;
   border: 2px solid #d2f24b;
-  border-radius: 11px;
+  border-radius: 13px;
   background: rgba(12, 12, 14, 0.62);
   color: #d2f24b;
   box-shadow: 0 0 22px rgba(210, 242, 75, 0.28);
 }
-.bc-court-quiet strong {
-  max-width: 9em;
-  margin-top: 26px;
+.fam-quiet.court > strong {
   font-family: var(--display);
   font-size: 1.9rem;
   font-style: italic;
@@ -30034,11 +30035,12 @@ body {
   background: #e5484d;
   transform: skewX(-14deg);
 }
-.bc-court-note {
-  color: rgba(255, 255, 255, 0.82);
-  font-size: 0.92rem;
+.fam-quiet.court > .muted {
   font-style: italic;
   line-height: 1.4;
+}
+.fam-quiet.court > .btn {
+  margin-top: 12px;
 }
 /* The big card's lighter buttons are solid, so nothing shows through them. */
 .tl-focus.tl-next .tl-actions .btn:not(.primary) {
@@ -30048,4 +30050,28 @@ body {
 }
 .tl-focus.tl-next .tl-actions .btn:not(.primary):hover {
   background: #fff;
+}
+
+/* The name of the part of the app, under the team's name: the tall slanted letters, a little apart, one step lighter than bold. */
+.page-head h1.section-name {
+  font-family: var(--display);
+  font-size: 1.6rem;
+  font-style: italic;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+/* What stands beside it keeps the plain letters. */
+.page-head h1.section-name .about,
+.page-head h1.section-name .section-beside {
+  font-family: var(--sans);
+  font-style: normal;
+  letter-spacing: 0;
+  text-transform: none;
+}
+@media (max-width: 720px) {
+  .page-head h1.section-name {
+    font-size: 1.35rem;
+  }
 }

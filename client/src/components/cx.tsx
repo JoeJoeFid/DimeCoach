@@ -341,7 +341,22 @@ export function BroadcastArt() {
   );
 }
 /** Nothing on air: the picture, and the words under it. */
-export function BroadcastQuiet({ title, children }: { title: string; children: ReactNode }) {
+export function BroadcastQuiet({ title, children, court }: { title: string; children: ReactNode; /** A basketball team: a photograph of an arena across the top, in grey, with the words under it. */ court?: boolean }) {
+  if (court)
+    return (
+      <div className="fam-quiet court">
+        <div className="bc-court-img" aria-hidden="true">
+          <span className="bc-court-play">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor">
+              <path d="M8 5.500v13l11-6.500Z" />
+            </svg>
+          </span>
+        </div>
+        <strong>{title}</strong>
+        <span className="bc-court-rule" aria-hidden="true" />
+        {children}
+      </div>
+    );
   return (
     <div className="fam-quiet">
       <BroadcastArt />

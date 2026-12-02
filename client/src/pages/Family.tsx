@@ -614,7 +614,7 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
             <section className={`card cx-card fam-now ${data.video.live || data.live_game ? 'on' : ''}`} aria-label="Broadcast">
               <BroadcastHead />
               {!data.video.live && !data.live_game ? (
-                <BroadcastQuiet title="Nothing is live right now.">
+                <BroadcastQuiet title="Nothing is live right now." court={/basketball/i.test(team.sport || '')}>
                   <span className="muted small">A game's video or play by play shows here the moment it starts.</span>
                   {/* Someone who may send a game's video starts from here. */}
                   {data.video.broadcast && (
