@@ -29003,3 +29003,134 @@ body {
     max-height: calc(100vh - 150px);
   }
 }
+
+/* The court's settings, behind a gear in the top right corner of the box the court is drawn in. */
+.builder-stage {
+  position: relative;
+}
+.stage-gear {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+}
+.stage-gear .court-menu {
+  position: relative;
+}
+.stage-gear .btn.court-gear {
+  min-height: 36px;
+  padding: 0 9px;
+}
+.stage-gear .court-pop {
+  left: auto;
+  right: 0;
+  max-width: calc(100vw - 64px);
+}
+
+/* A long note on a step is cut short on its line in the animation box and never widens the page. */
+.builder > *,
+.anim-steps,
+.anim-step,
+.anim-step-head,
+.anim-step-text {
+  min-width: 0;
+}
+.anim-step-head {
+  max-width: 100%;
+}
+
+/* ---------- Play designer: the play's name and category on the top line, after the way back to the playbook ---------- */
+.play-topline .crumbs {
+  flex: 1 1 420px;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  min-width: 0;
+}
+.play-topline .crumbs > a {
+  flex: none;
+  white-space: nowrap;
+}
+.top-play {
+  display: flex;
+  flex: 0 1 470px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.top-play .bar-play-named {
+  flex: 1.3 1 150px;
+}
+.top-play .bar-play-row {
+  flex: 1 1 170px;
+}
+.top-play .input {
+  min-width: 0;
+  min-height: 38px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.top-play .bar-play-row .btn.bar-play-more {
+  min-height: 38px;
+}
+@media (max-width: 640px) {
+  .top-play {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    order: 3;
+  }
+}
+/* The bar holds the tools alone now, across its whole width. What can be changed about a selection hangs from under its right end. */
+@media (min-width: 1101px) {
+  .builder-mid .bar-tools {
+    min-height: 0;
+  }
+  .builder-mid .bar-selection {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    flex: none;
+    width: 240px;
+    height: 0;
+  }
+  .builder-mid .bar-selection .selection {
+    top: 6px;
+    left: 0;
+    right: 0;
+    min-height: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-2);
+  }
+}
+
+/* The way back, the name and category, then whether the play is saved: one after another from the left. */
+.play-topline .crumbs {
+  justify-content: flex-start;
+}
+.play-topline .crumbs .save-state {
+  flex: none;
+  margin: 0;
+}
+@media (min-width: 1101px) {
+  .builder-mid .builder-bar .toolbar {
+    gap: 4px;
+  }
+  .builder-mid .builder-bar .tool,
+  .builder-mid .builder-bar .tool-group:has(.tool:nth-child(3):last-child) .tool {
+    padding: 0 7px 0 4px;
+    font-size: 0.86rem;
+  }
+}
+
+@media (min-width: 1101px) {
+  .builder-mid .builder-bar .tool-group:last-child .tool {
+    padding: 0 3px;
+  }
+  .builder-mid .builder-bar .toolbar .info-tip {
+    margin: 0;
+  }
+  .builder-mid .builder-bar .tool-icon {
+    width: 20px;
+  }
+}

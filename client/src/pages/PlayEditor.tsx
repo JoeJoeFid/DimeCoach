@@ -167,7 +167,7 @@ type Drag =
 
 /** The ways a court can be colored, with what each is for. */
 const COURT_LOOKS: ['' | 'wood' | 'dark', string, string][] = [
-  ['', 'Standard', 'As the app draws it: a plain court that follows light or dark mode'],
+  ['', 'Light', 'A plain light court. In dark mode it is drawn dark to match the app'],
   ['wood', 'Wood', 'A light wood floor'],
   ['dark', 'Dark', 'A dark court, with players in white'],
 ];
@@ -925,6 +925,40 @@ export default function PlayEditor() {
       <div className="play-topline">
         <div className="crumbs">
           <Link to="/playbook">← Playbook</Link>
+          {/* What the play is called and filed under, with the rest of its details behind the page beside them. */}
+            <div className="top-play">
+              <label className="bar-play-named">
+                <span className="field-label">Name</span>
+                <input className="input bar-play-name" aria-label="Play name" placeholder="Play name" value={play.name} onChange={(e) => update({ name: e.target.value })} />
+              </label>
+              <div className="bar-play-row">
+              <select
+                className="input"
+                aria-label="Category"
+                value={play.category}
+                onChange={async (e) => {
+                  if (e.target.value !== NEW_CATEGORY) return update({ category: e.target.value });
+                  const name = (await promptDialog({ title: 'New category', confirmLabel: 'Use category' }))?.trim().slice(0, 60);
+                  if (!name) return;
+                  setCategories((cs) => (cs.includes(name) ? cs : [...cs, name]));
+                  update({ category: name });
+                }}
+              >
+                <option value="">No category</option>
+                {[...new Set([...categories, ...(play.category ? [play.category] : [])])].map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+                <option value={NEW_CATEGORY}>+ New category…</option>
+              </select>
+                <button type="button" className="btn small icon-btn bar-play-more" aria-label="More details: about this play, and its tags" title="More details: about this play, and its tags" onClick={() => setDetails(true)}>
+                  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M6 3.500h9l4 4v13H6zM14.500 3.500v4.500H19M9 12.500h7M9 16h7" />
+                  </svg>
+                </button>
+              </div>
+            </div>
           <SaveState state={saveState} />
         </div>
         <div className="head-actions">
@@ -939,64 +973,6 @@ export default function PlayEditor() {
               {l.label}
             </button>
           ))}
-          {/* The court or field itself, and how big the players and arrows are drawn on it, behind a gear. */}
-          <SettingsMenu label={surfaceWord(sport) === 'court' ? 'Court settings' : 'Field settings'}>
-            <div className="play-info-row">
-              <div className="court-box-part">
-                <span className="field-label">{surfaceWord(sport) === 'court' ? 'Which court' : 'Which field'}</span>
-                <select className="input" aria-label={surfaceWord(sport) === 'court' ? 'Court' : 'Field'} value={play.court} onChange={(e) => changeSurface(e.target.value as Play['court'])}>
-                  {SURFACES[sport].map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="court-box-part">
-                <span className="field-label">{surfaceWord(sport) === 'court' ? 'Court color' : 'Field color'}</span>
-                <div className="court-looks" role="group" aria-label="How the court is colored">
-                  {COURT_LOOKS.map(([id, label, hint]) => (
-                    <button key={id} type="button" className={`court-look ${id || 'plain'} ${(play.theme || '') === id ? 'on' : ''}`} aria-pressed={(play.theme || '') === id} title={hint} onClick={() => update({ theme: id })}>
-                      <span className="court-look-swatch" aria-hidden="true">
-                        <b>1</b>
-                      </span>
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-            {(play.court === 'half' || play.court === 'full') && (
-              <div className="court-box-part">
-                <span className="field-label">Which way round</span>
-                <div className="court-box-turns">
-                  {play.court === 'half' && (
-                    <button type="button" className="btn" onClick={flip} title="Turn the court so the basket is at the other end">
-                      Flip court
-                    </button>
-                  )}
-                  <div className="seg" role="group" aria-label="How the court is seen">
-                    <button type="button" className={play.upright ? 'on' : ''} aria-pressed={!!play.upright} title="See the court up and down, with the baskets top and bottom" onClick={() => !play.upright && update({ upright: true })}>
-                      Up and down
-                    </button>
-                    <button type="button" className={play.upright ? '' : 'on'} aria-pressed={!play.upright} title="See the court sideways, with the baskets left and right" onClick={() => play.upright && update({ upright: false })}>
-                      Sideways
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-            <div className="court-box-part">
-              <span className="field-label">Size of players and arrows</span>
-              <div className="size-row">
-                <input type="range" min={60} max={160} step={5} value={Math.round((play.scale ?? 1) * 100)} aria-label="Size of players and arrows, as a percentage" onChange={(e) => update({ scale: Number(e.target.value) / 100 })} />
-                <span className="size-now">{Math.round((play.scale ?? 1) * 100)}%</span>
-                <button type="button" className="btn small" disabled={(play.scale ?? 1) === 1} onClick={() => update({ scale: 1 })}>
-                  Reset
-                </button>
-              </div>
-            </div>
-          </SettingsMenu>
           {/* The less-used things, behind "...". */}
           <MoreMenu
             label="More for this play"
@@ -1155,40 +1131,6 @@ export default function PlayEditor() {
                   Now click where it ends. Click a player or the basket to attach it there. Press Escape to cancel.
                 </p>
               )}
-            </div>
-            {/* What the play is called and filed under, beside the tools. On a wide screen it gives its place to the options for whatever is selected. */}
-            <div className="bar-play">
-              <label className="bar-play-named">
-                <span className="field-label">Name</span>
-                <input className="input bar-play-name" aria-label="Play name" placeholder="Play name" value={play.name} onChange={(e) => update({ name: e.target.value })} />
-              </label>
-              <div className="bar-play-row">
-              <select
-                className="input"
-                aria-label="Category"
-                value={play.category}
-                onChange={async (e) => {
-                  if (e.target.value !== NEW_CATEGORY) return update({ category: e.target.value });
-                  const name = (await promptDialog({ title: 'New category', confirmLabel: 'Use category' }))?.trim().slice(0, 60);
-                  if (!name) return;
-                  setCategories((cs) => (cs.includes(name) ? cs : [...cs, name]));
-                  update({ category: name });
-                }}
-              >
-                <option value="">No category</option>
-                {[...new Set([...categories, ...(play.category ? [play.category] : [])])].map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-                <option value={NEW_CATEGORY}>+ New category…</option>
-              </select>
-                <button type="button" className="btn small icon-btn bar-play-more" aria-label="More details: about this play, and its tags" title="More details: about this play, and its tags" onClick={() => setDetails(true)}>
-                  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M6 3.500h9l4 4v13H6zM14.500 3.500v4.500H19M9 12.500h7M9 16h7" />
-                  </svg>
-                </button>
-              </div>
             </div>
             {/* Options for whatever is selected in the drawing. The space is always there, so the court does not jump. */}
             <div className="bar-selection">
@@ -1364,6 +1306,66 @@ export default function PlayEditor() {
             </div>
           </div>
           <div className="card builder-stage">
+            <div className="stage-gear">
+          {/* The court or field itself, and how big the players and arrows are drawn on it, behind a gear. */}
+          <SettingsMenu label={surfaceWord(sport) === 'court' ? 'Court settings' : 'Field settings'}>
+            <div className="play-info-row">
+              <div className="court-box-part">
+                <span className="field-label">{surfaceWord(sport) === 'court' ? 'Which court' : 'Which field'}</span>
+                <select className="input" aria-label={surfaceWord(sport) === 'court' ? 'Court' : 'Field'} value={play.court} onChange={(e) => changeSurface(e.target.value as Play['court'])}>
+                  {SURFACES[sport].map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="court-box-part">
+                <span className="field-label">{surfaceWord(sport) === 'court' ? 'Court color' : 'Field color'}</span>
+                <div className="court-looks" role="group" aria-label="How the court is colored">
+                  {COURT_LOOKS.map(([id, label, hint]) => (
+                    <button key={id} type="button" className={`court-look ${id || 'plain'} ${(play.theme || '') === id ? 'on' : ''}`} aria-pressed={(play.theme || '') === id} title={hint} onClick={() => update({ theme: id })}>
+                      <span className="court-look-swatch" aria-hidden="true">
+                        <b>1</b>
+                      </span>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            {(play.court === 'half' || play.court === 'full') && (
+              <div className="court-box-part">
+                <span className="field-label">Which way round</span>
+                <div className="court-box-turns">
+                  {play.court === 'half' && (
+                    <button type="button" className="btn" onClick={flip} title="Turn the court so the basket is at the other end">
+                      Flip court
+                    </button>
+                  )}
+                  <div className="seg" role="group" aria-label="How the court is seen">
+                    <button type="button" className={play.upright ? 'on' : ''} aria-pressed={!!play.upright} title="See the court up and down, with the baskets top and bottom" onClick={() => !play.upright && update({ upright: true })}>
+                      Up and down
+                    </button>
+                    <button type="button" className={play.upright ? '' : 'on'} aria-pressed={!play.upright} title="See the court sideways, with the baskets left and right" onClick={() => play.upright && update({ upright: false })}>
+                      Sideways
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+            <div className="court-box-part">
+              <span className="field-label">Size of players and arrows</span>
+              <div className="size-row">
+                <input type="range" min={60} max={160} step={5} value={Math.round((play.scale ?? 1) * 100)} aria-label="Size of players and arrows, as a percentage" onChange={(e) => update({ scale: Number(e.target.value) / 100 })} />
+                <span className="size-now">{Math.round((play.scale ?? 1) * 100)}%</span>
+                <button type="button" className="btn small" disabled={(play.scale ?? 1) === 1} onClick={() => update({ scale: 1 })}>
+                  Reset
+                </button>
+              </div>
+            </div>
+          </SettingsMenu>
+            </div>
             <svg
               ref={svg}
               className={`play-svg editing tool-${tool} ${aim ? 'aiming' : ''} ${carry ? 'drop-ready' : ''} ${courtClass(play.theme)}`}
