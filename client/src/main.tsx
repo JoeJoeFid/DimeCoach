@@ -5,6 +5,7 @@ import App from './App';
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 // The tall slanted letters of the team's name and the dashboard's headings.
+import '@fontsource/barlow-condensed/500-italic.css';
 import '@fontsource/barlow-condensed/700-italic.css';
 import './styles.css';
 

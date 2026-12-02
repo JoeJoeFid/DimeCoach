@@ -29710,15 +29710,15 @@ body {
   align-items: center;
   gap: 14px;
   font-size: 1.7rem;
-  font-weight: 700;
+  font-weight: 500;
   letter-spacing: 0.03em;
 }
 .team-title-season::before {
   content: '';
   flex: none;
-  width: 4px;
+  width: 2px;
   height: 1.55em;
-  border-radius: 2px;
+  border-radius: 1px;
   background: var(--accent-edge);
   transform: skewX(-14deg);
 }
@@ -29821,4 +29821,160 @@ body {
   .dash-row {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.2fr) minmax(0, 2.1fr);
   }
+}
+
+/* Side filter boxes: where the choices are listed one under another, they sit closer together. */
+@media (min-width: 901px) {
+  .ps-side-filter {
+    gap: 0;
+  }
+  .ps-side-filter button {
+    min-height: 30px;
+    padding: 4px 10px;
+  }
+}
+
+/* The broadcast picture stands straight wherever it shows, for a coach and for the people who follow the team. */
+.fam-ico.live,
+.card:hover > .cx-card-head .fam-ico.live {
+  transform: none;
+}
+/* While something is live it beats without tilting. */
+.fam-now.on .fam-ico.live {
+  animation-name: fam-beat-straight;
+}
+@keyframes fam-beat-straight {
+  50% {
+    transform: scale(1.14);
+  }
+}
+
+/* ---------- The big "next up" card of a basketball team: tall slanted letters, and a photograph of the ball ---------- */
+.tl-focus.hoops .tl-upnext {
+  padding: 0;
+  background: none;
+  font-family: var(--display);
+  font-size: 1.05rem;
+  font-style: italic;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.tl-focus.hoops .tl-eyebrow .kind {
+  padding: 5px 16px;
+  font-family: var(--display);
+  font-size: 0.95rem;
+  font-style: italic;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+.tl-focus.hoops .tl-date {
+  margin-top: 4px;
+  font-family: var(--display);
+  font-size: 4.6rem;
+  font-style: italic;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+.tl-focus.hoops .tl-title {
+  font-family: var(--display);
+  font-size: 1.9rem;
+  font-style: italic;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.05;
+}
+.tl-focus.hoops .tl-fact {
+  font-weight: 600;
+}
+/* The photograph shows on the lime card only: there it is the same color as the card and melts into it. */
+.tl-focus > .tl-photo {
+  display: none;
+}
+.tl-focus.hoops.tl-next {
+  background:
+    radial-gradient(120% 140% at 0% 0%, #f0ff7a 0%, rgba(240, 255, 122, 0) 55%),
+    linear-gradient(115deg, #dcf93f 0%, #c3ea2c 55%, #a9d21f 100%);
+}
+.tl-focus.hoops.tl-next > .tl-photo {
+  position: absolute;
+  right: -14%;
+  bottom: -46%;
+  display: block;
+  width: min(96%, 600px);
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+  /* It fades out toward the words, so they stay easy to read. */
+  -webkit-mask-image: linear-gradient(100deg, transparent 8%, #000 52%);
+  mask-image: linear-gradient(100deg, transparent 8%, #000 52%);
+}
+.tl-focus.hoops.tl-next > .tl-ball {
+  display: none;
+}
+@media (max-width: 720px) {
+  .tl-focus.hoops .tl-date {
+    font-size: 3.4rem;
+  }
+  .tl-focus.hoops .tl-title {
+    font-size: 1.6rem;
+  }
+  .tl-focus.hoops.tl-next > .tl-photo {
+    right: -20%;
+    bottom: -22%;
+    width: 100%;
+    opacity: 0.85;
+  }
+}
+
+/* The latest results, shown from the record: larger, in the plain letters, with wins and losses in strong colors. */
+.team-record-pop {
+  gap: 6px;
+  max-width: min(460px, calc(100vw - 32px));
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  font-family: var(--sans);
+  font-size: 1rem;
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.4;
+  text-transform: none;
+}
+.team-record-pop > strong {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+.team-record-list {
+  gap: 7px;
+  margin-top: 10px;
+}
+.team-record-row {
+  grid-template-columns: 26px 58px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+.team-record-row b {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+.team-record-row b.w {
+  background: #0f8a1f;
+  color: #fff;
+}
+.team-record-row b.l {
+  background: #c62828;
+  color: #fff;
+}
+.team-record-score {
+  font-size: 1rem;
+  font-weight: 700;
+}
+.team-record-row .muted {
+  font-size: 0.86rem;
 }

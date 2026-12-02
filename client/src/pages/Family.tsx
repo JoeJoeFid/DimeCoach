@@ -11,7 +11,7 @@ import { api, listenLive, previewPath, PREVIEW_FROM_KEY, setPreviewing, type Ava
 import { fmtClock, fmtDateShort, parseClock, todayISO } from '../util';
 import { Field, Modal } from '../components/bits';
 import { SharedPreview } from '../components/community';
-import { BroadcastHead, BroadcastQuiet, PageHead, Row } from '../components/cx';
+import { BroadcastHead, BroadcastQuiet, NewsIcon, PageHead, Row } from '../components/cx';
 import { TeamTitle } from '../components/PageTitle';
 import { AwaySide, awayOn } from '../components/Away';
 import CalendarSubscribe from '../components/CalendarSubscribe';
@@ -705,7 +705,7 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
             <section className="card cx-card">
               <div className="cx-card-head">
                 <h2 className="fam-h">
-                  <BoxIcon kind="news" />
+                  <NewsIcon />
                   Coach announcements
                 </h2>
                 {data.news.length > 1 && (

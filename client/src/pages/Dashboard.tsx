@@ -9,7 +9,7 @@ import InviteAsks from '../components/InviteAsks';
 import { useApp } from '../App';
 import type { Plan, ScheduleEvent, Tag, Team } from '../types';
 import PracticeTimeline from '../components/PracticeTimeline';
-import { BroadcastHead, BroadcastQuiet, SubTabs } from '../components/cx';
+import { BroadcastHead, BroadcastQuiet, NewsIcon, SubTabs } from '../components/cx';
 import { DrillArt, PlayArt, TimelineArt } from '../components/Tour';
 import { sportKind } from '../sports';
 import { buildSchedule, type ScheduleEntry } from '../schedule';
@@ -724,10 +724,7 @@ function Announcements({ teamId }: { teamId: number }) {
     <section className="card dash-news" aria-label="Announcements">
       <div className="card-head">
         <h2>
-          <svg className="news-ico" viewBox="0 0 24 24" width="26" height="26" fill="currentColor" stroke="currentColor" strokeWidth="1.400" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M3.500 9.500v5h3.500l8.500 4.500V5L7 9.500Z" />
-            <path d="M18.500 9.200a4 4 0 0 1 0 5.600M7.500 14.500l1 5.500h2.800l-1-4.800" fill="none" strokeWidth="1.900" />
-          </svg>
+          <NewsIcon />
           Announcements
         </h2>
         <Link className="link small" to="/teams?tab=access&view=messages">
