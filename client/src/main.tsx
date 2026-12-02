@@ -8,6 +8,7 @@ import '@fontsource-variable/geist-mono';
 import '@fontsource/barlow-condensed/500-italic.css';
 import '@fontsource/barlow-condensed/600-italic.css';
 import '@fontsource/barlow-condensed/700-italic.css';
+import '@fontsource/barlow-condensed/800-italic.css';
 import './styles.css';
 
 // The small helper that lets the app open from a home screen without a connection (public/sw.js).
