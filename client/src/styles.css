@@ -29576,48 +29576,46 @@ body {
   gap: 10px;
 }
 .quick-tile {
-  --tile: #2563eb;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 92px;
-  padding: 14px 8px;
-  border: 1px solid color-mix(in srgb, var(--tile) 26%, var(--surface));
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 100px;
+  padding: 16px 8px 14px;
+  border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--tile) 10%, var(--surface));
+  background: var(--surface-2);
   color: var(--ink);
   font: inherit;
-  font-size: 0.92rem;
-  font-weight: 700;
+  font-size: 0.9rem;
+  font-weight: 600;
   line-height: 1.2;
   text-align: center;
   text-decoration: none;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, transform 0.15s;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
 }
+/* The picture sits on the one loud color, as a fill behind dark lines. */
 .quick-tile svg {
+  box-sizing: content-box;
   flex: none;
-  color: color-mix(in srgb, var(--tile) 78%, var(--ink));
+  width: 22px;
+  height: 22px;
+  padding: 9px;
+  border: 1px solid var(--accent-edge);
+  border-radius: 11px;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 .quick-tile:hover {
-  border-color: color-mix(in srgb, var(--tile) 55%, var(--surface));
-  background: color-mix(in srgb, var(--tile) 17%, var(--surface));
-  transform: translateY(-1px);
+  border-color: var(--line-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
 }
 .quick-tile:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
-}
-.quick-tile.green {
-  --tile: #16a34a;
-}
-.quick-tile.purple {
-  --tile: #7c3aed;
-}
-.quick-tile.orange {
-  --tile: #ea580c;
 }
 /* Where the box runs the width of the page and there is room, the four sit in one line. */
 @media (min-width: 560px) and (max-width: 900px) {
@@ -29628,9 +29626,6 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .quick-tile {
     transition: none;
-  }
-  .quick-tile:hover {
-    transform: none;
   }
 }
 /* Choosing the game to broadcast. */

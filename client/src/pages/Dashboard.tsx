@@ -7,11 +7,12 @@ import { Modal } from '../components/bits';
 import { AudiencePick, DEFAULT_AUDIENCE, audienceWords, confirmRemove } from './TeamFamily';
 import InviteAsks from '../components/InviteAsks';
 import { useApp } from '../App';
-import type { Plan, Tag } from '../types';
+import type { Plan, ScheduleEvent, Tag, Team } from '../types';
 import PracticeTimeline from '../components/PracticeTimeline';
 import { BroadcastHead, BroadcastQuiet, SubTabs } from '../components/cx';
 import { DrillArt, PlayArt, TimelineArt } from '../components/Tour';
 import { sportKind } from '../sports';
+import { buildSchedule, type ScheduleEntry } from '../schedule';
 import { HEAT_BASE, HEAT_PRESETS, PERIODS, SCOPES, heatRamp, fmtDateShort, periodBounds, scopeOf, targetFor, type Period, type TargetScope, fmtDateTiny, fmtDuration, parseClock, planMinutes, todayISO } from '../util';
 
 const PERIOD_KEY = 'practiceplan.dashboardPeriod';
@@ -126,16 +127,49 @@ const sayTime = (t: string) => {
   return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
 };
 
-/** Choosing which game to broadcast: the games still to come, soonest first. Picking one opens that game's video. */
-function BroadcastPick({ plans, onClose }: { plans: Plan[]; onClose: () => void }) {
+/**
+ * Choosing which game to broadcast: every game still to come, soonest first, whether it was added here or
+ * comes from the team's linked calendar. Picking one opens that game's video. A game from the calendar that
+ * has not been opened before is given its page first, as it is when picked from the schedule.
+ */
+function BroadcastPick({ team, plans, onClose }: { team: Team; plans: Plan[]; onClose: () => void }) {
   const navigate = useNavigate();
   const today = todayISO();
-  const games = plans
-    .filter((p) => p.is_game && !p.is_template && p.date && p.date >= today)
-    .sort((a, b) => (a.date + (a.start_time || '')).localeCompare(b.date + (b.start_time || '')));
+  const [events, setEvents] = useState<ScheduleEvent[]>([]);
+  const [read, setRead] = useState(!team.calendar_url && !team.community_id);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!team.calendar_url && !team.community_id) return;
+    let alive = true;
+    api
+      .events(team.id, today)
+      .then((ev) => alive && setEvents(ev), () => {})
+      .finally(() => alive && setRead(true));
+    return () => {
+      alive = false;
+    };
+  }, [team.id, team.calendar_url, team.community_id, today]);
+  const games = buildSchedule(plans.filter((p) => !p.is_template), events).filter((e) => e.kind === 'game' && e.date >= today);
+  const pick = async (e: ScheduleEntry) => {
+    if (busy) return;
+    if (e.plan) return navigate(`/plans/${e.plan.id}?view=video`);
+    setBusy(e.key);
+    setError('');
+    try {
+      const p = await api.createPlan({ team_id: team.id, kind: 'practice', title: e.title, is_game: true, date: e.date, start_time: e.time || undefined, location: e.location });
+      navigate(`/plans/${p.id}?view=video`);
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy('');
+    }
+  };
   return (
     <Modal title="Which game are you broadcasting?" onClose={onClose}>
-      {games.length === 0 ? (
+      {error && <p className="error">{error}</p>}
+      {!read && games.length === 0 ? (
+        <p className="muted">Loading…</p>
+      ) : games.length === 0 ? (
         <div className="bc-pick-none">
           <p className="muted">There are no games coming up on the schedule. Add the game first, then start its broadcast from here.</p>
           <Link className="btn primary" to="/practices?new=1">
@@ -145,14 +179,14 @@ function BroadcastPick({ plans, onClose }: { plans: Plan[]; onClose: () => void 
       ) : (
         <ul className="bc-pick">
           {games.map((g) => (
-            <li key={g.id}>
-              <button type="button" onClick={() => navigate(`/plans/${g.id}?view=video`)}>
+            <li key={g.key}>
+              <button type="button" disabled={!!busy} onClick={() => pick(g)}>
                 <span className="bc-pick-text">
-                  <strong>{g.title || (g.game?.opponent ? `vs. ${g.game.opponent}` : 'Game')}</strong>
-                  <span className="muted small">{[g.date === today ? 'Today' : fmtDateShort(g.date), sayTime(g.start_time), g.location].filter(Boolean).join(' · ')}</span>
+                  <strong>{g.title || (g.plan?.game?.opponent ? `vs. ${g.plan.game.opponent}` : 'Game')}</strong>
+                  <span className="muted small">{[g.date === today ? 'Today' : fmtDateShort(g.date), sayTime(g.time), g.location].filter(Boolean).join(' · ')}</span>
                 </span>
                 <span className="bc-pick-go" aria-hidden="true">
-                  →
+                  {busy === g.key ? '…' : '→'}
                 </span>
               </button>
             </li>
@@ -457,28 +491,28 @@ export default function Dashboard() {
           <h2>Quick actions</h2>
           <div className="quick-tiles">
             {/* Straight into a new one, not the list of them. */}
-            <Link className="quick-tile blue" to="/practices?new=1">
+            <Link className="quick-tile" to="/practices?new=1">
               <TileIcon d="M5 6h14v14H5ZM5 10h14M9 3.500V7M15 3.500V7M12 12.500v5M9.500 15h5" />
               Add event
             </Link>
             {can('manage') && (
-              <Link className="quick-tile green" to="/teams?tab=people">
+              <Link className="quick-tile" to="/teams?tab=people">
                 <TileIcon d="M9 11.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM2.500 20c.600-3.300 3.200-5 6.500-5s5.900 1.700 6.500 5M19 8v6M16 11h6" />
                 Invite to team
               </Link>
             )}
-            <Link className="quick-tile purple" to="/messages">
+            <Link className="quick-tile" to="/messages">
               <TileIcon d="M4 6h16v12H4ZM4 7l8 6 8-6" />
               Send message
             </Link>
             {mayBroadcast && (
-              <button type="button" className="quick-tile orange" onClick={() => setPickGame(true)}>
+              <button type="button" className="quick-tile broadcast" onClick={() => setPickGame(true)}>
                 <TileIcon d="M3.500 7.500h11v9h-11ZM14.500 10.500l6-3v9l-6-3" />
                 Start broadcast
               </button>
             )}
           </div>
-          {pickGame && <BroadcastPick plans={plans || []} onClose={() => setPickGame(false)} />}
+          {pickGame && team && <BroadcastPick team={team} plans={plans || []} onClose={() => setPickGame(false)} />}
         </section>
       </div>
 
