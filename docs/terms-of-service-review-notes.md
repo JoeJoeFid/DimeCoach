@@ -1,6 +1,6 @@
 # Terms of Service and Privacy Policy: notes for review
 
-These notes go with `docs/terms-of-service.md` and `docs/privacy-policy.md`. They are for you, not for publishing. Nothing in the app reads this file.
+These notes go with `server/legal/terms-of-service.md` and `server/legal/privacy-policy.md`. They are for you, not for publishing. Nothing in the app reads this file.
 
 Both documents were written from scratch for Dime Coach. Hudl's terms were used only as a guide to which topics a sports-team product needs to cover. None of Hudl's wording was copied.
 
@@ -95,7 +95,7 @@ One addition since the first draft: the terms now have a section 20, "Privacy", 
 
 ## How it works in the app
 
-- **The words live in two files:** `docs/terms-of-service.md` and `docs/privacy-policy.md`. Edit them to change the wording. The app reads them each time, so no code changes are needed.
+- **The words live in two files:** `server/legal/terms-of-service.md` and `server/legal/privacy-policy.md`. Edit them to change the wording, then commit and push; the app reads them each time it is asked, so no code changes are needed. They sit inside the `server` folder because only that folder and the built app are included when the site is deployed.
 - **They are posted by default.** Once this version of the app is deployed, anyone can read them at `/terms` and `/privacy`, with no further step.
 - **Every form that makes an account has two required boxes,** one for the Terms of Service and one for the Privacy Policy. Both must be ticked, and the server refuses an account request without both. That covers open sign-up, an administrator's invitation, a team or organization invitation (coaches and families), and making an account from a shared video link.
 - **To put them away:** System admin, Access tab, "How people sign up" box, untick "Terms of Service and Privacy Policy". Nobody is then asked to agree, and only a system administrator can read them.

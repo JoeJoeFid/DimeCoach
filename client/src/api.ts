@@ -1705,6 +1705,8 @@ export const api = {
   previewMailRule: (d: MailRuleDraft) => req<MailRulePreview>('POST', '/admin/mail-rules/preview', d),
   testMailRule: (id: number) => req<{ ok: true; to: string }>('POST', `/admin/mail-rules/${id}/test`, {}),
   runMailRules: () => req<MailRules & { sent: number }>('POST', '/admin/mail-rules/run', {}),
+  /** The words of one email that was sent. */
+  emailBody: (id: number) => req<{ id: number; body: string }>('GET', `/admin/email-log/${id}`),
   emailLog: (o: { q: string; days: number; day?: string }) =>
     req<{ days: EmailDay[]; messages?: EmailLogMessage[]; more?: boolean }>(
       'GET',

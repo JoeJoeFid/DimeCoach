@@ -73,9 +73,9 @@ export default function RegistrationCard({ settings, run }: { settings: AdminSet
         </label>
         <p className="muted small">
           {!settings.terms_found
-            ? 'No terms were found. They are kept in docs/terms-of-service.md.'
+            ? 'No terms were found. They are kept in server/legal/terms-of-service.md.'
             : settings.terms_blanks.length > 0
-              ? `They cannot be posted yet: ${settings.terms_blanks.length} ${settings.terms_blanks.length === 1 ? 'blank is' : 'blanks are'} still to fill in, in docs/terms-of-service.md or docs/privacy-policy.md (${settings.terms_blanks.join(', ')}).`
+              ? `They cannot be posted yet: ${settings.terms_blanks.length} ${settings.terms_blanks.length === 1 ? 'blank is' : 'blanks are'} still to fill in, in server/legal/terms-of-service.md or server/legal/privacy-policy.md (${settings.terms_blanks.join(', ')}).`
               : settings.terms_on
                 ? 'Anyone can read them, and everyone making an account ticks a box for each. People who already have an account are not asked.'
                 : 'They are put away: nobody is asked to agree, and only a system administrator can read them.'}{' '}

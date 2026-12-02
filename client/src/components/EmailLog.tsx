@@ -26,6 +26,18 @@ export default function EmailLog() {
   const [open, setOpen] = useState('');
   const [messages, setMessages] = useState<{ list: EmailLogMessage[]; more: boolean } | null>(null);
   const [failed, setFailed] = useState(false);
+  /** The email whose words are showing, and the words of each one read so far. */
+  const [reading, setReading] = useState(0);
+  const [bodies, setBodies] = useState<Record<number, string>>({});
+  const read = (id: number) => {
+    if (reading === id) return setReading(0);
+    setReading(id);
+    if (bodies[id] === undefined)
+      api.emailBody(id).then(
+        (r) => setBodies((b) => ({ ...b, [id]: r.body })),
+        (e) => setBodies((b) => ({ ...b, [id]: `Could not be loaded. ${(e as Error).message}` })),
+      );
+  };
 
   // The search waits for a pause in typing.
   useEffect(() => {
@@ -68,7 +80,7 @@ export default function EmailLog() {
   return (
     <div className="card email-log">
       <h2>Emails sent</h2>
-      <p className="muted small">Every email Dime Coach has sent, by day. Search for a person to see the emails they received and the ones that went out because of something they did, such as an invitation.</p>
+      <p className="muted small">Every email Dime Coach has sent, by day. Search for a person to see the emails they received and the ones that went out because of something they did, such as an invitation. Press Read on any one to see what it said.</p>
       <div className="email-log-bar">
         <input className="input" type="search" aria-label="Search emails" placeholder="Search by name, email address or subject" value={typed} onChange={(e) => setTyped(e.target.value)} />
         <select className="input" aria-label="How far back" value={range} onChange={(e) => setRange(Number(e.target.value))}>
@@ -121,6 +133,14 @@ export default function EmailLog() {
                             </span>
                           </span>
                           {!m.sent && <span className="email-log-unsent small">Not sent</span>}
+                          <button type="button" className="btn small email-log-read" aria-expanded={reading === m.id} onClick={() => read(m.id)}>
+                            {reading === m.id ? 'Hide' : 'Read'}
+                          </button>
+                          {reading === m.id && (
+                            <div className="email-log-body" role="region" aria-label={`What "${m.subject}" said`}>
+                              {bodies[m.id] === undefined ? <span className="muted small">Loading…</span> : bodies[m.id] || <span className="muted small">This email had no words.</span>}
+                            </div>
+                          )}
                         </li>
                       ))}
                       {messages.more && <li className="muted small">Only the first {messages.list.length} of this day are shown. Search to narrow it down.</li>}

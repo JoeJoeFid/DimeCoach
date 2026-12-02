@@ -222,14 +222,15 @@ const registrationMode = () => {
   return setting('registration_enabled') === '1' ? 'verify' : 'closed';
 };
 // --- The Terms of Service ---
-// The words are kept in docs/terms-of-service.md. They are posted, and everyone making an account
+// The words are kept in server/legal/terms-of-service.md, inside the server's own folder so that
+// they go wherever the server is deployed. They are posted, and everyone making an account
 // is asked to agree to them, unless a system administrator has put them away. They are never
 // shown while they still have blanks in double square brackets to fill in.
 for (const c of ['terms_accepted_at', 'terms_version', 'privacy_accepted_at', 'privacy_version'])
   if (!db.prepare('PRAGMA table_info(users)').all().some((x) => x.name === c)) db.exec(`ALTER TABLE users ADD COLUMN ${c} TEXT`);
-const TERMS_FILE = process.env.PP_TERMS_FILE || path.join(import.meta.dirname, '..', 'docs', 'terms-of-service.md');
-// The Privacy Policy is kept beside them, in docs/privacy-policy.md, and is posted and put away with them.
-const PRIVACY_FILE = process.env.PP_PRIVACY_FILE || path.join(import.meta.dirname, '..', 'docs', 'privacy-policy.md');
+const TERMS_FILE = process.env.PP_TERMS_FILE || path.join(import.meta.dirname, 'legal', 'terms-of-service.md');
+// The Privacy Policy is kept beside them, in server/legal/privacy-policy.md, and is posted and put away with them.
+const PRIVACY_FILE = process.env.PP_PRIVACY_FILE || path.join(import.meta.dirname, 'legal', 'privacy-policy.md');
 /** One of the two as it stands in its file: its words, a short mark that changes when the words do, and what is still blank. */
 const readDoc = (file) => {
   try {
@@ -1291,6 +1292,12 @@ export function mountAuth(app) {
     if (!r.ok) return res.status(502).json({ error: `The sample was not sent. ${r.error}` });
     res.json({ ok: true, to: req.user.email });
   });
+  // What one email said. A link that signs someone in or changes a password was never written down, and shows as "[code not kept]".
+  app.get('/api/admin/email-log/:id', admin, (req, res) => {
+    const m = get('SELECT id, body FROM outbox WHERE id=?', Number(req.params.id));
+    if (!m) return res.status(404).json({ error: 'That email is not in the record any more.' });
+    res.json({ id: m.id, body: m.body });
+  });
   // How many emails went out each day, and with `day` the emails of that one day. `q` narrows
   // both to a person (who received it, or whose doing it was) or to a subject.
   app.get('/api/admin/email-log', admin, (req, res) => {
@@ -1345,7 +1352,7 @@ export function mountAuth(app) {
     if (typeof req.body.coach_library === 'boolean') setSetting('coach_library', req.body.coach_library ? '1' : '0');
     if (typeof req.body.terms_on === 'boolean') {
       const doc = termsDoc();
-      if (req.body.terms_on && !doc) return res.status(400).json({ error: 'There are no Terms of Service to show: docs/terms-of-service.md was not found.' });
+      if (req.body.terms_on && !doc) return res.status(400).json({ error: 'There are no Terms of Service to show: server/legal/terms-of-service.md was not found.' });
       if (req.body.terms_on && legalBlanks().length) return res.status(400).json({ error: `The Terms of Service or the Privacy Policy still have blanks to fill in: ${legalBlanks().join(', ')}.` });
       setSetting('terms_on', req.body.terms_on ? '1' : '0');
     }
