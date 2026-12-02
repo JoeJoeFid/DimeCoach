@@ -130,7 +130,7 @@ export default function Filmroom() {
         buttons={(f) =>
           f.video ? (
             <>
-              <button type="button" className="btn small" onClick={() => navigate(`/filmroom/video/${f.video!.id}`)}>
+              <button type="button" className="btn small" aria-label={`Open ${f.title}`} onClick={() => navigate(`/filmroom/video/${f.video!.id}`)}>
                 Open
               </button>
               <span className="muted small film-card-count">
@@ -144,10 +144,13 @@ export default function Filmroom() {
             </>
           ) : f.clip ? (
             <>
-              <button type="button" className="btn small" onClick={() => setWatching(f.clip!)}>
+              <button type="button" className="btn small" aria-label={`Play ${f.title}`} onClick={() => setWatching(f.clip!)}>
                 Play
               </button>
-              <button type="button" className="btn small" onClick={() => setEditing(f.clip!)}>
+              <button type="button" className="btn small film-edit" aria-label={`Edit ${f.title}`} onClick={() => setEditing(f.clip!)}>
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 20h4L19 9l-4-4L4 16v4ZM13.500 6.500l4 4" />
+                </svg>
                 Edit
               </button>
               {shareButton({ kind: 'clip', id: f.clip.id, title: f.title })}
@@ -158,10 +161,13 @@ export default function Filmroom() {
           ) : (
             f.reel && (
               <>
-                <button type="button" className="btn small" onClick={() => setShowing({ reel: f.reel!, at: 0 })}>
+                <button type="button" className="btn small" aria-label={`Play ${f.title}`} onClick={() => setShowing({ reel: f.reel!, at: 0 })}>
                   Play
                 </button>
-                <Link className="btn small" to={`/filmroom/reel/${f.reel.id}`}>
+                <Link className="btn small film-edit" aria-label={`Edit ${f.title}`} to={`/filmroom/reel/${f.reel.id}`}>
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 20h4L19 9l-4-4L4 16v4ZM13.500 6.500l4 4" />
+                </svg>
                   Edit
                 </Link>
                 {shareButton({ kind: 'reel', id: f.reel.id, title: f.title })}

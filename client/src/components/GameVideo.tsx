@@ -338,7 +338,7 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
           <div className="gv-actions">
             <div className="seg gv-quality" role="group" aria-label="Quality">
               <button type="button" className={auto ? 'on' : ''} aria-pressed={auto} disabled={ending} title="Moves with the connection: down when it is slow, up when there is room to spare" onClick={() => setAuto(true)}>
-                {auto ? `Auto · ${QUALITIES[quality].label}` : 'Auto'}
+                {auto ? `Auto · ${QUALITIES[quality].height}p` : 'Auto'}
               </button>
               {PICKS.map((q) => (
                 <button key={q} type="button" className={!auto && quality === q ? 'on' : ''} aria-pressed={!auto && quality === q} disabled={ending} title={QUALITIES[q].says} onClick={() => pickQuality(q)}>
@@ -433,7 +433,7 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
                 ))}
               </div>
               <span className="muted small">
-                {auto ? `Starts at Low, then moves up or down with the connection.${toDevice ? ' The copy on this device comes out as one file for each change.' : ''}` : `${QUALITIES[quality].says} You can change this while you are live.`}
+                {auto ? `Starts at 360p, then moves up or down with the connection.${toDevice ? ' The copy on this device comes out as one file for each change.' : ''}` : `${QUALITIES[quality].says} You can change this while you are live.`}
               </span>
             </div>
             <div className="gv-opt">

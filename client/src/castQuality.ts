@@ -24,8 +24,8 @@ export const RUNGS: Quality[] = ['lowest', 'low', 'sd', 'medium', 'high'];
  * every piece gets out. High is still there to be chosen by hand.
  */
 export const AUTO_TOP: Quality = 'medium';
-/** The ones offered to choose by hand. The steps in between are Auto's, so the choice stays short. */
-export const PICKS: Quality[] = ['low', 'medium', 'high'];
+/** The ones offered to choose by hand. Lowest is left to Auto. */
+export const PICKS: Quality[] = ['low', 'sd', 'medium', 'high'];
 /** What a quality sends each second, in bits. */
 export const bitsOf = (q: Quality) => QUALITIES[q].video + QUALITIES[q].audio;
 

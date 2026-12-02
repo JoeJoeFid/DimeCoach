@@ -28471,3 +28471,37 @@ body {
     max-width: 100%;
   }
 }
+
+/* Filmroom: the pencil on Edit shows only where the word does not. */
+.film-edit svg {
+  display: none;
+}
+/* Filmroom as compact rows on a phone: the name, then its buttons, with Edit as a pencil alone. No count of clips and no "shared" tag. */
+@media (max-width: 640px) {
+  .res-grid.compact .film-card-count,
+  .res-grid.compact .shared-with-line {
+    display: none;
+  }
+  .res-grid.compact .res-card,
+  .res-grid.compact .res-info {
+    min-width: 0;
+  }
+  .res-grid.compact .res-title {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .res-grid.compact .res-actions {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .res-grid.compact .film-edit {
+    gap: 0;
+    font-size: 0;
+  }
+  .res-grid.compact .film-edit svg {
+    display: block;
+  }
+}
