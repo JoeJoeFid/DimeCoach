@@ -29536,3 +29536,28 @@ body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* The team being worked on: its sport's ball before the name, and the season beside what the person is to it. */
+.team-now-name {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+}
+.team-now-name .sport-icon {
+  flex: none;
+  margin-top: 1px;
+}
+.team-now-name > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.team-now-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+.team-now-line .org-now-tag {
+  align-self: center;
+}

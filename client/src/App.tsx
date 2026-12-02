@@ -10,6 +10,7 @@ import { ToastHost, flushDeletes, showNews } from './components/toasts';
 import { ThemeToggle } from './theme';
 import Tour from './components/Tour';
 import TeamPicker from './components/TeamPicker';
+import SportIcon from './components/SportIcon';
 import BottomNav from './components/BottomNav';
 import { LockMark, Locked } from './components/Locked';
 import { MySubscription } from './components/Tiers';
@@ -880,10 +881,16 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
             </div>
             {/* The team being worked on. Changing it means going back to the choosing screen. */}
             <div className="team-now">
-              <strong>{state.team!.name}</strong>
-              {/* What this person is to the team, as an organization's menu says it is being run. */}
-              <span className="org-now-tag">{state.access?.system ? 'System admin' : state.access?.title || 'Coach'}</span>
-              <span className="muted small">{[state.sport?.name, state.team!.season].filter(Boolean).join(' · ')}</span>
+              {/* The ball of the team's sport says which sport it is, in place of the word. */}
+              <strong className="team-now-name" title={state.sport?.name}>
+                <SportIcon sport={state.sport?.name} size={20} colored />
+                <span>{state.team!.name}</span>
+              </strong>
+              {/* What this person is to the team, as an organization's menu says it is being run, and the season beside it. */}
+              <span className="team-now-line">
+                <span className="org-now-tag">{state.access?.system ? 'System admin' : state.access?.title || 'Coach'}</span>
+                {state.team!.season && <span className="muted small">{state.team!.season}</span>}
+              </span>
               <button
                 type="button"
                 className="btn small"
@@ -932,8 +939,11 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
               <>
                 <div className="bn-team">
                   <div>
-                    <strong>{state.team!.name}</strong>
-                    <span className="muted small">{[state.sport?.name, state.team!.season].filter(Boolean).join(' · ')}</span>
+                    <strong className="team-now-name" title={state.sport?.name}>
+                      <SportIcon sport={state.sport?.name} size={20} colored />
+                      <span>{state.team!.name}</span>
+                    </strong>
+                    {state.team!.season && <span className="muted small">{state.team!.season}</span>}
                   </div>
                   <button
                     type="button"
