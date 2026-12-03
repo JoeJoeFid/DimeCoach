@@ -37,8 +37,8 @@ function cleanFrames(input) {
       .map((o) => {
         const id = str(o?.id, 24);
         if (MARKS.includes(o?.type)) {
-          // A text label can run to a sentence, since it wraps inside its box. Player labels stay short.
-          const mark = { id, type: o.type, x: num(o.x), y: num(o.y), label: str(o.label, o.type === 'text' ? 120 : 40) };
+          // A text label can run to a few lines, with line breaks of its own, and wraps inside its box. Player labels stay short.
+          const mark = { id, type: o.type, x: num(o.x), y: num(o.y), label: str(o.label, o.type === 'text' ? 400 : 40) };
           if (HEX.test(String(o.color))) mark.color = String(o.color).toLowerCase();
           if (o.hasBall === true && (o.type === 'o' || o.type === 'x')) mark.hasBall = true;
           if (o.type === 'text') {

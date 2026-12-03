@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, arrayMove, rectSortingStrategy, useSortable } from '@dnd-kit/sortable';
@@ -233,6 +233,10 @@ export default function PlayEditor() {
     if (shiftHeld.current) placedMany.current = true;
     else setTool('select');
   };
+  /** The label being typed into, right where it sits on the court. `fresh` is one just placed, which goes away again if left empty. */
+  const [writing, setWriting] = useState<{ id: string; fresh: boolean; changed?: boolean } | null>(null);
+  /** The last thing pressed and when, to tell a double press on a label. */
+  const lastDown = useRef<{ id: string; at: number }>({ id: '', at: 0 });
   /** A line dropped from the palette whose far end still follows the pointer, waiting for a destination. */
   const [aim, setAim] = useState<string | null>(null);
   /** The area being dragged out with the pointer tool, as two opposite corners. */
@@ -474,14 +478,11 @@ export default function PlayEditor() {
     }
     let label = '';
     if (t === 'o' || t === 'x') label = nextLabel(current(), t);
-    if (t === 'text') {
-      const text = await promptDialog({ title: 'Label text', confirmLabel: 'Add label' });
-      if (!text) return;
-      label = text;
-    }
     const markId = newKey();
     setObjects((os) => [...os, { id: markId, type: t, x: p[0], y: p[1], label }]);
     setSelected(markId);
+    // A label is typed straight into, where it was put down.
+    if (t === 'text') setWriting({ id: markId, fresh: true });
   };
   const overCourt = (e: { clientX: number; clientY: number }) => {
     const r = svg.current?.getBoundingClientRect();
@@ -577,14 +578,10 @@ export default function PlayEditor() {
     }
     let label = '';
     if (tool === 'o' || tool === 'x') label = nextLabel(frame, tool);
-    if (tool === 'text') {
-      const text = await promptDialog({ title: 'Label text', confirmLabel: 'Add label' });
-      if (!text) return;
-      label = text;
-    }
     const markId = newKey();
     setObjects((os) => [...os, { id: markId, type: tool, x: p[0], y: p[1], label }]);
     setSelected(markId);
+    if (tool === 'text') setWriting({ id: markId, fresh: true });
     afterPlace();
   };
   /**
@@ -596,6 +593,14 @@ export default function PlayEditor() {
     if (isShape(o) && tool !== 'select') return;
     e.stopPropagation();
     setTool('select');
+    // A second press on a label straight after the first opens it for typing.
+    const again = lastDown.current.id === o.id && e.timeStamp - lastDown.current.at < 400;
+    lastDown.current = { id: o.id, at: e.timeStamp };
+    if (again && isMark(o) && o.type === 'text') {
+      setSelected(o.id);
+      setWriting({ id: o.id, fresh: false });
+      return;
+    }
     const chosen = selected ? [selected] : multi;
     if (e.shiftKey) {
       // Shift-click adds to the selection, or takes away from it.
@@ -937,8 +942,34 @@ export default function PlayEditor() {
   const oneAtATime = () => setObjects((os) => withOrder(os, new Map(beats.flat().map((l, i) => [l.id, i + 1]))));
   const swatches = (colors: string[], value: string, onPick: (c: string) => void, what: string) => <ColorPick colors={colors} value={value} onPick={onPick} what={what} />;
 
+  const writingMark = writing ? frame.objects.find((o): o is PlayMark => o.id === writing.id && isMark(o) && o.type === 'text') : undefined;
   return (
     <div className="page play-editor">
+      {/* A label being written: a box to type in, laid over the label itself. */}
+      {writing && writingMark && (
+        <LabelWriter
+          key={writing.id}
+          mark={writingMark}
+          host={svg.current}
+          onChange={(text) => {
+            // The first change to a label that was already there can be undone as one step.
+            setObjects((os) => os.map((o) => (o.id === writing.id ? ({ ...o, label: text } as PlayObject) : o)), !writing.fresh && !writing.changed);
+            if (!writing.changed) setWriting({ ...writing, changed: true });
+          }}
+          onDone={() => {
+            const id = writing.id;
+            setWriting(null);
+            const now = current().objects.find((o) => o.id === id);
+            if (!now || !isMark(now)) return;
+            const text = now.label.replace(/\s+$/, '');
+            // A label left with nothing in it is taken away again.
+            if (!text) {
+              setObjects((os) => os.filter((o) => o.id !== id), false);
+              setSelected(null);
+            } else if (text !== now.label) setObjects((os) => os.map((o) => (o.id === id ? ({ ...o, label: text } as PlayObject) : o)), false);
+          }}
+        />
+      )}
       {/* For someone who lands on a play before ever seeing the playbook. */}
       <PlayIntro />
       {/* Where this is, whether it is saved, and what can be done with the play as a whole. */}
@@ -1217,7 +1248,11 @@ export default function PlayEditor() {
                 )}
                 {selMark && (isPlayer(selMark) || selMark.type === 'text') && (
                   <Field label={selMark.type === 'text' ? 'Label text' : 'Player label'}>
-                    <input className="input" value={selMark.label} maxLength={selMark.type === 'text' ? 120 : 40} onChange={(e) => patchSelected({ label: e.target.value })} />
+                    {selMark.type === 'text' ? (
+                      <textarea className="input" rows={3} value={selMark.label} maxLength={400} onChange={(e) => patchSelected({ label: e.target.value })} />
+                    ) : (
+                      <input className="input" value={selMark.label} maxLength={40} onChange={(e) => patchSelected({ label: e.target.value })} />
+                    )}
                   </Field>
                 )}
                 {selMark && selMark.type === 'text' && (
@@ -1428,7 +1463,7 @@ export default function PlayEditor() {
               {/* A ring on whatever the line end will attach to if released now. */}
               {snapAt && <circle className="snap-ring" cx={snapAt.x} cy={snapAt.y} r={snapAt.id.startsWith('basket') ? 1.7 : snapAt.id.startsWith(END) || snapAt.id.startsWith('on:') ? 1.3 : 2.2} />}
               {frame.objects.filter(isMark).map((o) => (
-                <g key={o.id} onPointerDown={(e) => onObjectDown(e, o)}>
+                <g key={o.id} data-mark={o.id} onPointerDown={(e) => onObjectDown(e, o)}>
                   <MarkShape mark={o} selected={isSelected(o.id)} court={play.court} />
                 </g>
               ))}
@@ -1858,5 +1893,72 @@ function SettingsMenu({ label, children }: { label: string; children: ReactNode 
         </span>
       )}
     </span>
+  );
+}
+
+/**
+ * Typing into a label where it sits: a box laid over it, in the label's own lettering and size.
+ * Words can be selected, and Enter starts a new line. Clicking away, Escape or Ctrl+Enter finishes.
+ */
+function LabelWriter({ mark, host, onChange, onDone }: { mark: PlayMark; host: SVGSVGElement | null; onChange: (text: string) => void; onDone: () => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const [spot, setSpot] = useState<{ x: number; y: number; k: number } | null>(null);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useLayoutEffect(() => {
+    const m = host?.querySelector<SVGGElement>(`[data-mark="${mark.id}"]`)?.getScreenCTM();
+    if (!m) return;
+    // Where the middle of the label is on the screen, and how many screen pixels a foot of court is.
+    setSpot({ x: mark.x * m.a + mark.y * m.c + m.e, y: mark.x * m.b + mark.y * m.d + m.f, k: Math.hypot(m.a, m.b) });
+  }, [host, mark.id, mark.x, mark.y]);
+  const placed = !!spot;
+  useEffect(() => {
+    if (!placed) return;
+    // A moment later, so the press that put the label down has finished and does not take the cursor away again.
+    const soon = window.setTimeout(() => {
+      ref.current?.focus();
+      ref.current?.select();
+    }, 30);
+    // The box is pinned to the screen, so it finishes when the page under it moves.
+    const away = (e: Event) => e.target !== ref.current && done.current();
+    window.addEventListener('scroll', away, true);
+    window.addEventListener('resize', away);
+    return () => {
+      window.clearTimeout(soon);
+      window.removeEventListener('scroll', away, true);
+      window.removeEventListener('resize', away);
+    };
+  }, [placed]);
+  if (!spot) return null;
+  const box = textBox(mark);
+  const size = (mark.size ?? TEXT_SIZE) * spot.k;
+  return (
+    <textarea
+      ref={ref}
+      className="label-writer"
+      aria-label="Label text"
+      placeholder="Type a label"
+      value={mark.label}
+      maxLength={400}
+      rows={Math.max(1, box.lines.length)}
+      style={{
+        left: spot.x,
+        top: spot.y,
+        width: Math.max(150, box.width * spot.k + size * 1.6),
+        fontSize: size,
+        fontFamily: mark.font ? TEXT_FONTS[mark.font] : undefined,
+        fontWeight: mark.bold === false ? 400 : 600,
+        fontStyle: mark.italic ? 'italic' : undefined,
+        color: mark.color || undefined,
+      }}
+      onChange={(e) => onChange(e.target.value)}
+      onBlur={() => onDone()}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+      }}
+    />
   );
 }

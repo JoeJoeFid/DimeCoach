@@ -467,26 +467,30 @@ function textWidth(text: string, mark: PlayMark, size: number) {
 }
 /**
  * A label laid out in its box: the lines its words break into, and the box's size. A label with
- * no width of its own is one line, as wide as its words. A word longer than the box keeps its line.
+ * no width of its own is as wide as its longest line. A word longer than the box keeps its line.
+ * Line breaks typed into the label are kept.
  */
 export function textBox(mark: PlayMark) {
   const size = mark.size ?? TEXT_SIZE;
   const text = mark.label || 'Text';
   const lineHeight = size * 1.22;
   const lines: string[] = [];
-  if (!mark.w) lines.push(text);
-  else {
-    let line = '';
-    for (const word of text.split(/\s+/).filter(Boolean)) {
-      const longer = line ? `${line} ${word}` : word;
-      if (line && textWidth(longer, mark, size) > mark.w) {
-        lines.push(line);
-        line = word;
-      } else line = longer;
+  // Each line the writer broke off is laid out by itself: kept whole with no width set, wrapped to the box otherwise.
+  for (const para of text.split('\n')) {
+    if (!mark.w) lines.push(para);
+    else {
+      let line = '';
+      for (const word of para.split(/\s+/).filter(Boolean)) {
+        const longer = line ? `${line} ${word}` : word;
+        if (line && textWidth(longer, mark, size) > mark.w) {
+          lines.push(line);
+          line = word;
+        } else line = longer;
+      }
+      lines.push(line);
     }
-    lines.push(line);
   }
-  const width = mark.w ?? Math.max(...lines.map((l) => textWidth(l, mark, size)));
+  const width = mark.w ?? Math.max(size, ...lines.map((l) => textWidth(l, mark, size)));
   return { lines, width, height: lines.length * lineHeight, lineHeight };
 }
 
@@ -561,7 +565,7 @@ export function MarkShape({ mark, selected, court }: { mark: PlayMark; selected?
         <rect className="text-box" x={mark.x - box.width / 2 - 0.5} y={mark.y - box.height / 2 - 0.25} width={box.width + 1} height={box.height + 0.5} rx={0.4} />
         <text x={mark.x} y={mark.y - box.height / 2 + box.lineHeight / 2} textAnchor="middle" dominantBaseline="central" style={textStyle(mark)}>
           {box.lines.map((line, i) => (
-            <tspan key={i} x={mark.x} dy={i === 0 ? 0 : box.lineHeight}>
+            <tspan key={i} x={mark.x} y={mark.y - box.height / 2 + box.lineHeight / 2 + i * box.lineHeight}>
               {line}
             </tspan>
           ))}
