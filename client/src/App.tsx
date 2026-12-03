@@ -6,7 +6,7 @@ import type { Sport, Tag, Team, TeamPerm } from './types';
 import { sportKind } from './sports';
 import { DialogHost } from './components/dialogs';
 import { NameFields, splitName, type NameParts } from './components/bits';
-import { ToastHost, flushDeletes, showNews } from './components/toasts';
+import { Done, ToastHost, flushDeletes } from './components/toasts';
 import { ThemeToggle } from './theme';
 import Tour from './components/Tour';
 import TeamPicker from './components/TeamPicker';
@@ -390,10 +390,6 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
   }, [liveTeam]);
   // The same count goes on the app's icon, where it has one.
   useAppBadge(communityUnread + chatUnread);
-  /** Unread messages already known about, so only one that has just arrived gets a notice in the corner. */
-  const known = useRef<Set<string> | null>(null);
-  const whereNow = useRef(location.pathname);
-  whereNow.current = location.pathname;
   const setCommunityUnread = useCallback(
     (count?: number) => {
       if (count !== undefined) return setUnread(count);
@@ -401,24 +397,6 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
         .communityNews()
         .then((n) => {
           setUnread(n.unread);
-          const unread = n.items.filter((i) => i.unread);
-          const fresh = known.current ? unread.filter((i) => !known.current!.has(i.key)) : [];
-          known.current = new Set(unread.map((i) => i.key));
-          // Something that arrives in the community being looked at shows up there, so it needs no notice.
-          const elsewhere = fresh.filter((i) => whereNow.current !== '/messages' && !(i.community_id && whereNow.current === `/communities/${i.community_id}`));
-          if (elsewhere.length === 0) return;
-          const one = elsewhere[0];
-          const text =
-            elsewhere.length > 1
-              ? `${elsewhere.length} new messages`
-              : one.kind === 'notice'
-                ? one.title || 'New message'
-                : one.kind === 'invite'
-                  ? `${one.by} invited you to join ${one.community}`
-                  : one.kind === 'share'
-                    ? `${one.by} shared something in ${one.community}`
-                    : `New message from ${one.by} in ${one.community}`;
-          showNews(text, () => navigate('/messages'));
         })
         .catch(() => {});
     },
@@ -696,9 +674,9 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
       )}
     </Routes>
   );
-  // Why there is a number on the icon and in the menu, named, at the top of the page. Not where the
-  // messages themselves are, and not on a page that wants the whole screen.
-  const waiting = /^\/(messages|chat|plays\/\d+|plans\/\d+\/score|filmroom\/(video|new|reel))\b/.test(location.pathname) ? null : (
+  // Why there is a number on the icon and in the menu, named once in the lower right corner. Not where the
+  // messages themselves are.
+  const waiting = /^\/(messages|chat)\b/.test(location.pathname) ? null : (
     <Waiting count={communityUnread + chatUnread} meId={user.id} onInbox={(key) => navigate(key ? `/messages?open=${encodeURIComponent(key)}` : '/messages')} onChat={(id) => navigate(`/chat/${id}`)} />
   );
   /** What an administrator has put away for everyone is not in the menu. */
@@ -1250,7 +1228,7 @@ function Account({ onChanged }: { onChanged: () => void }) {
               />
               <p className="muted small">This is the name other coaches see on your posts, shared teams and messages.</p>
               {state.error && <p className="error">{state.error}</p>}
-              {state.saved && <p className="notice">Name saved.</p>}
+              <Done text={state.saved ? 'Name saved.' : ''} clear={() => setState({})} />
               <button className="btn primary" type="submit" disabled={state.busy || !name.trim() || name.trim() === user.name}>
                 {state.busy ? 'Saving…' : 'Save name'}
               </button>

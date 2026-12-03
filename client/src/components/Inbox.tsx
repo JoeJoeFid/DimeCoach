@@ -1,5 +1,6 @@
 // Messages laid out as an inbox: what the app and other people sent you, what you sent, and a
 // form for writing to the people you share a team, a community or an organization with.
+import { Done } from './toasts';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type CommunityNews, type CommunityNewsItem, type ToGroup, type ToPerson, type User } from '../api';
@@ -464,7 +465,7 @@ export default function Inbox({ user, onUnread, onUserChanged, openKey }: { user
         </button>
       </div>
       {error && <p className="error">{error}</p>}
-      {notice && <p className="notice">{notice}</p>}
+      <Done text={notice} clear={() => setNotice('')} />
 
       <div className="card inbox-card">
         {reading && line ? (

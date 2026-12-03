@@ -56,8 +56,8 @@ export function showUndo(t: Omit<Toast, 'id'>) {
 }
 
 /** Says something new has arrived, in the same corner, with a button that goes to it. Nothing happens if it is left alone. */
-export function showNews(message: string, onOpen: () => void) {
-  showUndo({ message, onUndo: onOpen, onExpire: () => {}, action: 'Open', seconds: 8, closeLabel: 'Dismiss' });
+export function showNews(message: string, onOpen: () => void, seconds = 8) {
+  showUndo({ message, onUndo: onOpen, onExpire: () => {}, action: 'Open', seconds, closeLabel: 'Dismiss' });
 }
 
 /** Says that something was done, in the same corner. It goes by itself after a few seconds, or when dismissed. */

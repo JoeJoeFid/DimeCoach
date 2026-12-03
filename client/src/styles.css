@@ -30087,3 +30087,9 @@ body {
     grid-row: 1;
   }
 }
+
+/* A baseball or softball team's box wears a ballpark instead: the mound and the infield under the lights. */
+.bc-court-img.diamond::before {
+  background-image: url('/media/diamond.webp');
+  background-position: center 58%;
+}

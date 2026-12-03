@@ -633,7 +633,7 @@ function StaffCard({ team }: { team: Team }) {
         sharing the team.
       </p>
       {error && <p className="error">{error}</p>}
-      {note && <p className="notice">{note}</p>}
+      <Done text={note} clear={() => setNote('')} />
 
       {invites.length > 0 && (
         <ul className="staff-list compact invite-list" aria-label="Invitations waiting">

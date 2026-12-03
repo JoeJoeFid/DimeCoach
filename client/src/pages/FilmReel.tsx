@@ -2,6 +2,7 @@
 // games, set down on a timeline in the order they will play. A new one, or one made before.
 // The player and the timeline are on the left; everything that can go into the cut is on the
 // right, to search, press or drag.
+import { Done } from '../components/toasts';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type Film } from '../api';
@@ -134,7 +135,7 @@ export default function FilmReel() {
         </div>
       </div>
       {error && <p className="error">{error}</p>}
-      {notice && <p className="notice">{notice}</p>}
+      <Done text={notice} clear={() => setNotice('')} />
       <div className={`film-layout ${theater ? 'theater' : ''}`}>
         <div className="film-main">
           {list.length > 0 ? (

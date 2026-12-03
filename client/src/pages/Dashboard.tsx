@@ -9,7 +9,7 @@ import InviteAsks from '../components/InviteAsks';
 import { useApp } from '../App';
 import type { Plan, ScheduleEvent, Tag, Team } from '../types';
 import PracticeTimeline from '../components/PracticeTimeline';
-import { BroadcastHead, BroadcastQuiet, NewsIcon, SubTabs } from '../components/cx';
+import { BroadcastHead, BroadcastQuiet, broadcastScene, NewsIcon, SubTabs } from '../components/cx';
 import { DrillArt, PlayArt, TimelineArt } from '../components/Tour';
 import { sportKind } from '../sports';
 import { buildSchedule, type ScheduleEntry } from '../schedule';
@@ -53,7 +53,7 @@ function LiveNow({ teamId, box }: { teamId: number; /** The box in the dashboard
   const [watching, setWatching] = useState(false);
   // A basketball team's box is an arena with the lights on, waiting for a game.
   const { sport } = useApp();
-  const hoops = /basketball/i.test(sport?.name || '');
+  const hoops = broadcastScene(sport?.name);
   useEffect(() => {
     setLive([]);
     let gone = false;

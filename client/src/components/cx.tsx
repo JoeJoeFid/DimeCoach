@@ -341,11 +341,15 @@ export function BroadcastArt() {
   );
 }
 /** Nothing on air: the picture, and the words under it. */
-export function BroadcastQuiet({ title, children, court }: { title: string; children: ReactNode; /** A basketball team: a photograph of an arena across the top, in grey, with the words under it. */ court?: boolean }) {
+/** Which photograph a sport's quiet broadcast box wears: an arena for basketball, a ballpark for baseball and softball, none for the rest. */
+export const broadcastScene = (sport: string | undefined | null): 'court' | 'diamond' | undefined =>
+  /basketball/i.test(sport || '') ? 'court' : /baseball|softball/i.test(sport || '') ? 'diamond' : undefined;
+
+export function BroadcastQuiet({ title, children, court }: { title: string; children: ReactNode; /** A team with a photograph of where it plays (see `broadcastScene`): that across the top, in grey, with the words under it. */ court?: boolean | 'court' | 'diamond' }) {
   if (court)
     return (
       <div className="fam-quiet court">
-        <div className="bc-court-img" aria-hidden="true">
+        <div className={`bc-court-img ${court === 'diamond' ? 'diamond' : ''}`} aria-hidden="true">
           <span className="bc-court-play">
             <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor">
               <path d="M8 5.500v13l11-6.500Z" />

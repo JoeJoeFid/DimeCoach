@@ -16,10 +16,14 @@ if not exist "node_modules" (
   if errorlevel 1 goto :failed
 )
 
-if not exist "dist\index.html" (
-  echo Building the app...
-  call npm run build
-  if errorlevel 1 goto :failed
+rem Build every time, so the site shown here always matches the code in this folder.
+echo Building the app...
+call npm run build
+if errorlevel 1 (
+  if not exist "dist\index.html" goto :failed
+  echo.
+  echo The build failed, so this is the LAST GOOD build, not your latest changes. The message above says why.
+  echo.
 )
 
 if "%PORT%"=="" set PORT=4780

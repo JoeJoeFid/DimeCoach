@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { api, type ChatRoom, type CommunityNewsItem } from '../api';
 import { chatTitle } from './Chat';
 import { lineOf } from './Inbox';
+import { showNews } from './toasts';
 
-/** What was waved away in this sitting. Something that arrives after that brings the box back. */
+/** What has already been said in this sitting. Only something that arrives after that is said again. */
 const SEEN_KEY = 'dime.waitingSeen';
 const seenNow = (): Set<string> => {
   try {
@@ -12,23 +13,46 @@ const seenNow = (): Set<string> => {
     return new Set();
   }
 };
-/** How many inbox lines are named before the rest are counted. */
-const MOST = 3;
+/** Said this page load, for when the browser will not remember it. */
+const said = new Set<string>();
 
 /**
- * Why there is a number on the app's icon and in the menu: each unread message and each chat with
- * something new, named, with a press that opens that very thing. It shows nothing when nothing is
- * waiting. `count` is the number the menu shows; when it changes this reads again.
+ * Why there is a number on the app's icon and in the menu: what is unread is named once, in the
+ * lower right corner, with a button that opens it, and then goes by itself. It draws nothing on the
+ * page. `count` is the number the menu shows; when it changes this reads again, and names only what
+ * it has not named before.
  */
 export default function Waiting({ count, meId, onInbox, onChat }: { count: number; meId: number; /** Opens the inbox, on one message when its key is given. */ onInbox: (key?: string) => void; onChat: (id: number) => void }) {
-  const [mail, setMail] = useState<CommunityNewsItem[]>([]);
-  const [chats, setChats] = useState<ChatRoom[]>([]);
-  const [seen, setSeen] = useState(seenNow);
   useEffect(() => {
     let gone = false;
     const look = () => {
-      api.messages().then((n) => !gone && setMail(n.items.filter((i) => i.unread)), () => {});
-      api.chats().then((l) => !gone && setChats(l.chats.filter((c) => c.unread > 0 && !c.muted)), () => {});
+      Promise.all([
+        api.messages().then((n) => n.items.filter((i) => i.unread), (): CommunityNewsItem[] => []),
+        api.chats().then((l) => l.chats.filter((c) => c.unread > 0 && !c.muted), (): ChatRoom[] => []),
+      ]).then(([mail, chats]) => {
+        if (gone) return;
+        const seen = seenNow();
+        const isNew = (k: string) => !seen.has(k) && !said.has(k);
+        const chatKey = (c: ChatRoom) => `chat-${c.id}-${c.last?.id ?? 0}`;
+        // A message that arrives in the community being looked at shows up there, so it is counted as said.
+        const here = window.location.pathname;
+        const newMail = mail.filter((m) => isNew(m.key) && !(m.community_id && here === `/communities/${m.community_id}`));
+        const newChats = chats.filter((c) => isNew(chatKey(c)));
+        for (const k of [...mail.map((m) => m.key), ...chats.map(chatKey)]) said.add(k);
+        try {
+          sessionStorage.setItem(SEEN_KEY, JSON.stringify([...said]));
+        } catch {
+          // Not remembered past this page, then.
+        }
+        const n = newMail.length + newChats.length;
+        if (n === 0) return;
+        const firstChat = newChats[0];
+        const firstMail = newMail[0];
+        const first = firstChat ? `${chatTitle(firstChat, meId)}: ${firstChat.unread} new in chat` : `${lineOf(firstMail).subject} — ${lineOf(firstMail).from}`;
+        const text = n === 1 ? first : `${n} waiting for you: ${first}, and ${n - 1} more`;
+        const open = () => (n === 1 && firstChat ? onChat(firstChat.id) : n === 1 ? onInbox(firstMail.key) : newMail.length ? onInbox() : onChat(firstChat.id));
+        showNews(text, open, 10);
+      });
     };
     look();
     window.addEventListener('dime:news', look);
@@ -36,79 +60,7 @@ export default function Waiting({ count, meId, onInbox, onChat }: { count: numbe
       gone = true;
       window.removeEventListener('dime:news', look);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [count]);
-
-  const keys = [...mail.map((m) => m.key), ...chats.map((c) => `chat-${c.id}-${c.last?.id ?? 0}`)];
-  if (keys.length === 0 || keys.every((k) => seen.has(k))) return null;
-  const dismiss = () => {
-    const next = new Set(keys);
-    try {
-      sessionStorage.setItem(SEEN_KEY, JSON.stringify([...next]));
-    } catch {
-      // Not remembered, then: it is only hidden until the page is opened again.
-    }
-    setSeen(next);
-  };
-  const total = mail.length + chats.reduce((n, c) => n + c.unread, 0);
-  const named = mail.slice(0, MOST);
-  return (
-    <section className="waiting" aria-label="Waiting for you">
-      <div className="waiting-head">
-        <span className="nav-badge still">{total > 99 ? '99+' : total}</span>
-        <strong>Waiting for you</strong>
-        <button type="button" className="btn ghost waiting-close" aria-label="Hide this for now" title="Hide this for now" onClick={dismiss}>
-          ✕
-        </button>
-      </div>
-      <ul>
-        {chats.map((c) => (
-          <li key={`c${c.id}`}>
-            <button type="button" onClick={() => onChat(c.id)}>
-              <span className="waiting-where">Chat</span>
-              <span className="waiting-what">
-                <strong>{chatTitle(c, meId)}</strong>
-                <span className="muted">
-                  {' '}
-                  — {c.unread} new{c.last ? `: ${c.last.body}` : ''}
-                </span>
-              </span>
-              <span className="waiting-go" aria-hidden="true">
-                →
-              </span>
-            </button>
-          </li>
-        ))}
-        {named.map((m) => {
-          const l = lineOf(m);
-          return (
-            <li key={m.key}>
-              <button type="button" onClick={() => onInbox(m.key)}>
-                <span className="waiting-where">Inbox</span>
-                <span className="waiting-what">
-                  <strong>{l.subject}</strong>
-                  <span className="muted"> — {l.from}</span>
-                </span>
-                <span className="waiting-go" aria-hidden="true">
-                  →
-                </span>
-              </button>
-            </li>
-          );
-        })}
-        {mail.length > MOST && (
-          <li>
-            <button type="button" onClick={() => onInbox()}>
-              <span className="waiting-where">Inbox</span>
-              <span className="waiting-what">
-                and {mail.length - MOST} more unread
-              </span>
-              <span className="waiting-go" aria-hidden="true">
-                →
-              </span>
-            </button>
-          </li>
-        )}
-      </ul>
-    </section>
-  );
+  return null;
 }

@@ -1,5 +1,6 @@
 // A team's page for its parents, family and friends: what is coming up, what the coaches say,
 // and whatever else the coach lets their kind of follower see. Nothing here changes the team.
+import { Done } from '../components/toasts';
 import NextUpBoard from '../components/NextUpBoard';
 import MonthGrid from '../components/MonthGrid';
 import { SCHEDULE_ICONS, ScheduleIcon, ScheduleShell, type ScheduleViewMode } from '../components/ScheduleShell';
@@ -11,7 +12,7 @@ import { api, listenLive, previewPath, PREVIEW_FROM_KEY, setPreviewing, type Ava
 import { fmtClock, fmtDateShort, parseClock, todayISO } from '../util';
 import { Field, Modal } from '../components/bits';
 import { SharedPreview } from '../components/community';
-import { BroadcastHead, BroadcastQuiet, NewsIcon, PageHead, Row } from '../components/cx';
+import { BroadcastHead, BroadcastQuiet, broadcastScene, NewsIcon, PageHead, Row } from '../components/cx';
 import { TeamTitle } from '../components/PageTitle';
 import { AwaySide, awayOn } from '../components/Away';
 import CalendarSubscribe from '../components/CalendarSubscribe';
@@ -614,7 +615,7 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
             <section className={`card cx-card fam-now ${data.video.live || data.live_game ? 'on' : ''}`} aria-label="Broadcast">
               <BroadcastHead />
               {!data.video.live && !data.live_game ? (
-                <BroadcastQuiet title="Nothing is live right now." court={/basketball/i.test(team.sport || '')}>
+                <BroadcastQuiet title="Nothing is live right now." court={broadcastScene(team.sport)}>
                   <span className="muted small">A game's video or play by play shows here the moment it starts.</span>
                   {/* Someone who may send a game's video starts from here. */}
                   {data.video.broadcast && (
@@ -1348,7 +1349,7 @@ function MyDetails({ teamId, contact, email, password, onClose, onSaved }: { tea
             <input className="input" type="tel" maxLength={40} autoComplete="tel" value={phone} onChange={(e) => { setPhone(e.target.value); setSaved(false); }} />
           </Field>
           <p className="muted small">The coaches see these. Your email address, {contact.email}, is how you sign in.</p>
-          {saved && <p className="notice">Details saved.</p>}
+          <Done text={saved ? 'Details saved.' : ''} clear={() => setSaved(false)} />
           <div className="modal-actions">
             <button className="btn primary">{password ? 'Save details' : 'Save'}</button>
           </div>

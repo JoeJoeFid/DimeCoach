@@ -1,5 +1,6 @@
 // The Filmroom: a team's saved game video, the clips cut from it, and the cuts put together
 // out of clips. One list at a time; a game video opens in the editor, where clips are made.
+import { Done } from '../components/toasts';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, type Film, type FilmClip, type FilmLink, type FilmPeople, type FilmReel, type FilmShare, type GameStream } from '../api';
@@ -114,7 +115,7 @@ export default function Filmroom() {
         </Link>
       </div>
       {error && <p className="error">{error}</p>}
-      {notice && <p className="notice">{notice}</p>}
+      <Done text={notice} clear={() => setNotice('')} />
       {/* The same list the people a video was shared with see it in. Here each one can be opened to work on, shared and deleted. */}
       <FilmBrowser
         films={items}
@@ -378,7 +379,7 @@ function ShareForm({ teamId, what, film, links, onFilm, onClose }: { teamId: num
       {people && !people.mail && <p className="muted small">Email is not set up on this site, so only people who already have an account can be told.</p>}
       {links && <ShareLinks teamId={teamId} what={what} onCameIn={() => api.film(teamId).then(onFilm, () => {})} />}
       {error && <p className="error">{error}</p>}
-      {notice && <p className="notice">{notice}</p>}
+      <Done text={notice} clear={() => setNotice('')} />
       <div className="modal-actions">
         <button type="button" className="btn" onClick={onClose}>
           Done
