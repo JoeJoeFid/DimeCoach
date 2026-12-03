@@ -30093,3 +30093,49 @@ body {
   background-image: url('/media/diamond.webp');
   background-position: center 58%;
 }
+
+/* Header pictures stand by themselves, with no box behind them, the same size as the announcements one. */
+.tile-ico,
+.fam-ico.live,
+.dash-broadcast .fam-ico,
+.fam-home .fam-ico.live {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: none;
+}
+.tile-ico {
+  color: var(--ink);
+}
+.fam-ico.live {
+  color: var(--danger);
+}
+.tile-ico svg,
+.fam-ico.live svg,
+.fam-home .fam-ico.live svg {
+  width: 26px;
+  height: 26px;
+}
+
+/* The broadcast and announcements pictures are the color of the words beside them. Broadcast turns red only while something is live. */
+.fam-ico.live,
+.news-ico {
+  color: var(--ink);
+}
+.fam-now.on .fam-ico.live {
+  color: var(--danger);
+}
+
+/* The page behind everything shifts a little toward the two lower corners: a slightly lighter black in the dark theme, a slightly darker white in the light one. It stays put while the page scrolls. */
+body {
+  --bg-far: color-mix(in srgb, var(--bg) 87%, var(--ink));
+  background:
+    radial-gradient(ellipse 75% 85% at 100% 100%, color-mix(in srgb, var(--bg) 93%, var(--ink)) 0%, transparent 100%) fixed,
+    radial-gradient(ellipse 75% 85% at 0% 100%, var(--bg-far) 0%, transparent 100%) fixed,
+    var(--bg);
+}
+@media print {
+  body {
+    background: #fff;
+  }
+}
