@@ -351,8 +351,9 @@ export function BroadcastQuiet({ title, children, court }: { title: string; chil
       <div className="fam-quiet court">
         <div className={`bc-court-img ${court === 'diamond' ? 'diamond' : ''}`} aria-hidden="true">
           <span className="bc-court-play">
-            <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor">
-              <path d="M8 5.500v13l11-6.500Z" />
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" style={{ display: 'block' }}>
+              {/* The arrow's own middle is the middle of the drawing, so it sits in the middle of the box. */}
+              <path d="M6.500 5.500v13l11-6.500Z" />
             </svg>
           </span>
         </div>
