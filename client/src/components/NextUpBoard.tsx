@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import SportIcon from './SportIcon';
 import { KIND_LABEL } from '../schedule';
+import { sportKind } from '../sports';
 import { daysBetween, fmtDateShort } from '../util';
 
 /** How many lines the list beside the big card shows at once. The arrows under it turn the page. */
@@ -55,7 +56,10 @@ export default function NextUpBoard<E extends BoardEntry>({ entries, today, spor
   const nextKey = nextIndex >= 0 ? entries[nextIndex].key : null;
   const focusDone = focus.date < today;
   // A basketball team's card is dressed for the sport: tall slanted letters, and a photograph of the ball.
-  const hoops = /basketball/i.test(sport || '');
+  // A sport with a photograph of its ball gets the tall slanted letters and the ball on the big card. Softball shares baseball's.
+  const ballKind = sportKind(sport || undefined);
+  const ballPhoto = ballKind === 'basketball' || ballKind === 'baseball' || ballKind === 'volleyball' ? `/media/${ballKind}.webp` : null;
+  const hoops = !!ballPhoto;
 
   /** Something to press, as a link or a button, whichever its way is. */
   const pressed = (w: BoardWay, className: string, children: ReactNode) =>
@@ -101,7 +105,7 @@ export default function NextUpBoard<E extends BoardEntry>({ entries, today, spor
         <div className="tl-track">
           <div className="tl-left">
             <div className={`tl-card tl-focus ${focus.kind} ${focus.key === nextKey ? 'tl-next' : ''} ${focusDone ? 'done' : ''} ${hoops ? 'hoops' : ''}`}>
-              {hoops && <img className="tl-photo" src="/media/basketball.webp" alt="" aria-hidden="true" />}
+              {ballPhoto && <img className="tl-photo" src={ballPhoto} alt="" aria-hidden="true" />}
               {/* The ball of the team's sport, faint, in the corner. */}
               <span className="tl-ball" aria-hidden="true">
                 <SportIcon sport={sport} size={300} />
