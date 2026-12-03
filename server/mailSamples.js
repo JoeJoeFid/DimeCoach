@@ -75,10 +75,10 @@ export const MAIL_SAMPLES = [
     }),
   },
   {
-    id: 'password', label: 'Choose a new password',
+    id: 'password', label: 'Reset your password',
     make: ({ base }) => ({
-      subject: 'Choose a new Dime Coach password',
-      text: `Hi Casey,\n\nSomeone asked for a new password for your Dime Coach account.\n\nChoose a new password:\n\n${base}/reset?token=sample\n\nThe link works for 1 hour and can be used once. If this was not you, ignore this message and your password stays as it is.`,
+      subject: 'Reset your Dime Coach password',
+      text: `Hi Casey,\n\nWe received your request to reset your Dime Coach password.\n\nReset your password:\n\n${base}/reset?token=sample\n\nThis link works once and expires in 60 minutes. If you did not request a password reset, you can ignore this email and your password will stay the same.`,
     }),
   },
 ];

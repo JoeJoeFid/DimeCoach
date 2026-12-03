@@ -133,10 +133,10 @@ export function mailReset(req, user) {
   run('INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?,?,?)', sha256(token), user.id, later(RESET_MINUTES * 60_000));
   return sendMail({
     to: user.email,
-    subject: 'Choose a new Dime Coach password',
+    subject: 'Reset your Dime Coach password',
     text:
-      `Hi ${user.name},\n\nSomeone asked to choose a new password for your Dime Coach account. If that was you, open this link:\n\n${publicBase(req)}/reset?token=${token}\n\n` +
-      `The link works once, for ${RESET_MINUTES} minutes. If you did not ask for it, ignore this message: your password stays as it is.`,
+      `Hi ${user.name},\n\nWe received your request to reset your Dime Coach password.\n\nReset your password:\n\n${publicBase(req)}/reset?token=${token}\n\n` +
+      `This link works once and expires in ${RESET_MINUTES} minutes. If you did not request a password reset, you can ignore this email and your password will stay the same.`,
     secret: token,
   });
 }
