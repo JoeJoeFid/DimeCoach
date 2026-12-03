@@ -30159,3 +30159,20 @@ body {
   box-shadow: var(--shadow-2);
   outline: none;
 }
+
+/* A volleyball team's broadcast box: the net under the lights. */
+.bc-court-img.net::before {
+  background-image: url('/media/volleyball-court.webp');
+  background-position: center 50%;
+}
+
+/* Quick actions: the pictures stand by themselves, bigger, with no box behind them. */
+.quick-tile svg {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+}
