@@ -25,6 +25,85 @@ const marksOf = (frame: PlayFrame): Anchor[] => frame.objects.filter((o): o is P
 export const END = 'end:';
 /** Lines that take a player somewhere: everything but a pass. */
 const moves = (l: PlayLine) => l.kind !== 'pass';
+
+/**
+ * How a spot partway along a line is named as something a pass can be thrown to: this, the line's
+ * id, a colon, and how far along it is as a whole number of hundredths ("on:k3f:50" is halfway).
+ * The ball meets the player there, while they are still moving.
+ */
+export const ON = 'on:';
+/** Reads such a name: which line, and what share of the way along it (0 to 1). Null for anything else. */
+export function onLine(id: string | undefined): { line: string; share: number } | null {
+  if (!id?.startsWith(ON)) return null;
+  const cut = id.lastIndexOf(':');
+  const share = Number(id.slice(cut + 1)) / 100;
+  return cut > ON.length && Number.isFinite(share) ? { line: id.slice(ON.length, cut), share: Math.min(1, Math.max(0, share)) } : null;
+}
+/** How far along a path each of its points is, in feet. */
+const runOf = (pts: Pt[]) => {
+  const run = [0];
+  for (let i = 1; i < pts.length; i++) run.push(run[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return run;
+};
+/** The spot a share of the way along a line, measured by distance. */
+export function spotOn(line: PlayLine, share: number): Pt {
+  const pts = sampleLine(line.points, 48);
+  const run = runOf(pts);
+  const want = run[run.length - 1] * Math.min(1, Math.max(0, share));
+  for (let i = 1; i < pts.length; i++) {
+    if (run[i] >= want) {
+      const step = run[i] - run[i - 1];
+      const t = step ? (want - run[i - 1]) / step : 0;
+      return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t];
+    }
+  }
+  return pts[pts.length - 1];
+}
+/**
+ * The nearest spot on another player's cut, dribble or screen line that a pass could be thrown to
+ * from here, when the pointer is close enough to one. Not the passer's own line.
+ */
+export function nearestOnLine(p: Pt, frame: PlayFrame, pass: PlayLine): Anchor | null {
+  const passer = runnerOf(pass, frame.objects);
+  let best: Anchor | null = null;
+  let bestD = SNAP;
+  for (const l of frame.objects.filter(isLine)) {
+    if (!moves(l) || l.id === pass.id) continue;
+    const runner = runnerOf(l, frame.objects);
+    if (passer && runner?.id === passer.id) continue;
+    const pts = sampleLine(l.points, 48);
+    const run = runOf(pts);
+    const total = run[run.length - 1];
+    if (total < 1) continue;
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay] = pts[i - 1];
+      const dx = pts[i][0] - ax;
+      const dy = pts[i][1] - ay;
+      const len2 = dx * dx + dy * dy;
+      const t = len2 ? Math.min(1, Math.max(0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / len2)) : 0;
+      const d = Math.hypot(ax + dx * t - p[0], ay + dy * t - p[1]);
+      if (d < bestD) {
+        // Kept to whole hundredths, and off the very start, where the player has not set off yet.
+        const share = Math.min(100, Math.max(3, Math.round(((run[i - 1] + (run[i] - run[i - 1]) * t) / total) * 100)));
+        const at = spotOn(l, share / 100);
+        best = { id: `${ON}${l.id}:${share}`, x: at[0], y: at[1] };
+        bestD = d;
+      }
+    }
+  }
+  return best;
+}
+/** Where something a line can attach to is, by its name. Null when it is not in this step. */
+export function anchorSpot(id: string, frame: PlayFrame, play: Court): Anchor | null {
+  const on = onLine(id);
+  if (on) {
+    const l = frame.objects.find((o) => o.id === on.line);
+    if (!l || !isLine(l)) return null;
+    const at = spotOn(l, on.share);
+    return { id, x: at[0], y: at[1] };
+  }
+  return targets(frame, play).find((a) => a.id === id) ?? null;
+}
 /**
  * Where players arrive: the far end of each cut, dribble and screen line. A pass thrown to one
  * meets the player as they get there. `except` is the line being drawn, which cannot end on itself.
@@ -55,12 +134,13 @@ export function runnerOf(line: PlayLine, objects: PlayObject[], depth = 0): Play
 }
 /**
  * The player a line is aimed at. Usually that is the player it is attached to. A line attached
- * to where another line ends is aimed at whoever runs that line.
+ * to where another line ends, or to a spot along it, is aimed at whoever runs that line.
  */
 export function playerAt(to: string | undefined, objects: PlayObject[]): PlayMark | undefined {
   if (!to) return undefined;
-  if (!to.startsWith(END)) return objects.filter(isPlayer).find((p) => p.id === to);
-  const line = objects.find((o) => o.id === to.slice(END.length));
+  const on = onLine(to);
+  if (!on && !to.startsWith(END)) return objects.filter(isPlayer).find((p) => p.id === to);
+  const line = objects.find((o) => o.id === (on ? on.line : to.slice(END.length)));
   return line && isLine(line) ? runnerOf(line, objects) : undefined;
 }
 /**
@@ -79,6 +159,16 @@ export function syncEnds(objects: PlayObject[]): PlayObject[] {
         const target = lines.get(line.to.slice(END.length));
         if (!target || !moves(target) || target.id === line.id) line = { ...line, to: undefined };
         else if (!near(end(line), end(target), 0.001)) line = withEnd(line, 2, end(target));
+      }
+      const on = onLine(line.to);
+      if (on) {
+        // A pass thrown to a spot along another line keeps to that spot when the line is reshaped.
+        const target = lines.get(on.line);
+        if (!target || !moves(target) || target.id === line.id) line = { ...line, to: undefined };
+        else {
+          const at = spotOn(target, on.share);
+          if (!near(end(line), at, 0.001)) line = withEnd(line, 2, at);
+        }
       }
       if (line.from?.startsWith(END)) {
         const before = lines.get(line.from.slice(END.length));
@@ -139,6 +229,10 @@ export function describeAnchor(id: string | undefined, frame: PlayFrame): string
   if (id.startsWith(END)) {
     const runner = playerAt(id, frame.objects);
     return runner ? `where player ${runner.label || '?'} ends up` : 'where another line ends';
+  }
+  if (id.startsWith(ON)) {
+    const runner = playerAt(id, frame.objects);
+    return runner ? `player ${runner.label || '?'} on the move` : 'a spot along another line';
   }
   const m = frame.objects.find((o) => o.id === id);
   if (!m || !isMark(m)) return 'a free spot';

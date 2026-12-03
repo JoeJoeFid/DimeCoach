@@ -36,7 +36,7 @@ import {
 import PlayAnimation from '../components/PlayAnimation';
 import { ShareItemDialog, SharedWithBox } from '../components/ShareItem';
 import { beatsOf, describeLine, ordinal, sequenceOf, withOrder, withSequence, type SequenceItem } from '../playAnimation';
-import { END, HOLD, carryForward, describeAnchor, followAnchor, nearestAnchor, sources, syncEnds, targets, withEnd } from '../playLogic';
+import { END, HOLD, anchorSpot, carryForward, describeAnchor, followAnchor, nearestAnchor, nearestOnLine, onLine, sources, syncEnds, targets, withEnd, type Anchor } from '../playLogic';
 import Attachments from '../components/Attachments';
 import PlayIntro from '../components/PlayIntro';
 import { Field, InfoTip, Modal, MoreMenu, SaveState, ShareIcon } from '../components/bits';
@@ -517,6 +517,23 @@ export default function PlayEditor() {
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
   };
+  /**
+   * What the far end of a line would attach to at this spot: a player, the ball, a basket or the end
+   * of another line and, for a pass, failing those, a spot anywhere along another player's line.
+   */
+  const aimAt = (p: Pt, lineId: string, exclude?: string): Anchor | null => {
+    const f = current();
+    const line = f.objects.find((o) => o.id === lineId);
+    return nearestAnchor(p, targets(f, play, lineId), exclude) ?? (line && isLine(line) && line.kind === 'pass' ? nearestOnLine(p, f, line) : null);
+  };
+  /** A pass thrown to a spot along a line moves when that line does, so the ball meets the player on the way. */
+  const inStep = (line: PlayLine, os: PlayObject[]): PlayLine => {
+    const on = onLine(line.to);
+    const lead = on ? os.find((o) => o.id === on.line) : undefined;
+    if (!lead || !isLine(lead) || (lead.order ?? 1) === (line.order ?? 1)) return line;
+    const { order: _old, ...rest } = line;
+    return lead.order && lead.order > 1 ? { ...rest, order: lead.order } : rest;
+  };
   /** While a dropped line waits for its destination, any press on the court sets it. */
   const onAimDown = (e: RPointerEvent<SVGSVGElement>) => {
     if (!aim || e.button !== 0) return;
@@ -618,7 +635,7 @@ export default function PlayEditor() {
     if (!d && aim) {
       const p = point(e);
       const line = current().objects.find((o) => o.id === aim) as PlayLine | undefined;
-      setSnap(nearestAnchor(p, targets(current(), play, aim), line?.from)?.id ?? null);
+      setSnap(aimAt(p, aim, line?.from)?.id ?? null);
       setObjects((os) => os.map((o) => (o.id === aim && isLine(o) ? { ...o, points: [o.points[0], [(o.points[0][0] + p[0]) / 2, (o.points[0][1] + p[1]) / 2], p] } : o)), false);
       return;
     }
@@ -657,7 +674,7 @@ export default function PlayEditor() {
       }, first);
     } else if (d.kind === 'draw') {
       const line = current().objects.find((o) => o.id === d.id) as PlayLine | undefined;
-      setSnap(nearestAnchor(p, targets(current(), play, d.id), line?.from)?.id ?? null);
+      setSnap(aimAt(p, d.id, line?.from)?.id ?? null);
       setObjects(
         (os) => os.map((o) => (o.id === d.id && isLine(o) ? { ...o, points: [o.points[0], [(o.points[0][0] + p[0]) / 2, (o.points[0][1] + p[1]) / 2], p] } : o)),
         false,
@@ -667,12 +684,15 @@ export default function PlayEditor() {
       d.moved = true;
       if (d.index !== 1) {
         const line = current().objects.find((o) => o.id === d.id) as PlayLine | undefined;
-        const pool = d.index === 0 ? sources(current(), d.id) : targets(current(), play, d.id);
-        setSnap(nearestAnchor(p, pool, d.index === 0 ? line?.to : line?.from)?.id ?? null);
+        setSnap((d.index === 0 ? nearestAnchor(p, sources(current(), d.id), line?.to) : aimAt(p, d.id, line?.from))?.id ?? null);
       }
       setObjects((os) => os.map((o) => {
         if (o.id !== d.id || !isLine(o)) return o;
-        return d.index === 1 ? { ...o, points: [o.points[0], p, o.points[2]] } : withEnd(o, d.index as 0 | 2, p);
+        if (d.index === 1) return { ...o, points: [o.points[0], p, o.points[2]] };
+        // An end held to another line is let go while it is dragged, or it would be pulled straight back. Letting go attaches it again.
+        const held = (id: string | undefined) => !!id && (id.startsWith(END) || !!onLine(id));
+        const moved = withEnd(o, d.index as 0 | 2, p);
+        return d.index === 0 ? (held(moved.from) ? { ...moved, from: undefined } : moved) : held(moved.to) ? { ...moved, to: undefined } : moved;
       }), first);
     } else if (d.kind === 'corner') {
       const first = !d.moved;
@@ -731,19 +751,19 @@ export default function PlayEditor() {
         return;
       }
       // Let go on a player, the ball, the basket or the end of another player's line, and the line ends there.
-      const to = nearestAnchor(line.points[2] as Pt, targets(current(), play, d.id), line.from);
-      if (to) setObjects((os) => os.map((o) => (o.id === d.id && isLine(o) ? { ...withEnd(o, 2, [to.x, to.y]), to: to.id } : o)), false);
+      const to = aimAt(line.points[2] as Pt, d.id, line.from);
+      if (to) setObjects((os) => os.map((o) => (o.id === d.id && isLine(o) ? inStep({ ...withEnd(o, 2, [to.x, to.y]), to: to.id }, os) : o)), false);
       afterPlace();
     }
     if (d.kind === 'handle' && d.index !== 1 && d.moved && line && isLine(line)) {
       const isStart = d.index === 0;
-      const anchor = nearestAnchor(line.points[d.index] as Pt, isStart ? sources(current(), d.id) : targets(current(), play, d.id), isStart ? line.to : line.from);
+      const anchor = isStart ? nearestAnchor(line.points[0] as Pt, sources(current(), d.id), line.to) : aimAt(line.points[2] as Pt, d.id, line.from);
       setObjects(
         (os) =>
           os.map((o) => {
             if (o.id !== d.id || !isLine(o)) return o;
             const moved = anchor ? withEnd(o, d.index as 0 | 2, [anchor.x, anchor.y]) : o;
-            return isStart ? { ...moved, from: anchor?.id } : { ...moved, to: anchor?.id };
+            return isStart ? { ...moved, from: anchor?.id } : inStep({ ...moved, to: anchor?.id }, os);
           }),
         false,
       );
@@ -873,7 +893,7 @@ export default function PlayEditor() {
   const selLine = selectedObject && isLine(selectedObject) ? selectedObject : null;
   const selShape = selectedObject && isShape(selectedObject) ? selectedObject : null;
   const selMark = selectedObject && isMark(selectedObject) ? selectedObject : null;
-  const snapAt = snap ? targets(frame, play).find((a) => a.id === snap) : null;
+  const snapAt = snap ? anchorSpot(snap, frame, play) : null;
   // --- A group selection: what is in it, and which settings its members share ---
   const group = frame.objects.filter((o) => multi.includes(o.id));
   const allOf = <T extends PlayObject>(test: (o: PlayObject) => o is T): T[] | null => (group.length > 0 && group.every(test) ? (group as T[]) : null);
@@ -1406,7 +1426,7 @@ export default function PlayEditor() {
                 </g>
               ))}
               {/* A ring on whatever the line end will attach to if released now. */}
-              {snapAt && <circle className="snap-ring" cx={snapAt.x} cy={snapAt.y} r={snapAt.id.startsWith('basket') ? 1.7 : snapAt.id.startsWith(END) ? 1.3 : 2.2} />}
+              {snapAt && <circle className="snap-ring" cx={snapAt.x} cy={snapAt.y} r={snapAt.id.startsWith('basket') ? 1.7 : snapAt.id.startsWith(END) || snapAt.id.startsWith('on:') ? 1.3 : 2.2} />}
               {frame.objects.filter(isMark).map((o) => (
                 <g key={o.id} onPointerDown={(e) => onObjectDown(e, o)}>
                   <MarkShape mark={o} selected={isSelected(o.id)} court={play.court} />
