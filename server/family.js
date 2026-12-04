@@ -10,7 +10,7 @@ import path from 'node:path';
 import { all, db, dbPath, get, run } from './db.js';
 import { sharedOpening, withoutOpening } from './calendar.js';
 import { drillView, planView, playView } from './communities.js';
-import { resourceList } from './resources.js';
+import { resourceList, forTeam } from './resources.js';
 import { sharedPlayerVideos } from './profiles.js';
 import { filmFor } from './film.js';
 import { sendUpload } from './images.js';
@@ -761,7 +761,8 @@ export function mountFamilyCoach(app) {
     const team = get('SELECT * FROM teams WHERE id=?', team0.id);
     const s = settingsOf(team);
     const plays = all('SELECT id, name, category FROM plays WHERE owner_id=? AND sport_id=? ORDER BY name COLLATE NOCASE, id', team.owner_id, team.play_sport_id || team.sport_id);
-    const resources = resourceList(team.owner_id).map((r) => ({ key: r.key, kind: r.kind, title: r.title, url: r.url }));
+    // What can be shared with this team's followers: its own resources, the ones that are every team's, and anything already shared.
+    const resources = resourceList(team.owner_id).filter((r) => forTeam(r, team.id) || s.resources.includes(r.key)).map((r) => ({ key: r.key, kind: r.kind, title: r.title, url: r.url }));
     const drills = all('SELECT id, name FROM drills WHERE owner_id=? AND sport_id=? ORDER BY name COLLATE NOCASE, id', team.owner_id, team.sport_id);
     return {
       access: s.access,

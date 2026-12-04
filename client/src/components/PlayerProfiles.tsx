@@ -230,7 +230,7 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onChang
     try {
       const { id } = await api.uploadVideo(f, setProgress);
       // It is kept with the team's resources, and tagged from there.
-      await api.addResource({ kind: 'video', title: `${player.name}: ${f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim()}`, file_id: id });
+      await api.addResource({ kind: 'video', title: `${player.name}: ${f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim()}`, file_id: id, team_id: team.id });
       await act(() => api.tagVideo(team.id, player.id, { kind: 'resource', ref: `file:${id}` }));
     } catch (e) {
       setError((e as Error).message);

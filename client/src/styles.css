@@ -30317,3 +30317,14 @@ body {
   background-image: url('/media/softball-field.webp');
   background-position: center 56%;
 }
+
+/* Resources: this team's, or every team's. */
+.res-scope {
+  margin: 0 0 14px;
+}
+.res-filed-now {
+  margin: 12px 0 0;
+}
+.res-pick-all {
+  white-space: nowrap;
+}

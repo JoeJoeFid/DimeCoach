@@ -4,11 +4,20 @@
 //   1. Resources saved directly (the resources table): a link, or an uploaded picture or video, with a title.
 //   2. Everything already attached to drills, plays and practice items, gathered on the fly.
 // The same link (by address) or file (by id) appears once, with a note of everywhere it is used.
-import { all, get, run, tx } from './db.js';
+import { all, db, get, run, tx } from './db.js';
 import { cleanLinks, deleteUpload } from './images.js';
 import { thumbStates } from './linkThumbs.js';
 import { mailerStatus, sendMail } from './mailer.js';
 import { notify } from './notices.js';
+
+// Which teams a resource belongs to. A coach of three sports keeps each team's material apart:
+// a resource filed under teams shows for those teams, and one filed under none shows for every
+// team in the account. It is named by its key, since one that is only attached to a drill has no
+// row of its own. A row with team 0 says "every team", for one that would otherwise follow where it is used.
+db.exec(`CREATE TABLE IF NOT EXISTS resource_teams (
+  owner_id INTEGER NOT NULL, res_key TEXT NOT NULL, team_id INTEGER NOT NULL,
+  PRIMARY KEY (owner_id, res_key, team_id)
+);`);
 
 const parse = (s, d) => {
   try {
@@ -31,20 +40,24 @@ const hostOf = (url) => {
 /** Everything attached somewhere in this workspace, as flat rows of {kind, url | file_id, label, use}. */
 function attachments(ownerId) {
   const found = [];
-  const take = (use, { images, videos, links }) => {
-    for (const im of list(images)) found.push({ kind: 'image', file_id: Number(im.id), label: str(im.caption, 200), use });
-    for (const v of list(videos)) found.push({ kind: 'video', file_id: Number(v.id), label: str(v.caption, 200), use });
-    for (const l of list(links)) found.push({ kind: 'link', url: String(l.url), label: str(l.label, 200), use });
+  // `teams` is who the thing it is attached to belongs to: the teams of a drill's or a play's sport, or a practice's own team.
+  const take = (use, { images, videos, links }, teams = []) => {
+    for (const im of list(images)) found.push({ kind: 'image', file_id: Number(im.id), label: str(im.caption, 200), use, teams });
+    for (const v of list(videos)) found.push({ kind: 'video', file_id: Number(v.id), label: str(v.caption, 200), use, teams });
+    for (const l of list(links)) found.push({ kind: 'link', url: String(l.url), label: str(l.label, 200), use, teams });
   };
-  for (const d of all('SELECT id, name, images_json, extras_json FROM drills WHERE owner_id=?', ownerId)) {
+  const teams = all('SELECT id, sport_id, play_sport_id FROM teams WHERE owner_id=?', ownerId);
+  const ofSport = (sportId) => teams.filter((t) => t.sport_id === sportId).map((t) => t.id);
+  const ofPlaySport = (sportId) => teams.filter((t) => (t.play_sport_id || t.sport_id) === sportId).map((t) => t.id);
+  for (const d of all('SELECT id, name, sport_id, images_json, extras_json FROM drills WHERE owner_id=?', ownerId)) {
     const extras = parse(d.extras_json, {});
-    take({ type: 'drill', id: d.id, name: d.name }, { images: parse(d.images_json, []), videos: extras.videos, links: extras.links });
+    take({ type: 'drill', id: d.id, name: d.name }, { images: parse(d.images_json, []), videos: extras.videos, links: extras.links }, ofSport(d.sport_id));
   }
-  for (const p of all('SELECT id, name, attachments_json FROM plays WHERE owner_id=?', ownerId)) {
-    take({ type: 'play', id: p.id, name: p.name }, parse(p.attachments_json, {}));
+  for (const p of all('SELECT id, name, sport_id, attachments_json FROM plays WHERE owner_id=?', ownerId)) {
+    take({ type: 'play', id: p.id, name: p.name }, parse(p.attachments_json, {}), ofPlaySport(p.sport_id));
   }
   const items = all(
-    `SELECT i.title, i.images_json, i.extras_json, p.id AS plan_id, p.title AS plan_title, p.date, p.kind, p.is_template
+    `SELECT i.title, i.images_json, i.extras_json, p.id AS plan_id, p.team_id, p.title AS plan_title, p.date, p.kind, p.is_template
      FROM plan_items i JOIN plans p ON p.id = i.plan_id
      WHERE p.owner_id=? AND (i.images_json <> '[]' OR i.extras_json <> '{}')`,
     ownerId,
@@ -52,7 +65,7 @@ function attachments(ownerId) {
   for (const it of items) {
     const extras = parse(it.extras_json, {});
     const where = it.is_template ? `template "${it.plan_title}"` : `${it.kind === 'homework' ? 'homework' : 'practice'} ${it.date}`;
-    take({ type: 'practice', id: it.plan_id, name: `${it.title || 'Untitled item'} (${where})` }, { images: parse(it.images_json, []), videos: extras.videos, links: extras.links });
+    take({ type: 'practice', id: it.plan_id, name: `${it.title || 'Untitled item'} (${where})` }, { images: parse(it.images_json, []), videos: extras.videos, links: extras.links }, it.team_id ? [it.team_id] : []);
   }
   return found;
 }
@@ -61,9 +74,11 @@ function attachments(ownerId) {
 export function resourceList(ownerId) {
   const byKey = new Map();
   const entry = (kind, key, init) => {
-    if (!byKey.has(key)) byKey.set(key, { key, kind, title: '', url: '', file_id: null, resource_id: null, created_at: '', uses: [], tag_ids: [], ...init });
+    if (!byKey.has(key)) byKey.set(key, { key, kind, title: '', url: '', file_id: null, resource_id: null, created_at: '', uses: [], tag_ids: [], team_ids: [], ...init });
     return byKey.get(key);
   };
+  /** For each one, the teams of the things it is attached to. */
+  const used = new Map();
   // Saved resources first, so their titles win.
   for (const r of all('SELECT * FROM resources WHERE owner_id=? ORDER BY id DESC', ownerId)) {
     const key = r.kind === 'link' ? `link:${r.url}` : `file:${r.file_id}`;
@@ -75,6 +90,18 @@ export function resourceList(ownerId) {
     const e = entry(a.kind, key, { url: a.url || '', file_id: a.file_id ?? null });
     if (!e.title && a.label) e.title = a.label;
     if (!e.uses.some((u) => u.type === a.use.type && u.id === a.use.id && u.name === a.use.name)) e.uses.push(a.use);
+    for (const t of a.teams) (used.get(key) || used.set(key, new Set()).get(key)).add(t);
+  }
+  // The teams each one belongs to. Filed by a coach, that is the answer: team 0 there means every
+  // team. One saved here and never filed is every team's, which is how all of them began. One that
+  // is only attached to something belongs with the teams of what it is attached to.
+  const filed = new Map();
+  for (const t of all('SELECT res_key, team_id FROM resource_teams WHERE owner_id=? ORDER BY team_id', ownerId)) (filed.get(t.res_key) || filed.set(t.res_key, []).get(t.res_key)).push(t.team_id);
+  const live = new Set(all('SELECT id FROM teams WHERE owner_id=?', ownerId).map((t) => t.id));
+  for (const e of byKey.values()) {
+    const mine = filed.get(e.key);
+    if (mine) e.team_ids = mine.includes(0) ? [] : mine.filter((id) => live.has(id));
+    else if (e.resource_id === null) e.team_ids = [...(used.get(e.key) || [])].filter((id) => live.has(id)).sort((a, b) => a - b);
   }
   // The categories each one is filed under.
   for (const t of all('SELECT res_key, tag_id FROM resource_tags WHERE owner_id=? ORDER BY tag_id', ownerId)) byKey.get(t.res_key)?.tag_ids.push(t.tag_id);
@@ -94,6 +121,24 @@ export function resourceList(ownerId) {
   }
   return out.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }));
 }
+
+/** Whether a resource shows for a team: it is filed under that team, or under none. */
+export const forTeam = (r, teamId) => r.team_ids.length === 0 || r.team_ids.includes(teamId);
+/**
+ * The list as the caller may see it. The account's own coach gets all of it, and the page shows
+ * one team's at a time. Someone a single team was shared with gets that team's and no other's.
+ */
+const listFor = (req) => (req.staff ? resourceList(req.ownerId).filter((r) => forTeam(r, req.staff.teamId)) : resourceList(req.ownerId));
+/** Files a resource under teams: the whole set for it. None means every team. */
+function fileUnder(ownerId, key, teamIds) {
+  run('DELETE FROM resource_teams WHERE owner_id=? AND res_key=?', ownerId, key);
+  for (const id of teamIds.length ? teamIds : [0]) run('INSERT INTO resource_teams (owner_id, res_key, team_id) VALUES (?,?,?)', ownerId, key, id);
+}
+/** The team a new resource is filed under: the one the page it was added from is about. None when it is not one of this account's. */
+const teamFor = (req) => {
+  const id = req.staff ? req.staff.teamId : Number(req.body.team_id);
+  return id && get('SELECT id FROM teams WHERE id=? AND owner_id=?', id, req.ownerId) ? id : 0;
+};
 
 /** Writes a link's name onto every drill, play and practice item that carries the link, so it has one name everywhere. */
 function relabel(ownerId, url, title) {
@@ -227,7 +272,7 @@ export function mountResources(app) {
     res.json({ mailed, messaged, failed, total: to.size });
   });
 
-  app.get('/api/resources', (req, res) => res.json(resourceList(req.ownerId)));
+  app.get('/api/resources', (req, res) => res.json(listFor(req)));
 
   app.post('/api/resources', (req, res) => {
     const b = req.body;
@@ -238,13 +283,17 @@ export function mountResources(app) {
       if (get("SELECT id FROM resources WHERE owner_id=? AND kind='link' AND url=?", req.ownerId, link.url))
         return res.status(409).json({ error: 'That link is already in your resources.' });
       run("INSERT INTO resources (owner_id, kind, title, url) VALUES (?,'link',?,?)", req.ownerId, title, link.url);
+      // It belongs to the team it was added from.
+      if (teamFor(req)) fileUnder(req.ownerId, `link:${link.url}`, [teamFor(req)]);
     } else if (b.kind === 'image' || b.kind === 'video') {
       const f = get('SELECT id, mime FROM images WHERE id=? AND owner_id=?', Number(b.file_id), req.ownerId);
       if (!f || !f.mime.startsWith(b.kind + '/')) return res.status(400).json({ error: 'That upload was not found.' });
-      if (!get('SELECT id FROM resources WHERE owner_id=? AND file_id=?', req.ownerId, f.id))
+      if (!get('SELECT id FROM resources WHERE owner_id=? AND file_id=?', req.ownerId, f.id)) {
         run('INSERT INTO resources (owner_id, kind, title, file_id) VALUES (?,?,?,?)', req.ownerId, b.kind, title, f.id);
+        if (teamFor(req)) fileUnder(req.ownerId, `file:${f.id}`, [teamFor(req)]);
+      }
     } else return res.status(400).json({ error: 'Unknown kind of resource.' });
-    res.json(resourceList(req.ownerId));
+    res.json(listFor(req));
   });
 
   // Files several resources at once: these categories are put on every one of them, and those
@@ -262,7 +311,7 @@ export function mountResources(app) {
         for (const id of add) run('INSERT OR IGNORE INTO resource_tags (owner_id, res_key, tag_id) VALUES (?,?,?)', req.ownerId, key, id);
       }
     });
-    res.json(resourceList(req.ownerId));
+    res.json(listFor(req));
   });
 
   // Files a resource under categories: the whole set for it, replacing what was there. It is
@@ -276,7 +325,17 @@ export function mountResources(app) {
       run('DELETE FROM resource_tags WHERE owner_id=? AND res_key=?', req.ownerId, key);
       for (const id of ids) run('INSERT INTO resource_tags (owner_id, res_key, tag_id) VALUES (?,?,?)', req.ownerId, key, id);
     });
-    res.json(resourceList(req.ownerId));
+    res.json(listFor(req));
+  });
+
+  // Files a resource under teams: the whole set for it. An empty set is every team in the account.
+  app.put('/api/resources/teams', (req, res) => {
+    if (req.staff) return res.status(403).json({ error: 'Only the account\'s own coach can move a resource between teams.' });
+    const key = String(req.body.key ?? '');
+    if (!resourceList(req.ownerId).some((r) => r.key === key)) return res.status(404).json({ error: 'That resource was not found.' });
+    const mine = new Set(all('SELECT id FROM teams WHERE owner_id=?', req.ownerId).map((t) => t.id));
+    tx(() => fileUnder(req.ownerId, key, [...new Set(list(req.body.team_ids).map(Number))].filter((id) => mine.has(id))));
+    res.json(listFor(req));
   });
 
   // Names a resource by its key, so one that is only attached to a drill can be named here too.
@@ -284,7 +343,7 @@ export function mountResources(app) {
     const r = resourceList(req.ownerId).find((x) => x.key === String(req.body.key ?? ''));
     if (!r) return res.status(404).json({ error: 'That resource was not found.' });
     tx(() => nameResource(req.ownerId, r, str(req.body.title, 200)));
-    res.json(resourceList(req.ownerId));
+    res.json(listFor(req));
   });
 
   // Brings in a list of links, each with a name and categories. A link that is already in the
@@ -309,20 +368,21 @@ export function mountResources(app) {
         } else {
           const id = Number(run("INSERT INTO resources (owner_id, kind, title, url) VALUES (?,'link',?,?)", req.ownerId, title, link.url).lastInsertRowid);
           have.set(link.url, { kind: 'link', url: link.url, title, resource_id: id });
+          if (teamFor(req)) fileUnder(req.ownerId, `link:${link.url}`, [teamFor(req)]);
           added++;
         }
         for (const id of [...new Set(list(it.tag_ids).map(Number))].filter((id) => mine.has(id)).slice(0, 50))
           run('INSERT OR IGNORE INTO resource_tags (owner_id, res_key, tag_id) VALUES (?,?,?)', req.ownerId, `link:${link.url}`, id);
       }
     });
-    res.json({ added, updated, resources: resourceList(req.ownerId) });
+    res.json({ added, updated, resources: listFor(req) });
   });
 
   app.put('/api/resources/:id', (req, res) => {
     const r = get('SELECT id FROM resources WHERE id=? AND owner_id=?', Number(req.params.id), req.ownerId);
     if (!r) return res.status(404).json({ error: 'Not found' });
     run('UPDATE resources SET title=? WHERE id=?', str(req.body.title, 200), r.id);
-    res.json(resourceList(req.ownerId));
+    res.json(listFor(req));
   });
 
   // Removes a saved resource. Its file is deleted too, unless a drill, play or practice still uses it.
@@ -334,7 +394,10 @@ export function mountResources(app) {
     const left = resourceList(req.ownerId);
     // Gone from the list altogether: its categories go with it.
     const key = r.kind === 'link' ? `link:${r.url}` : `file:${r.file_id}`;
-    if (!left.some((x) => x.key === key)) run('DELETE FROM resource_tags WHERE owner_id=? AND res_key=?', req.ownerId, key);
-    res.json(left);
+    if (!left.some((x) => x.key === key)) {
+      run('DELETE FROM resource_tags WHERE owner_id=? AND res_key=?', req.ownerId, key);
+      run('DELETE FROM resource_teams WHERE owner_id=? AND res_key=?', req.ownerId, key);
+    }
+    res.json(listFor(req));
   });
 }

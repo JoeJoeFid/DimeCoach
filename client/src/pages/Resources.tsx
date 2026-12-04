@@ -29,7 +29,13 @@ export default function Resources() {
   const [resources, setResources] = useState<Resource[] | null>(null);
   const [error, setError] = useState('');
   // Categories are the team's own: the ones of its sport.
-  const { sportTags } = useApp();
+  const { sportTags, team, teams } = useApp();
+  // One team's resources at a time, which is how the page opens. The account's coach can ask for every team's.
+  const [scope, setScope] = useState<'team' | 'all'>('team');
+  const canSeeAll = teams.length > 1;
+  const inScope = (r: Resource) => scope === 'all' || !team || r.team_ids.length === 0 || r.team_ids.includes(team.id);
+  /** The key of the resource whose teams are being chosen. */
+  const [filing, setFiling] = useState('');
   const [sharing, setSharing] = useState<Resource | null>(null);
   const [shareVersion, setShareVersion] = useState(0);
   const sharedWith = useShareSummary('resource', shareVersion);
@@ -73,7 +79,7 @@ export default function Resources() {
     e.preventDefault();
     const url = normalizeUrl(draft.url);
     if (!url) return setError('Enter a web address, such as youtube.com/watch?v=...');
-    if (await run(() => api.addResource({ kind: 'link', title: draft.title.trim(), url }))) {
+    if (await run(() => api.addResource({ kind: 'link', title: draft.title.trim(), url, team_id: team?.id }))) {
       setDraft({ title: '', url: '' });
       setAdding(false);
     }
@@ -82,7 +88,7 @@ export default function Resources() {
     for (const f of Array.from(files || [])) {
       try {
         const { id } = await api.uploadImage(await prepareImage(f));
-        await run(() => api.addResource({ kind: 'image', title: titleFromFile(f), file_id: id }));
+        await run(() => api.addResource({ kind: 'image', title: titleFromFile(f), file_id: id, team_id: team?.id }));
       } catch (e) {
         setError((e as Error).message);
       }
@@ -96,7 +102,7 @@ export default function Resources() {
       setProgress(0);
       try {
         const { id } = await api.uploadVideo(f, setProgress);
-        await run(() => api.addResource({ kind: 'video', title: titleFromFile(f), file_id: id }));
+        await run(() => api.addResource({ kind: 'video', title: titleFromFile(f), file_id: id, team_id: team?.id }));
       } catch (e) {
         setError((e as Error).message);
       }
@@ -129,9 +135,11 @@ export default function Resources() {
   const gone = usePendingDeletes();
   const many = (resources || []).filter((r) => taggingMany.includes(r.key));
   const tagged = tagging ? (resources || []).find((r) => r.key === tagging) : undefined;
+  const filed = filing ? (resources || []).find((r) => r.key === filing) : undefined;
+  const teamNames = (r: Resource) => (r.team_ids.length === 0 ? 'Every team' : r.team_ids.map((id) => teams.find((t) => t.id === id)?.name).filter(Boolean).join(', '));
   // Each resource as the shared list wants it: its categories by name and color, and where it is used as lines with links.
   const items = (resources || [])
-    .filter((r) => !(r.resource_id && gone.has(`resource:${r.resource_id}`)))
+    .filter((r) => !(r.resource_id && gone.has(`resource:${r.resource_id}`)) && inScope(r))
     .map((r) => ({
       src: r,
       key: r.key,
@@ -140,6 +148,8 @@ export default function Resources() {
       url: r.url,
       tags: sportTags.filter((t) => r.tag_ids.includes(t.id)).map((t) => ({ name: t.name, color: t.color })),
       text: searchText(r),
+      // Whose it is, only while every team's are on the page together.
+      sub: scope === 'all' ? teamNames(r) : undefined,
       uses: r.uses.map((u) => ({ label: USE_LABEL[u.type], name: u.name, to: useLink(u) })),
       // Any of them can be named here. Only one saved here directly can be taken out.
       renamable: true,
@@ -248,6 +258,17 @@ export default function Resources() {
         </Modal>
       )}
 
+      {/* This team's, unless every team's are asked for. Only an account with more than one team has the choice. */}
+      {canSeeAll && team && (
+        <div className="seg res-scope" role="group" aria-label="Whose resources">
+          <button type="button" className={scope === 'team' ? 'on' : ''} aria-pressed={scope === 'team'} onClick={() => setScope('team')}>
+            {team.name}
+          </button>
+          <button type="button" className={scope === 'all' ? 'on' : ''} aria-pressed={scope === 'all'} onClick={() => setScope('all')}>
+            All my resources
+          </button>
+        </div>
+      )}
       {/* The same list the team's parents, family and friends see what was shared with them in. Here each one can be renamed, filed, shared and removed. */}
       <ResourceBrowser
         resources={resources === null ? null : items}
@@ -259,6 +280,7 @@ export default function Resources() {
         actions={{
           rename: (x, title) => run(() => api.nameResource(x.key, title)),
           tag: (x) => setTagging(x.key),
+          teams: canSeeAll ? (x) => setFiling(x.key) : undefined,
           tagMany: (xs) => setTaggingMany(xs.map((x) => x.key)),
           share: (x) => setSharing(x.src),
           remove: (x) => remove(x.src),
@@ -298,6 +320,27 @@ export default function Resources() {
           )}
           <div className="modal-actions">
             <button type="button" className="btn primary" onClick={() => setTagging('')}>
+              Done
+            </button>
+          </div>
+        </Modal>
+      )}
+      {filed && (
+        <Modal title={`Teams for "${filed.title}"`} onClose={() => setFiling('')}>
+          <p className="muted small">Choose the teams this belongs to. With none chosen it shows for every team. It is saved as you choose.</p>
+          <div className="res-tag-choices">
+            {teams.map((t) => {
+              const on = filed.team_ids.includes(t.id);
+              return (
+                <button key={t.id} type="button" className={`chip toggle ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => run(() => api.setResourceTeams(filed.key, on ? filed.team_ids.filter((id) => id !== t.id) : [...filed.team_ids, t.id]))}>
+                  {t.name}
+                </button>
+              );
+            })}
+          </div>
+          <p className="muted small res-filed-now">{filed.team_ids.length === 0 ? 'Now: every team.' : `Now: ${teamNames(filed)}.`}</p>
+          <div className="modal-actions">
+            <button type="button" className="btn primary" onClick={() => setFiling('')}>
               Done
             </button>
           </div>

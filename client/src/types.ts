@@ -208,6 +208,8 @@ export interface Resource {
   uses: { type: 'drill' | 'play' | 'practice'; id: number; name: string }[];
   /** The categories it is filed under. */
   tag_ids: number[];
+  /** The teams it belongs to. None means every team in the account. */
+  team_ids: number[];
 }
 /** The shared shape of a practice item and a library drill. */
 export interface ItemContent {

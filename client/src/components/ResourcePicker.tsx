@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { useApp } from '../App';
 import type { Resource } from '../types';
 import { Modal } from './bits';
 import { roomyScreen } from '../util';
@@ -63,7 +64,10 @@ export function ResourcePicker(props: {
   useEffect(() => {
     api.resources().then(setAll).catch((e) => setError((e as Error).message));
   }, []);
-  const available = (all || []).filter((r) => !(props.exclude || []).includes(r.key));
+  // The team's own to begin with. The account's coach can look through every team's.
+  const { team, teams } = useApp();
+  const [everyTeam, setEveryTeam] = useState(false);
+  const available = (all || []).filter((r) => !(props.exclude || []).includes(r.key) && (everyTeam || !team || r.team_ids.length === 0 || r.team_ids.includes(team.id)));
   const shown = available.filter((r) => (kind === 'all' || r.kind === kind) && (!q.trim() || searchText(r).includes(q.trim().toLowerCase())));
 
   return (
@@ -81,6 +85,12 @@ export function ResourcePicker(props: {
             </button>
           ))}
         </div>
+        {teams.length > 1 && (
+          <label className="check res-pick-all">
+            <input type="checkbox" checked={everyTeam} onChange={(e) => setEveryTeam(e.target.checked)} />
+            <span>All my resources</span>
+          </label>
+        )}
       </div>
       {all === null ? (
         <p className="muted">Loading…</p>

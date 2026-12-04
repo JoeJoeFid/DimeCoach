@@ -157,7 +157,7 @@ interface Row extends FoundLink {
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 export default function ResourceImport({ existing, onClose, onDone }: { existing: Resource[]; onClose: () => void; onDone: (r: { added: number; updated: number; resources: Resource[] }) => void }) {
-  const { sport, sportTags, reload } = useApp();
+  const { sport, sportTags, team, reload } = useApp();
   const [step, setStep] = useState<Step>('choose');
   const [from, setFrom] = useState<'sheet' | 'ai'>('sheet');
   const [error, setError] = useState('');
@@ -241,6 +241,7 @@ export default function ResourceImport({ existing, onClose, onDone }: { existing
           url: r.url,
           tag_ids: [...new Set([...forAll, ...r.categories.map((c) => tags.find((t) => sameName(t.name, c))?.id).filter((id): id is number => !!id)])],
         })),
+        team?.id,
       );
       if (wanted.length) await reload();
       onDone(done);

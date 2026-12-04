@@ -1819,7 +1819,9 @@ export const api = {
     }),
 
   resources: () => req<Resource[]>('GET', '/resources'),
-  addResource: (b: { kind: Resource['kind']; title: string; url?: string; file_id?: number }) => req<Resource[]>('POST', '/resources', b),
+  /** Files a resource under teams: the whole set for it. None is every team in the account. */
+  setResourceTeams: (key: string, team_ids: number[]) => req<Resource[]>('PUT', '/resources/teams', { key, team_ids }),
+  addResource: (b: { kind: Resource['kind']; title: string; url?: string; file_id?: number; /** The team it is filed under. */ team_id?: number }) => req<Resource[]>('POST', '/resources', b),
   renameResource: (id: number, title: string) => req<Resource[]>('PUT', `/resources/${id}`, { title }),
   // Player profiles: check-ins, skills and tagged videos. For the coaches.
   profiles: (teamId: number) => req<ProfileSummary>('GET', `/teams/${teamId}/profiles`),
@@ -1833,7 +1835,7 @@ export const api = {
   untagVideo: (teamId: number, playerId: number, id: number) => req<PlayerProfile>('DELETE', `/teams/${teamId}/profiles/${playerId}/videos/${id}`),
   /** Names a resource by its key: one that is only attached to a drill can be named this way too. */
   nameResource: (key: string, title: string) => req<Resource[]>('PUT', '/resources/name', { key, title }),
-  importResources: (items: { title: string; url: string; tag_ids: number[] }[]) => req<{ added: number; updated: number; resources: Resource[] }>('POST', '/resources/import', { items }),
+  importResources: (items: { title: string; url: string; tag_ids: number[] }[], team_id?: number) => req<{ added: number; updated: number; resources: Resource[] }>('POST', '/resources/import', { team_id, items }),
   resourcePeople: () => req<ResourcePeople>('GET', '/resources/people'),
   sendResource: (key: string, b: { user_ids: number[]; emails: string[]; note: string }) =>
     req<{ mailed: number; messaged: number; failed: string[]; total: number }>('POST', '/resources/send', { key, ...b }),

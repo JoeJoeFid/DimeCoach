@@ -83,7 +83,7 @@ export function ResourceBrowser<R extends BrowseResource>({
   /** A picture or a video is opened large. A link opens in a new tab by itself. */
   onView: (r: R) => void;
   sharedWith?: (r: R) => string[];
-  actions?: { rename: (r: R, title: string) => void; tag: (r: R) => void; share: (r: R) => void; remove: (r: R) => void; /** Filing several at once. With it, the list can be put into a mode for ticking resources. */ tagMany?: (rs: R[]) => void };
+  actions?: { rename: (r: R, title: string) => void; tag: (r: R) => void; /** Choosing the teams it belongs to, where the account has more than one. */ teams?: (r: R) => void; share: (r: R) => void; remove: (r: R) => void; /** Filing several at once. With it, the list can be put into a mode for ticking resources. */ tagMany?: (rs: R[]) => void };
   empty: ReactNode;
 }) {
   const [q, setQ] = useState('');
@@ -177,10 +177,10 @@ export function ResourceBrowser<R extends BrowseResource>({
     </div>
   );
 }
-function ResourceCard<R extends BrowseResource>({ r, thumb, onView, sharedWith, actions, picked, onPick }: { r: R; thumb: ReactNode; onView: () => void; sharedWith: string[]; actions?: { rename: (r: R, title: string) => void; tag: (r: R) => void; share: (r: R) => void; remove: (r: R) => void }; /** Whether it is ticked, while several are being chosen. Left out, there is no box to tick. */ picked?: boolean; onPick?: (on: boolean) => void }) {
+function ResourceCard<R extends BrowseResource>({ r, thumb, onView, sharedWith, actions, picked, onPick }: { r: R; thumb: ReactNode; onView: () => void; sharedWith: string[]; actions?: { rename: (r: R, title: string) => void; tag: (r: R) => void; /** Choosing the teams it belongs to, where the account has more than one. */ teams?: (r: R) => void; share: (r: R) => void; remove: (r: R) => void }; /** Whether it is ticked, while several are being chosen. Left out, there is no box to tick. */ picked?: boolean; onPick?: (on: boolean) => void }) {
   const [title, setTitle] = useState(r.title);
   useEffect(() => setTitle(r.title), [r.title]);
-  const more: MenuItem[] = actions ? [{ label: 'Edit categories', onSelect: () => actions.tag(r) }, ...(r.removable ? [{ label: 'Delete', danger: true, onSelect: () => actions.remove(r) }] : [])] : [];
+  const more: MenuItem[] = actions ? [{ label: 'Edit categories', onSelect: () => actions.tag(r) }, ...(actions.teams ? [{ label: 'Choose teams', onSelect: () => actions.teams!(r) }] : []), ...(r.removable ? [{ label: 'Delete', danger: true, onSelect: () => actions.remove(r) }] : [])] : [];
   return (
     <div className={`res-card kind-${r.kind} ${picked ? 'picked' : ''}`}>
       {picked !== undefined && (
