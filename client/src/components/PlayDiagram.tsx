@@ -2,14 +2,15 @@
 // same drawing scales to a thumbnail, the editor or a printed sheet.
 import { createContext, useContext, type CSSProperties, type ReactNode, type Ref } from 'react';
 import type { Play, PlayFrame, PlayLine, PlayMark, PlayObject, PlayShape } from '../types';
+import { diamondOf, hashOf, hoopsOf } from '../levels';
 import { DIAMONDS, GRIDIRONS, METER, VOLLEY_COURTS, VOLLEY_LEFT, YARD, isDiamond, isGridiron, isVolley } from '../sports';
 
 export type Pt = [number, number];
 
-/** High school dimensions, in feet. */
+/** High school dimensions, in feet. A play drawn for college or the NBA takes what differs from levels.ts. */
 export const COURT = { width: 50, half: 42, basketY: 5.25, threeR: 19.75, laneW: 12, ftY: 19, ftR: 6, centerR: 6 };
-export const courtHeight = (court: Play['court']) =>
-  isDiamond(court) ? DIAMONDS[court].height : isGridiron(court) ? GRIDIRONS[court].height : isVolley(court) ? VOLLEY_COURTS[court].height : court === 'full' ? COURT.half * 2 : COURT.half;
+export const courtHeight = (court: Play['court'], level?: string) =>
+  isDiamond(court) ? DIAMONDS[court].height : isGridiron(court) ? GRIDIRONS[court].height : isVolley(court) ? VOLLEY_COURTS[court].height : court === 'full' ? hoopsOf(level).half * 2 : hoopsOf(level).half;
 const PAD = 1.2;
 export const VIEW_PAD = PAD;
 /** Room past each baseline, in feet, so a player can stand out of bounds for a throw-in. */
@@ -19,8 +20,8 @@ export const viewBoxFor = (h: number) => `${-PAD} ${-OUT} ${COURT.width + PAD * 
 /** A basketball court is seen sideways, baskets left and right, unless the play asks to be seen up and down. */
 export const isSideways = (play: Pick<Play, 'court' | 'upright'>) => (play.court === 'half' || play.court === 'full') && !play.upright;
 /** The part of the drawing that is shown for a play, whichever way its court is turned. */
-export const viewBoxOf = (play: Pick<Play, 'court' | 'upright'>) => {
-  const h = courtHeight(play.court);
+export const viewBoxOf = (play: Pick<Play, 'court' | 'upright' | 'level'>) => {
+  const h = courtHeight(play.court, play.level);
   return isSideways(play) ? `${-OUT} ${-PAD} ${h + OUT * 2} ${COURT.width + PAD * 2}` : viewBoxFor(h);
 };
 const Sideways = createContext(false);
@@ -59,17 +60,21 @@ export const isMark = (o: PlayObject): o is PlayMark => o.type !== 'line' && o.t
 export const isPlayer = (o: PlayObject): o is PlayMark & { type: 'o' | 'x' } => o.type === 'o' || o.type === 'x';
 
 /** Where the baskets are. A line can attach to one, just as it can to a player. */
-export function baskets(play: Pick<Play, 'court' | 'flipped'>): { id: string; x: number; y: number }[] {
-  const { width: W, half: H, basketY } = COURT;
+export function baskets(play: Pick<Play, 'court' | 'flipped' | 'level'>): { id: string; x: number; y: number }[] {
+  const { width: W, basketY } = COURT;
+  const H = hoopsOf(play.level).half;
   if (play.court !== 'half' && play.court !== 'full') return [];
   if (play.court === 'full') return [{ id: 'basket', x: W / 2, y: basketY }, { id: 'basket2', x: W / 2, y: H * 2 - basketY }];
   return [{ id: 'basket', x: W / 2, y: play.flipped ? H - basketY : basketY }];
 }
 
 /** One end of the floor with the baseline along the top edge. */
-function HalfCourt() {
-  const { width: W, half: H, basketY: by, threeR: r, laneW, ftY, ftR, centerR } = COURT;
+function HalfCourt({ level }: { level?: string }) {
+  const { width: W, basketY: by, ftY, ftR, centerR } = COURT;
+  const { half: H, threeR: r, corner, laneW, restricted, innerCircle } = hoopsOf(level);
   const cx = W / 2;
+  // Where the straight run in each corner meets the arc, measured from the baseline.
+  const meet = by + Math.sqrt(Math.max(0, r * r - corner * corner));
   const lx = cx - laneW / 2;
   return (
     <g className="court-lines">
@@ -91,30 +96,36 @@ function HalfCourt() {
         );
       })}
       {/* three point line: short straight runs, then the arc */}
-      <path d={`M ${cx - r} 0 L ${cx - r} ${by} A ${r} ${r} 0 0 0 ${cx + r} ${by} L ${cx + r} 0`} />
+      <path d={`M ${cx - corner} 0 L ${cx - corner} ${meet} A ${r} ${r} 0 0 0 ${cx + corner} ${meet} L ${cx + corner} 0`} />
+      {/* the no-charge arc under the basket, where the level has one: from the backboard round the front of the rim */}
+      {restricted > 0 && <path d={`M ${cx - restricted} 4 L ${cx - restricted} ${by} A ${restricted} ${restricted} 0 0 0 ${cx + restricted} ${by} L ${cx + restricted} 4`} />}
       {/* backboard and rim */}
       <line x1={cx - 3} y1={4} x2={cx + 3} y2={4} className="court-board" />
       <circle cx={cx} cy={by} r={0.75} />
       {/* half of the center circle */}
       <path d={`M ${cx - centerR} ${H} A ${centerR} ${centerR} 0 0 1 ${cx + centerR} ${H}`} />
+      {innerCircle > 0 && <path d={`M ${cx - innerCircle} ${H} A ${innerCircle} ${innerCircle} 0 0 1 ${cx + innerCircle} ${H}`} />}
     </g>
   );
 }
 
-/** A baseball field seen from above, home plate at the bottom. */
-function BaseballField({ court }: { court: 'infield' | 'diamond' }) {
+/** A baseball or softball field seen from above, home plate at the bottom, at the size of its level. */
+function BaseballField({ court, level }: { court: 'infield' | 'diamond'; level?: string }) {
   const W = COURT.width;
   const { home, base: d, height: h, fence } = DIAMONDS[court];
+  const dims = diamondOf(level);
   const [hx, hy] = home;
   const k = d / Math.SQRT2;
-  // The pitching rubber is 60 feet 6 inches out, and the infield dirt is an arc 95 feet from it.
-  const m = 0.672 * d;
-  const R = 1.055 * d;
+  // The pitcher's plate, and the arc from it where the infield dirt ends.
+  const m = dims.pitch * d;
+  const R = dims.arc * d;
+  // Where the arc is drawn from, which on a few fields is not quite the pitcher's plate.
+  const c = dims.arcFrom * d;
   /** How far across (and up) the dirt arc meets each foul line. */
-  const s = (Math.SQRT2 * m + Math.sqrt(4 * R * R - 2 * m * m)) / 2 / Math.SQRT2;
+  const s = (c + Math.sqrt(2 * R * R - c * c)) / 2;
   /** How far across (and up) each foul line runs: to the fence, or off the edge of the view. */
-  const pole = fence ? 2.546 * d : Math.min(hx, hy);
-  const sag = 4.3 * d - pole;
+  const pole = fence ? (dims.fenceLine * d) / Math.SQRT2 : Math.min(hx, hy);
+  const sag = dims.fenceCenter * d - pole;
   const fenceR = (pole * pole + sag * sag) / (2 * sag);
   const q = k - 0.2 * d;
   const bases: Pt[] = [[hx + k, hy - k], [hx, hy - 2 * k], [hx - k, hy - k], [hx, hy]];
@@ -123,14 +134,16 @@ function BaseballField({ court }: { court: 'infield' | 'diamond' }) {
       <rect className="court-floor" x={0} y={0} width={W} height={h} />
       <path className="field-dirt" d={`M ${hx} ${hy} L ${hx - s} ${hy - s} A ${R} ${R} 0 0 1 ${hx + s} ${hy - s} Z`} />
       <circle className="field-dirt" cx={hx} cy={hy} r={0.16 * d} />
-      <path className="court-floor" d={`M ${hx} ${hy - k - q} L ${hx + q} ${hy - k} L ${hx} ${hy - k + q} L ${hx - q} ${hy - k} Z`} />
-      <circle className="field-dirt" cx={hx} cy={hy - m} r={0.1 * d} />
+      {/* Grass inside the bases, and the dirt of the mound on it. A softball infield is dirt all the way across. */}
+      {!dims.skinned && <path className="court-floor" d={`M ${hx} ${hy - k - q} L ${hx + q} ${hy - k} L ${hx} ${hy - k + q} L ${hx - q} ${hy - k} Z`} />}
+      {dims.mound > 0 && <circle className="field-dirt" cx={hx} cy={hy - m} r={dims.mound * d} />}
       <g className="court-lines">
         <rect x={0} y={0} width={W} height={h} />
         <path d={`M ${hx - pole} ${hy - pole} L ${hx} ${hy} L ${hx + pole} ${hy - pole}`} />
         <path d={`M ${hx + k} ${hy - k} L ${hx} ${hy - 2 * k} L ${hx - k} ${hy - k}`} />
         <path d={`M ${hx - s} ${hy - s} A ${R} ${R} 0 0 1 ${hx + s} ${hy - s}`} />
         {fence && <path d={`M ${hx - pole} ${hy - pole} A ${fenceR} ${fenceR} 0 0 1 ${hx + pole} ${hy - pole}`} />}
+        {dims.circle > 0 && <circle cx={hx} cy={hy - m} r={dims.circle * d} />}
         <line x1={hx - 0.04 * d} y1={hy - m} x2={hx + 0.04 * d} y2={hy - m} className="court-board" />
       </g>
       {bases.map(([x, y], i) => (
@@ -141,7 +154,7 @@ function BaseballField({ court }: { court: 'infield' | 'diamond' }) {
 }
 
 /** A stretch of football field, offense at the bottom driving up. */
-function FootballField({ court }: { court: 'gridiron' | 'redzone' }) {
+function FootballField({ court, level }: { court: 'gridiron' | 'redzone'; level?: string }) {
   const W = COURT.width;
   const { los, goal, height: h } = GRIDIRONS[court];
   const anchor = goal ?? los;
@@ -151,9 +164,10 @@ function FootballField({ court }: { court: 'gridiron' | 'redzone' }) {
     for (let y = anchor - Math.floor((anchor - from) / step) * step; y < h - 0.01; y += step) out.push(y);
     return out;
   };
-  // Hash marks at each yard: along both sidelines, and a third of the way in from each.
+  // Hash marks at each yard: along both sidelines, and in from each by as much as the level sets them.
+  const hash = hashOf(level) * W;
   const ticks = every(YARD)
-    .map((y) => [0, W - 0.9, W / 3 - 0.45, (2 * W) / 3 - 0.45].map((x) => `M ${x.toFixed(2)} ${y.toFixed(2)} h 0.9`).join(' '))
+    .map((y) => [0, W - 0.9, hash - 0.45, W - hash - 0.45].map((x) => `M ${x.toFixed(2)} ${y.toFixed(2)} h 0.9`).join(' '))
     .join(' ');
   return (
     <g>
@@ -265,25 +279,26 @@ export function Grain({ h }: { h: number }) {
   );
 }
 
-export function Court({ court, flipped }: { court: Play['court']; flipped: boolean }) {
-  const { width: W, half: H } = COURT;
-  const h = courtHeight(court);
-  if (isDiamond(court)) return <BaseballField court={court} />;
-  if (isGridiron(court)) return <FootballField court={court} />;
+export function Court({ court, flipped, level }: { court: Play['court']; flipped: boolean; /** The size it is drawn at. Left out, the usual one. */ level?: string }) {
+  const W = COURT.width;
+  const H = hoopsOf(level).half;
+  const h = courtHeight(court, level);
+  if (isDiamond(court)) return <BaseballField court={court} level={level} />;
+  if (isGridiron(court)) return <FootballField court={court} level={level} />;
   if (isVolley(court)) return <VolleyballCourt court={court} />;
   return (
     <g>
       <rect className="court-floor" x={0} y={0} width={W} height={h} />
       {court === 'full' ? (
         <>
-          <HalfCourt />
+          <HalfCourt level={level} />
           <g transform={`rotate(180 ${W / 2} ${H})`}>
-            <HalfCourt />
+            <HalfCourt level={level} />
           </g>
         </>
       ) : (
         <g transform={flipped ? `rotate(180 ${W / 2} ${H / 2})` : undefined}>
-          <HalfCourt />
+          <HalfCourt level={level} />
         </g>
       )}
     </g>
@@ -587,13 +602,13 @@ export function MarkShape({ mark, selected, court }: { mark: PlayMark; selected?
 }
 
 /** A finished, non-interactive drawing of one step. Shapes sit under the lines, and marks on top. */
-export function PlayDiagram({ play, frame, className = '' }: { play: Pick<Play, 'court' | 'flipped' | 'upright' | 'theme' | 'scale'>; frame: PlayFrame; className?: string }) {
-  const h = courtHeight(play.court);
+export function PlayDiagram({ play, frame, className = '' }: { play: Pick<Play, 'court' | 'flipped' | 'upright' | 'theme' | 'scale' | 'level'>; frame: PlayFrame; className?: string }) {
+  const h = courtHeight(play.court, play.level);
   return (
     <svg className={`play-svg ${courtClass(play.theme)} ${className}`} viewBox={viewBoxOf(play)} role="img" aria-label={frame.note || 'Play diagram'}>
       <Surface play={play}>
         <Apron h={h} />
-        <Court court={play.court} flipped={play.flipped} />
+        <Court court={play.court} flipped={play.flipped} level={play.level} />
         {play.theme === 'wood' && <Grain h={h} />}
         {frame.objects.filter(isShape).map((o) => (
           <ShapeView key={o.id} shape={o} />

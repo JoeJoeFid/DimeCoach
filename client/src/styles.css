@@ -30343,3 +30343,50 @@ body {
   display: block;
   margin-top: 4px;
 }
+
+/* Deleting a team: what goes, who loses it, what stays. */
+.del-team h4 {
+  margin: 14px 0 4px;
+  font-size: 0.82rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.del-team ul {
+  margin: 0;
+  padding-left: 20px;
+}
+.del-team li {
+  margin: 2px 0;
+}
+.del-team-lead {
+  margin: 0;
+  font-weight: 600;
+}
+.del-team-after {
+  margin: 14px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+}
+/* System admin: deleted teams that can still be brought back. */
+.deleted-teams {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.deleted-teams li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+}
+.deleted-teams li + li {
+  border-top: 1px solid var(--line);
+}
+.deleted-teams li > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}

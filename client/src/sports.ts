@@ -1,6 +1,7 @@
 // What changes from sport to sport: the surface a play is drawn on, the words for each kind of
 // line, the kinds of play, and where a starting lineup stands.
 import type { Play, PlayLine, PlayMark } from './types';
+import { diamondOf } from './levels';
 
 export type SportKind = 'basketball' | 'baseball' | 'football' | 'volleyball';
 /** Sports offered when making a team. Each has its own starter categories, drills and playbook. */
@@ -135,7 +136,7 @@ export interface Lineup {
 }
 
 /** Ready-made starting positions for the surface a play is drawn on. Basketball has none. */
-export function lineups(court: Play['court']): Lineup[] {
+export function lineups(court: Play['court'], level?: string): Lineup[] {
   if (isDiamond(court)) {
     const { home, base: d, height } = DIAMONDS[court];
     const clamp = (v: number, hi: number) => Math.min(hi - 2, Math.max(2, v));
@@ -146,7 +147,7 @@ export function lineups(court: Play['court']): Lineup[] {
         id: 'fielders',
         label: 'Add fielders',
         spots: [
-          at('P', 0, 0.672, true),
+          at('P', 0, diamondOf(level).pitch, true),
           { type: 'x', label: 'C', x: home[0], y: Math.min(height - 1.5, home[1] + 2.6) },
           at('1B', 0.56, 0.98),
           at('2B', 0.36, 1.36),

@@ -3,6 +3,7 @@
 // only marks on saved video, so they take no room of their own. The system administrator sets a
 // default and can override it for one person.
 import { get, run } from './db.js';
+import { freedBytes } from './teamFiles.js';
 
 /** The cap for an account with none of its own, until the system administrator changes it: 5 GB. */
 export const FALLBACK_CAP_MB = 5120;
@@ -37,6 +38,10 @@ export const capMbFor = (user) => (user.upload_cap_mb === null || user.upload_ca
 export function usageOf(ownerId) {
   const up = get('SELECT COALESCE(SUM(bytes), 0) AS bytes, COUNT(*) AS files FROM images WHERE owner_id=?', ownerId);
   const video = get("SELECT COALESCE(SUM(bytes), 0) AS bytes, COUNT(*) AS files FROM streams WHERE team_id IN (SELECT id FROM teams WHERE owner_id=?) AND ((status='ended' AND saved=1) OR status='uploading')", ownerId);
+  // What only a deleted team used is given back the moment the team is deleted, though the files are kept until it is removed for good.
+  const freed = freedBytes(ownerId);
+  up.bytes = Math.max(0, up.bytes - freed.bytes);
+  up.files = Math.max(0, up.files - freed.files);
   return { bytes: up.bytes + video.bytes, files: up.files + video.files, upload_bytes: up.bytes, video_bytes: video.bytes, videos: video.files };
 }
 

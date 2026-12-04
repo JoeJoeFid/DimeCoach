@@ -44,6 +44,7 @@ import { confirmDialog, promptDialog } from '../components/dialogs';
 import { deleteLater } from '../components/toasts';
 import { TAG_COLORS } from '../util';
 import { useApp } from '../App';
+import { levelChoices, levelFor, moveHoops } from '../levels';
 import { LINE_WORDS, PLAY_CATEGORIES_BY_SPORT, SURFACES, VOLLEY_COURTS, lineups, moveBetween, sportKind, surfaceWord, type Lineup, type SportKind } from '../sports';
 
 /** Stands for "these do not all share one value", so no swatch shows as chosen. */
@@ -93,8 +94,8 @@ const NOTE_EXAMPLES: Record<SportKind, string> = {
   football: 'X runs a slant, Z clears out deep',
   volleyball: '6 passes to the setter, 4 hits the outside set',
 };
-type Snapshot = Pick<Play, 'frames' | 'court'>;
-const snapshotOf = (p: Play): Snapshot => ({ frames: p.frames, court: p.court });
+type Snapshot = Pick<Play, 'frames' | 'court' | 'level'>;
+const snapshotOf = (p: Play): Snapshot => ({ frames: p.frames, court: p.court, level: p.level || '' });
 /** The palette in a sport's own words: a cut in basketball is a route in football and a run in baseball. */
 function toolsFor(sport: SportKind) {
   return TOOLS.map((t) => {
@@ -420,7 +421,7 @@ export default function PlayEditor() {
     );
   if (!play || !frame) return <div className="page muted">Loading…</div>;
 
-  const h = courtHeight(play.court);
+  const h = courtHeight(play.court, play.level);
   const current = () => latest.current!.frames[index];
 
   // --- Pointer handling ------------------------------------------------------
@@ -857,6 +858,8 @@ export default function PlayEditor() {
   };
 
   const sport = sportOf(play.sport_id);
+  // By name, since softball has field sizes of its own though it shares baseball's playbook.
+  const sportName = app.sports.find((x) => x.id === play.sport_id)?.name;
   const tools = toolsFor(sport);
   /** Drops a ready-made starting lineup onto this step, selected so it can be nudged as a group. */
   const addLineup = (lineup: Lineup) => {
@@ -865,11 +868,27 @@ export default function PlayEditor() {
     setObjects((os) => [...os, ...made]);
     selectMany(made.map((m) => m.id));
   };
+  /**
+   * Draws the court or field at another size. A basketball court changes length, so everyone keeps
+   * their distance from the baseline they are nearer to. A diamond's bases stay where they are drawn,
+   * so nothing on it moves.
+   */
+  const changeLevel = (level: string) => {
+    const move = moveHoops(play.court, play.level, level, play.flipped);
+    if (!move) return update({ level });
+    remember();
+    update({
+      level,
+      frames: play.frames.map((f) => ({ ...f, objects: f.objects.map((o) => (isMark(o) ? { ...o, x: move([o.x, o.y])[0], y: move([o.x, o.y])[1] } : { ...o, points: o.points.map(move) })) })),
+    });
+  };
   /** Switches the court or field. Between two views of the same field, everything drawn moves with it. */
   const changeSurface = (court: Play['court']) => {
+    // A size the new surface does not have is dropped: a college court's does not carry onto a diamond.
+    const level = levelFor(court, play.level, sportName);
     const move = moveBetween(play.court, court);
-    if (!move) return update({ court });
-    const top = courtHeight(court);
+    if (!move) return update({ court, level });
+    const top = courtHeight(court, level);
     const fit = (p: number[]) => {
       const [x, y] = move(p);
       return [Math.min(COURT.width - 1, Math.max(1, x)), Math.min(top - 1, Math.max(1, y))];
@@ -880,6 +899,7 @@ export default function PlayEditor() {
     remember();
     update({
       court,
+      level,
       frames: play.frames.map((f) => {
         const out = new Set(f.objects.filter(across).map((o) => o.id));
         return {
@@ -1019,7 +1039,7 @@ export default function PlayEditor() {
           <button className="btn share-btn" onClick={() => setSharing(true)}>
             <ShareIcon size={16} /> Share
           </button>
-          {lineups(play.court).map((l) => (
+          {lineups(play.court, play.level).map((l) => (
             <button key={l.id} className="btn" onClick={() => addLineup(l)} title="Places everyone in their usual starting spots on this step. Drag them where you want them.">
               {l.label}
             </button>
@@ -1375,6 +1395,19 @@ export default function PlayEditor() {
                   ))}
                 </select>
               </div>
+              {/* The size it is drawn at, where the sport has more than one. */}
+              {levelChoices(play.court, sportName).length > 0 && (
+                <div className="court-box-part">
+                  <span className="field-label">Size</span>
+                  <select className="input" aria-label="Size" value={play.level || ''} onChange={(e) => changeLevel(e.target.value)}>
+                    {levelChoices(play.court, sportName).map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="court-box-part">
                 <span className="field-label">{surfaceWord(sport) === 'court' ? 'Court color' : 'Field color'}</span>
                 <div className="court-looks" role="group" aria-label="How the court is colored">
@@ -1443,7 +1476,7 @@ export default function PlayEditor() {
             >
               <Surface play={play} gRef={stage}>
               <Apron h={h} />
-              <Court court={play.court} flipped={play.flipped} />
+              <Court court={play.court} flipped={play.flipped} level={play.level} />
               {play.theme === 'wood' && <Grain h={h} />}
               {frame.objects.filter(isShape).map((o) => (
                 <g key={o.id} onPointerDown={(e) => onObjectDown(e, o)}>

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import LogoPlacer from '../components/LogoPlacer';
 import { useSearchParams } from 'react-router-dom';
 import Papa from 'papaparse';
-import { api, type SportPart, type TeamContact, type TeamContacts } from '../api';
+import { api, type SportPart, type TeamDeletion, type TeamContact, type TeamContacts } from '../api';
 import { useApp } from '../App';
 import type { Player, StaffMember, Team, TeamInvite, TeamPerm } from '../types';
 import { Field, InfoTip, Modal } from '../components/bits';
@@ -717,6 +717,77 @@ function StaffCard({ team }: { team: Team }) {
   );
 }
 
+/** The question asked before a team is deleted: everything that goes with it, counted, and what happens next. */
+function DeleteTeamDialog({ team, what, onClose, onDelete }: { team: Team; what: TeamDeletion; onClose: () => void; onDelete: () => Promise<void> }) {
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const n = (count: number, one: string, many: string) => (count > 0 ? `${count} ${count === 1 ? one : many}` : '');
+  const mb = what.file_bytes >= 1024 * 1024 ? `${Math.round(what.file_bytes / 1024 / 1024)} MB` : `${Math.max(1, Math.round(what.file_bytes / 1024))} KB`;
+  const goes = [
+    n(what.players, 'player on the roster', 'players on the roster'),
+    n(what.practices, 'practice', 'practices'),
+    n(what.games, 'game, with its score and stats', 'games, with their scores and stats'),
+    n(what.homework, 'homework sheet', 'homework sheets'),
+    n(what.templates, 'practice template', 'practice templates'),
+    n(what.notes, 'coach note or rating on players', 'coach notes and ratings on players'),
+    n(what.videos, 'saved game video, with its clips', 'saved game videos, with their clips'),
+    what.files > 0 ? `${n(what.files, 'uploaded picture or video', 'uploaded pictures and videos')} used only by this team (${mb})` : '',
+    'The schedule, announcements, chat and everything else written for this team',
+  ].filter(Boolean);
+  const lose = [n(what.helpers, 'coach or helper', 'coaches and helpers'), n(what.followers, 'parent, family member or friend', 'parents, family members and friends')].filter(Boolean);
+  const ok = typed.trim().toLowerCase() === team.name.trim().toLowerCase();
+  return (
+    <Modal title={`Delete "${team.name}"?`} onClose={onClose}>
+      <div className="del-team">
+        <p className="del-team-lead">This deletes the whole team, for everyone.</p>
+        <h4>What is deleted</h4>
+        <ul>
+          {goes.map((g) => (
+            <li key={g}>{g}</li>
+          ))}
+        </ul>
+        <h4>Who loses access, right away</h4>
+        <ul>
+          <li>You, and anyone else who coaches this team</li>
+          {lose.map((g) => (
+            <li key={g}>{g}</li>
+          ))}
+        </ul>
+        <h4>What is kept</h4>
+        <ul>
+          <li>Your drills, plays and categories, which belong to your account</li>
+          <li>Resources that are also used by another team, a drill or a play</li>
+          <li>Your other teams</li>
+        </ul>
+        <p className="del-team-after">
+          The team is kept for {what.keep_days} days and then removed for good. During that time <strong>only the system administrator can bring it back</strong>. You cannot undo this yourself.
+        </p>
+        <label className="field">
+          <span className="field-label">Type the team's name to delete it</span>
+          <input className="input" autoFocus placeholder={team.name} value={typed} onChange={(e) => setTyped(e.target.value)} />
+        </label>
+      </div>
+      <div className="modal-actions">
+        <button type="button" className="btn" onClick={onClose}>
+          Keep the team
+        </button>
+        <button
+          type="button"
+          className="btn danger"
+          disabled={!ok || busy}
+          onClick={async () => {
+            setBusy(true);
+            await onDelete();
+            setBusy(false);
+          }}
+        >
+          Delete team
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 /** What follows a team's sport, each of which the system administrator can move to another sport by itself. */
 const SPORT_PART_CHOICES: { id: SportPart; label: string; hint: string }[] = [
   { id: 'name', label: 'Name and ball', hint: 'What the team is shown as, and its pictures' },
@@ -974,16 +1045,26 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
         await app.reload();
       });
   };
+  // What deleting the team would take with it, while that is being asked about.
+  const [deleting, setDeleting] = useState<TeamDeletion | null>(null);
   const deleteTeam = async () => {
-    const ok = await confirmDialog({
-      title: `Delete "${team.name}"?`,
-      body: 'Its roster, practices and homework are deleted too. This cannot be undone.',
-      confirmLabel: 'Delete team',
-      danger: true,
-    });
-    if (!ok) return;
-    // Once it is really gone there is no team open: back to the choosing screen.
-    deleteLater({ key: `team:${team.id}`, message: `Deleted the team "${team.name}".`, run: () => api.deleteTeam(team.id), done: async () => { await app.reload(); app.pickTeam(); }, failed: onError });
+    try {
+      setDeleting(await api.teamDeletion(team.id));
+    } catch (e) {
+      onError((e as Error).message);
+    }
+  };
+  const reallyDelete = async () => {
+    try {
+      await api.deleteTeam(team.id);
+      setDeleting(null);
+      // There is no team open any more: back to the choosing screen.
+      await app.reload();
+      app.pickTeam();
+    } catch (e) {
+      setDeleting(null);
+      onError((e as Error).message);
+    }
   };
   const savePlayer = (p: Player) =>
     guard(async () => {
@@ -1095,6 +1176,7 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
             )}
           </div>
         </div>
+        {deleting && <DeleteTeamDialog team={team} what={deleting} onClose={() => setDeleting(null)} onDelete={reallyDelete} />}
         {/* Demo teams made before this was dropped still carry the old sample-data line: it is not shown. */}
         {team.notes && !team.notes.startsWith('Sample data.') && <p className="muted small">{team.notes}</p>}
       </div>

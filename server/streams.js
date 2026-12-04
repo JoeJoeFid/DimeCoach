@@ -137,6 +137,8 @@ const dirOf = (id) => path.join(ROOT, String(id));
 const extOf = (mime) => (String(mime).startsWith('video/mp4') ? 'mp4' : 'webm');
 const fileOf = (s, n) => path.join(dirOf(s.id), `${n}.${extOf(s.mime)}`);
 const removeFiles = (id) => fs.rmSync(dirOf(id), { recursive: true, force: true });
+/** For a team that is being removed for good: the pieces of one of its videos kept on this server. */
+export const removeStreamFiles = removeFiles;
 /** Where a stream kept in R2 has its pieces, and what one of them is called there. */
 addColumn('stream_objects', 'inits', 'INTEGER DEFAULT 1');
 const objectsOf = (s) => (s.store_key ? get('SELECT * FROM stream_objects WHERE prefix=?', s.store_key) : null);

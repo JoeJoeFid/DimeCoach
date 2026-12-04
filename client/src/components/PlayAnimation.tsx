@@ -9,7 +9,7 @@ const SPEEDS = [0.5, 1, 2];
  * Plays a play: each step in turn, and within a step each group of movement in its order.
  * Players run their lines, the ball flies on passes, and the circle moves to whoever has it.
  */
-export default function PlayAnimation({ play, startFrame = 0 }: { play: Pick<Play, 'frames' | 'court' | 'flipped' | 'upright' | 'theme'>; startFrame?: number }) {
+export default function PlayAnimation({ play, startFrame = 0 }: { play: Pick<Play, 'frames' | 'court' | 'flipped' | 'upright' | 'theme' | 'level'>; startFrame?: number }) {
   const { segments, total } = useMemo(() => timeline(play, startFrame), [play, startFrame]);
   const [ms, setMs] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -46,7 +46,7 @@ export default function PlayAnimation({ play, startFrame = 0 }: { play: Pick<Pla
   const beats = groups.length;
   // A pause shows everything up to its beat as finished and nothing after it started.
   const shot = segment.moving ? snapshot(frame, segment.beat, t) : snapshot(frame, segment.beat - 1, 1);
-  const h = courtHeight(play.court);
+  const h = courtHeight(play.court, play.level);
   const finished = ms >= total;
   const beatNow = Math.min(beats, segment.moving || segment.reveal ? segment.beat + 1 : Math.max(1, segment.beat));
   // How much of each line shows. A line is not drawn until its group's turn. Then the group's lines
@@ -65,7 +65,7 @@ export default function PlayAnimation({ play, startFrame = 0 }: { play: Pick<Pla
       <svg className={`play-svg anim-court ${courtClass(play.theme)}`} viewBox={viewBoxOf(play)} role="img" aria-label={`Animation, ${caption}`}>
         <Surface play={play}>
         <Apron h={h} />
-        <Court court={play.court} flipped={play.flipped} />
+        <Court court={play.court} flipped={play.flipped} level={play.level} />
         {play.theme === 'wood' && <Grain h={h} />}
         {frame.objects.filter(isShape).map((o) => (
           <ShapeView key={o.id} shape={o} />

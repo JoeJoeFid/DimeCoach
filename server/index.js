@@ -2,7 +2,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { all, get, run, tx } from './db.js';
+import { all, get, hideDeletedTeams, run, tx } from './db.js';
 import { seedIfEmpty, seedSport } from './seed.js';
 import { ImportError, analyzePlan, claudeStatus, manualPrompt, parseDraft } from './ai.js';
 import { CalendarError, fetchCalendar, normalizeCalendarUrl, sharedOpening, validZone, withoutOpening } from './calendar.js';
@@ -30,6 +30,7 @@ import { mountLinkThumbs } from './linkThumbs.js';
 import { mountStaff, staffBootstrap } from './staff.js';
 import { mountGames } from './games.js';
 import { mountStreams } from './streams.js';
+import { deletedTeams, deletionSummary, restoreTeam, softDelete, watchDeletedTeams } from './teamTrash.js';
 import { mountFilm } from './film.js';
 import { mountPush } from './push.js';
 import { mountChat } from './chat.js';
@@ -233,10 +234,29 @@ app.put('/api/teams/:id/positions', (req, res) => {
   }
   res.json(get(`SELECT ${TEAM_COLS} FROM teams WHERE id=?`, id(req.params.id)));
 });
+// What deleting the team would take with it, for the question asked before it is deleted.
+app.get('/api/teams/:id/deletion', (req, res) => {
+  const team = ownTeam(req, req.params.id);
+  if (!team) return notFound(res);
+  res.json(deletionSummary(team));
+});
+// Deleting a team takes it out of sight for everyone at once. It is really removed thirty days
+// later, and until then the system administrator can bring it back. See teamTrash.js.
 app.delete('/api/teams/:id', (req, res) => {
-  if (!ownTeam(req, req.params.id)) return notFound(res);
-  run('DELETE FROM teams WHERE id=?', id(req.params.id));
+  const team = ownTeam(req, req.params.id);
+  if (!team) return notFound(res);
+  softDelete(team, req.user.id);
   res.json({ ok: true });
+});
+// The system administrator's: the teams that were deleted and can still be brought back.
+app.get('/api/system/deleted-teams', (req, res) => {
+  if (!isSystemAdmin(req.user)) return res.status(403).json({ error: 'Only the system administrator can do this.' });
+  res.json(deletedTeams());
+});
+app.post('/api/system/deleted-teams/:id/restore', (req, res) => {
+  if (!isSystemAdmin(req.user)) return res.status(403).json({ error: 'Only the system administrator can do this.' });
+  if (!restoreTeam(id(req.params.id))) return res.status(404).json({ error: 'That team is not there to bring back. It may already have been removed for good.' });
+  res.json(deletedTeams());
 });
 
 // --- Schedule calendar (GameChanger and other iCalendar feeds) ------------
@@ -904,4 +924,7 @@ if (fs.existsSync(dist)) {
 
 const port = Number(process.env.PORT) || 4780;
 const host = process.env.HOST || '127.0.0.1';
+// Everything has added its columns by now: from here a deleted team is out of sight everywhere.
+hideDeletedTeams();
+watchDeletedTeams();
 app.listen(port, host, () => console.log(`Dime Coach is running at http://localhost:${port}`));

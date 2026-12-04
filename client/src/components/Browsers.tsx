@@ -262,7 +262,7 @@ function ResourceCard<R extends BrowseResource>({ r, thumb, onView, sharedWith, 
 
 // ---------------------------------------------------------------- Plays
 
-export type BrowsePlay = Pick<Play, 'id' | 'name' | 'category' | 'labels' | 'court' | 'flipped' | 'upright' | 'notes' | 'frames'>;
+export type BrowsePlay = Pick<Play, 'id' | 'name' | 'category' | 'labels' | 'court' | 'flipped' | 'upright' | 'level' | 'notes' | 'frames'>;
 /**
  * Plays as cards or compact rows, behind a box of search, layout, category and tags. With `href`
  * a card is a link to the play; with `onOpen` it is pressed to read the play. `onShare` puts the

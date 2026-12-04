@@ -93,7 +93,7 @@ const attachmentsJson = (b, ownerId) =>
 const playOut = (p) => ({
   ...attachmentsOut(p),
   id: p.id, sport_id: p.sport_id, name: p.name, category: p.category, labels: parse(p.labels_json, []),
-  court: p.court, flipped: !!p.flipped, upright: !!p.upright, theme: p.theme || '', scale: cleanScale(p.scale), notes: p.notes, frames: parse(p.frames_json, [{ note: '', objects: [] }]),
+  court: p.court, flipped: !!p.flipped, upright: !!p.upright, level: p.level || '', theme: p.theme || '', scale: cleanScale(p.scale), notes: p.notes, frames: parse(p.frames_json, [{ note: '', objects: [] }]),
   updated_at: p.updated_at,
 });
 
@@ -101,6 +101,11 @@ const playOut = (p) => ({
 /** The surfaces a play can be drawn on: basketball courts, baseball fields and football fields. */
 const COURTS = ['half', 'full', 'infield', 'diamond', 'gridiron', 'redzone', 'vfull', 'vhalf'];
 const cleanCourt = (v, fallback) => (COURTS.includes(v) ? v : fallback);
+/** The sizes a court or field can be drawn at, for each surface. '' is the usual one. See client/src/levels.ts. */
+const LEVELS = { half: ['', 'ncaa', 'nba'], full: ['', 'ncaa', 'nba'], infield: ['', 'bb70', 'bb60', 'sb43', 'sb40', 'sb35'], diamond: ['', 'bb70', 'bb60', 'sb43', 'sb40', 'sb35'], gridiron: ['', 'ncaa', 'nfl'], redzone: ['', 'ncaa', 'nfl'] };
+const cleanLevel = (v, court, fallback = '') => ((LEVELS[court] || ['']).includes(v) ? v : (LEVELS[court] || ['']).includes(fallback) ? fallback : '');
+/** The size a new play starts at: a softball team's plays are drawn on a softball field. */
+const defaultLevel = (sportName, court) => (/soft/i.test(sportName) && (court === 'infield' || court === 'diamond') ? 'sb43' : '');
 const cleanTheme = (v, fallback = '') => (['', 'wood', 'dark'].includes(v) ? v : fallback);
 /** How big the players and arrows are drawn, kept between 0.6 and 1.6. */
 const cleanScale = (v, fallback = 1) => {
@@ -187,6 +192,10 @@ export function mountPlays(app) {
       cleanTheme(b.theme ?? src?.theme),
       cleanScale(b.scale ?? src?.scale),
     );
+    {
+      const made = get('SELECT id, court FROM plays WHERE id=?', Number(r.lastInsertRowid));
+      run('UPDATE plays SET level=? WHERE id=?', src ? cleanLevel(src.level, made.court) : cleanLevel(b.level, made.court, defaultLevel(sport.name, made.court)), made.id);
+    }
     res.json(playOut(get('SELECT * FROM plays WHERE id=?', Number(r.lastInsertRowid))));
   });
   app.put('/api/plays/:id', (req, res) => {
@@ -197,9 +206,9 @@ export function mountPlays(app) {
     if (frames.length > 400_000) return res.status(413).json({ error: 'This play is too large to save. Remove some steps or objects.' });
     tx(() =>
       run(
-        `UPDATE plays SET name=?, category=?, labels_json=?, court=?, flipped=?, upright=?, notes=?, frames_json=?, attachments_json=?, theme=?, scale=?, updated_at=CURRENT_TIMESTAMP WHERE id=?`,
+        `UPDATE plays SET name=?, category=?, labels_json=?, court=?, level=?, flipped=?, upright=?, notes=?, frames_json=?, attachments_json=?, theme=?, scale=?, updated_at=CURRENT_TIMESTAMP WHERE id=?`,
         str(b.name, 120).trim() || 'Untitled play', str(b.category, 60).trim(), JSON.stringify(cleanLabels(b.labels)),
-        cleanCourt(b.court, p.court), b.flipped ? 1 : 0, (b.upright === undefined ? p.upright : b.upright) ? 1 : 0, str(b.notes, 2000), frames, attachmentsJson(b, req.ownerId), cleanTheme(b.theme, p.theme || ''), cleanScale(b.scale, cleanScale(p.scale)), p.id,
+        cleanCourt(b.court, p.court), cleanLevel(b.level === undefined ? p.level : b.level, cleanCourt(b.court, p.court)), b.flipped ? 1 : 0, (b.upright === undefined ? p.upright : b.upright) ? 1 : 0, str(b.notes, 2000), frames, attachmentsJson(b, req.ownerId), cleanTheme(b.theme, p.theme || ''), cleanScale(b.scale, cleanScale(p.scale)), p.id,
       ),
     );
     res.json(playOut(get('SELECT * FROM plays WHERE id=?', p.id)));

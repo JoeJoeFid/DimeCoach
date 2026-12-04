@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api, type AdminSettings, type SignIn, type SystemState, type SystemUser, type UserActivity, type UploadStorage } from '../api';
+import { api, type AdminSettings, type DeletedTeam, type SignIn, type SystemState, type SystemUser, type UserActivity, type UploadStorage } from '../api';
 import { useApp } from '../App';
 import { Field, Modal, MoreMenu, NameFields } from '../components/bits';
 import { TopTabs } from '../components/TopTabs';
@@ -723,6 +723,7 @@ export default function SystemAdmin() {
           )}
           {tab === 'system' && (
             <>
+          <DeletedTeams />
           <h2 className="sys-section" id="storage">
             Storage
           </h2>
@@ -1073,5 +1074,60 @@ function UploadStorageCard() {
         </>
       )}
     </div>
+  );
+}
+
+/** Teams that were deleted and have not been removed for good yet. Only the system administrator can bring one back. */
+function DeletedTeams() {
+  const [teams, setTeams] = useState<DeletedTeam[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    api.deletedTeams().then(setTeams, (e) => setError((e as Error).message));
+  }, []);
+  const restore = async (t: DeletedTeam) => {
+    if (!(await confirmDialog({ title: `Bring back "${t.name}"?`, body: 'The team returns as it was, for its coaches and for everyone who followed it.', confirmLabel: 'Bring it back' }))) return;
+    try {
+      setTeams(await api.restoreTeam(t.id));
+      setError('');
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  return (
+    <>
+      <h2 className="sys-section" id="deleted-teams">
+        Deleted teams
+      </h2>
+      <div className="card">
+        <p className="muted small">A deleted team is out of sight for everyone, and is removed for good 30 days after it was deleted. Until then it can be brought back here.</p>
+        {error && <p className="error">{error}</p>}
+        {teams === null ? (
+          <p className="muted small">Loading…</p>
+        ) : teams.length === 0 ? (
+          <p className="muted small">No deleted teams.</p>
+        ) : (
+          <ul className="deleted-teams">
+            {teams.map((t) => (
+              <li key={t.id}>
+                <SportIcon sport={t.sport} size={22} />
+                <span>
+                  <strong>{t.name}</strong>
+                  <span className="muted small">
+                    {[t.sport, t.season, t.organization || t.owner, `${t.players} ${t.players === 1 ? 'player' : 'players'}`].filter(Boolean).join(' · ')}
+                  </span>
+                  <span className="muted small">
+                    Deleted {new Date(t.deleted_at).toLocaleDateString()}
+                    {t.deleted_by ? ` by ${t.deleted_by}` : ''} · removed for good in {t.days_left} {t.days_left === 1 ? 'day' : 'days'}
+                  </span>
+                </span>
+                <button type="button" className="btn small" onClick={() => restore(t)}>
+                  Restore
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </>
   );
 }

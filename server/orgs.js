@@ -405,6 +405,7 @@ export function keepWork(userId, team, communityName) {
         home, sportId, p.name, p.category, p.labels_json, p.court, p.flipped ? 1 : 0, p.upright ? 1 : 0, p.notes, p.frames_json, JSON.stringify({ images: [], videos: [], links: linksOnly(p.attachments_json) }),
       ),
     );
+    run('UPDATE plays SET level=? WHERE id=?', p.level || '', id);
     remember('play', p.id, id);
     return id;
   };

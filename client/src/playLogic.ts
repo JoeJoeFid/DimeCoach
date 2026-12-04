@@ -13,7 +13,7 @@ export interface Anchor {
   x: number;
   y: number;
 }
-type Court = Pick<Play, 'court' | 'flipped'>;
+type Court = Pick<Play, 'court' | 'flipped' | 'level'>;
 
 const near = (a: Pt, b: Pt, d: number) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= d;
 const start = (l: PlayLine) => l.points[0] as Pt;

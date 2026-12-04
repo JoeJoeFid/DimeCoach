@@ -325,6 +325,14 @@ addColumn('plays', 'theme', "TEXT DEFAULT ''");
 addColumn('plays', 'scale', 'REAL DEFAULT 1');
 // A basketball court is drawn sideways, baskets left and right, unless a play is set to be seen up and down.
 addColumn('plays', 'upright', 'INTEGER DEFAULT 0');
+// Which size of court or field a play is drawn on: high school, college or pro basketball, a 90 or
+// 60 foot diamond, and so on. '' is the size plays were always drawn at. See client/src/levels.ts.
+{
+  const fresh = !db.prepare('PRAGMA table_info(plays)').all().some((c) => c.name === 'level');
+  addColumn('plays', 'level', "TEXT DEFAULT ''");
+  // Softball plays were drawn on a baseball diamond until now. They move to a softball field once.
+  if (fresh) db.exec("UPDATE plays SET level='sb43' WHERE court IN ('infield','diamond') AND sport_id IN (SELECT id FROM sports WHERE lower(name) LIKE '%softball%')");
+}
 
 // Callouts used to be a separate one-line field under an item. They now live in the notes:
 // any that exist are moved to the end of the notes as a bold line, and the field is emptied.
@@ -337,9 +345,51 @@ addColumn('plays', 'upright', 'INTEGER DEFAULT 0');
   }
 }
 
-export const all = (sql, ...p) => db.prepare(sql).all(...p);
-export const get = (sql, ...p) => db.prepare(sql).get(...p);
-export const run = (sql, ...p) => db.prepare(sql).run(...p);
+// --- Deleted teams ---------------------------------------------------------------------------
+// A deleted team is kept for a while before it is really removed (see teamTrash.js). Until then
+// it must be nowhere: not in a list, not behind a link, not in a reminder. Rather than every query
+// remembering to leave such teams out, the three helpers below read `teams`, `plans` and `players`
+// through views that hold only what belongs to a team that is still there. Writing is not changed.
+// Only teamTrash.js looks at the real tables, through `raw`.
+const HIDDEN = ['teams', 'plans', 'players'];
+let sealed = false;
+/**
+ * Called once, when every part of the server has added its columns and is about to start: from
+ * here on a deleted team is out of sight. Before it, the helpers read the tables as they are, so
+ * a change made to every team at startup reaches the deleted ones too.
+ */
+export function hideDeletedTeams() {
+  for (const t of HIDDEN) db.exec(`DROP VIEW IF EXISTS live_${t}`);
+  db.exec('CREATE VIEW live_teams AS SELECT * FROM teams WHERE deleted_at IS NULL');
+  for (const t of ['plans', 'players']) db.exec(`CREATE VIEW live_${t} AS SELECT * FROM ${t} WHERE team_id IS NULL OR team_id IN (SELECT id FROM teams WHERE deleted_at IS NULL)`);
+  sealed = true;
+}
+/** Words that can follow a table's name and are not another name for it. */
+const AFTER = new Set(['WHERE', 'ON', 'JOIN', 'LEFT', 'INNER', 'CROSS', 'NATURAL', 'ORDER', 'GROUP', 'LIMIT', 'UNION', 'EXCEPT', 'INTERSECT', 'HAVING', 'SET', 'USING', 'WINDOW', 'RETURNING']);
+const READS = /\b(FROM|JOIN)(\s+)(teams|plans|players)\b(\s+AS\b)?(\s+[A-Za-z_]\w*)?/gi;
+const LEAD = /^\s*DELETE\s+FROM\s+(?:teams|plans|players)\b/i;
+const rewritten = new Map();
+/** The same statement, reading the three tables through their views. What it deletes from or writes to is left alone. */
+function live(sql) {
+  if (!sealed) return sql;
+  let out = rewritten.get(sql);
+  if (out === undefined) {
+    const lead = LEAD.exec(sql)?.[0] ?? '';
+    out =
+      lead +
+      sql.slice(lead.length).replace(READS, (_m, kw, gap, table, as, next) => {
+        const named = as || (next && !AFTER.has(next.trim().toUpperCase()));
+        return `${kw}${gap}live_${table}${named ? '' : ` AS ${table}`}${as || ''}${next || ''}`;
+      });
+    rewritten.set(sql, out);
+  }
+  return out;
+}
+export const all = (sql, ...p) => db.prepare(live(sql)).all(...p);
+export const get = (sql, ...p) => db.prepare(live(sql)).get(...p);
+export const run = (sql, ...p) => db.prepare(live(sql)).run(...p);
+/** The tables as they are, deleted teams and all. For teamTrash.js only. */
+export const raw = { all: (sql, ...p) => db.prepare(sql).all(...p), get: (sql, ...p) => db.prepare(sql).get(...p), run: (sql, ...p) => db.prepare(sql).run(...p) };
 export function tx(fn) {
   db.exec('BEGIN');
   try {
@@ -402,6 +452,9 @@ addColumn('teams', 'position_prefs', "TEXT DEFAULT '{}'");
 addColumn('teams', 'logo', "TEXT DEFAULT ''");
 // The sport a team is shown as, where the system administrator changed its name and ball and nothing else. '' for the sport it works from.
 addColumn('teams', 'sport_label', "TEXT DEFAULT ''");
+// When a team was deleted, and by whom. It is out of sight from then, and really removed 30 days later. See teamTrash.js.
+addColumn('teams', 'deleted_at', 'TEXT');
+addColumn('teams', 'deleted_by', 'INTEGER');
 // A team can take single parts from another sport than the one its categories and drills come from
 // (sport_id): its playbook, how its games are scored, and its positions and game plan. Empty for "the same".
 addColumn('teams', 'play_sport_id', 'INTEGER');

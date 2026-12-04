@@ -844,7 +844,7 @@ export interface CommunityShare {
   league_id?: number;
   shared_at: string;
   /** What to draw on its card: a play's first step, or the first lines of a practice. */
-  art?: { play?: Pick<Play, 'court' | 'flipped' | 'upright'> & { frame: Play['frames'][number] }; lines?: { kind: 'item' | 'break'; title: string; duration_min: number }[]; text?: string };
+  art?: { play?: Pick<Play, 'court' | 'flipped' | 'upright' | 'level'> & { frame: Play['frames'][number] }; lines?: { kind: 'item' | 'break'; title: string; duration_min: number }[]; text?: string };
   tags: { name: string; color: string }[];
   /** The sport it belongs to, by name. */
   sport: string;
@@ -1748,6 +1748,11 @@ export const api = {
   setTeamPositions: (teamId: number, positions: string[]) => req<Team>('PUT', `/teams/${teamId}/positions`, { positions }),
   setPositionPrefs: (teamId: number, prefs: Record<string, string[]>) => req<Team>('PUT', `/teams/${teamId}/positions`, { prefs }),
   deleteTeam: (id: number) => req('DELETE', `/teams/${id}`),
+  /** What deleting a team would take with it, counted. */
+  teamDeletion: (id: number) => req<TeamDeletion>('GET', `/teams/${id}/deletion`),
+  /** The system administrator's: teams that were deleted and can still be brought back. */
+  deletedTeams: () => req<DeletedTeam[]>('GET', '/system/deleted-teams'),
+  restoreTeam: (id: number) => req<DeletedTeam[]>('POST', `/system/deleted-teams/${id}/restore`),
 
   setCalendar: (teamId: number, url: string) => req<{ count: number; team: Team }>('PUT', `/teams/${teamId}/calendar`, { url, tz: timeZone() }),
   syncCalendar: (teamId: number) => req<{ count: number; team: Team }>('POST', `/teams/${teamId}/calendar/sync`, { tz: timeZone() }),
@@ -2022,6 +2027,37 @@ export interface ProfileSummary {
 }
 /** The parts of a team that follow its sport, each of which can be moved to another sport by itself. */
 export type SportPart = 'name' | 'library' | 'playbook' | 'scoring' | 'game';
+/** What goes when a team is deleted. */
+export interface TeamDeletion {
+  name: string;
+  /** How many days it can still be brought back for. */
+  keep_days: number;
+  players: number;
+  practices: number;
+  games: number;
+  homework: number;
+  templates: number;
+  notes: number;
+  videos: number;
+  followers: number;
+  helpers: number;
+  /** Uploaded pictures and videos that are this team's alone. */
+  files: number;
+  file_bytes: number;
+}
+/** A team that was deleted and has not been removed for good yet. */
+export interface DeletedTeam {
+  id: number;
+  name: string;
+  season: string;
+  sport: string;
+  deleted_at: string;
+  deleted_by: string;
+  owner: string;
+  organization: string;
+  players: number;
+  days_left: number;
+}
 /** A note as it is sent to be saved. */
 export interface CheckinDraft {
   date: string;

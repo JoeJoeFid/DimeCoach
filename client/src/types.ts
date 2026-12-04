@@ -160,6 +160,8 @@ export interface Play {
   labels: string[];
   /** What the play is drawn on: a basketball court, a baseball field or a football field. See sports.ts. */
   court: 'half' | 'full' | 'infield' | 'diamond' | 'gridiron' | 'redzone' | 'vfull' | 'vhalf';
+  /** The size the court or field is drawn at: college or NBA basketball, a youth diamond, and so on. '' or absent for the usual one. See levels.ts. */
+  level?: string;
   /** How the court is colored: '' as the app draws it, light wood, or dark with white players. */
   theme?: '' | 'wood' | 'dark';
   /** How big the players and arrows are drawn: 1 is the usual size, from 0.6 to 1.6. */
