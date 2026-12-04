@@ -30328,3 +30328,18 @@ body {
 .res-pick-all {
   white-space: nowrap;
 }
+
+/* The sport dropdown with, where the team is a mix of sports, an "i" that says which parts differ. */
+.sport-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sport-pick .input {
+  flex: 1;
+  min-width: 0;
+}
+.sport-mixed-line {
+  display: block;
+  margin-top: 4px;
+}

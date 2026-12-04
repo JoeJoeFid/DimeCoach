@@ -6,7 +6,7 @@ import Papa from 'papaparse';
 import { api, type SportPart, type TeamContact, type TeamContacts } from '../api';
 import { useApp } from '../App';
 import type { Player, StaffMember, Team, TeamInvite, TeamPerm } from '../types';
-import { Field, Modal } from '../components/bits';
+import { Field, InfoTip, Modal } from '../components/bits';
 import { TopTabs } from '../components/TopTabs';
 import OpponentsCard from './TeamOpponents';
 import InviteAsks from '../components/InviteAsks';
@@ -757,6 +757,7 @@ function TeamSport({ team }: { team: Team }) {
   };
   return (
     <>
+      <span className="sport-pick">
       <select
         className="input"
         aria-label="Sport"
@@ -775,7 +776,18 @@ function TeamSport({ team }: { team: Team }) {
           </option>
         ))}
       </select>
-      {mixed.length > 0 && <span className="muted small sport-mixed">{mixed.map((p) => `${p.label}: ${at[p.id]}`).join(' · ')}</span>}
+        {/* Only a team whose parts follow different sports has anything to say here. */}
+        {mixed.length > 0 && (
+          <InfoTip about="What this team takes from another sport">
+            Shown as {now}, with these from another sport:
+            {mixed.map((p) => (
+              <span key={p.id} className="sport-mixed-line">
+                {p.label}: <strong>{at[p.id]}</strong>
+              </span>
+            ))}
+          </InfoTip>
+        )}
+      </span>
       {to && (
         <Modal title={`Change ${team.name} to ${to}`} onClose={() => setTo('')}>
           {error && <p className="error">{error}</p>}
