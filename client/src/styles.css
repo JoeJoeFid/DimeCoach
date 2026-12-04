@@ -30390,3 +30390,61 @@ body {
   flex-direction: column;
   min-width: 0;
 }
+
+/* Schedule: when the team's calendar was last brought in, beside the page's name, with the arrows that bring it in again. */
+.cal-pill {
+  gap: 6px;
+  padding-right: 4px;
+}
+.cal-resync {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.cal-resync:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.cal-resync:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.cal-resync:disabled {
+  cursor: default;
+}
+
+.cal-resync .sync-icon {
+  color: var(--ink);
+}
+
+/* The sync message is plain words now, with the arrows in a small button after them. */
+.cal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  font-family: var(--body, inherit);
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.btn.small.cal-resync {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.btn.small.cal-resync:hover:not(:disabled) {
+  background: var(--surface-2);
+}

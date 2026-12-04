@@ -529,6 +529,19 @@ export default function Plans({ kind }: { kind: PlanKind }) {
                 ? { tour: 'schedule', lead: 'Every practice and game for this team.', points: ['Plan a practice minute by minute, or set up a game.', 'Open a game to plan it, keep score, or broadcast it.', 'See it as a list or as a calendar.'] }
                 : { tour: 'homework', lead: 'Work for players to do away from practice.', points: ['Put homework together the way a practice is put together.', 'Parents and players see it on the team’s page.'] }
             }
+            // When the team's calendar was last brought in, with the button that brings it in again.
+            beside={
+              hasCalendar && (
+                <span className="cal-pill muted small" role="status" title="Games and practices from GameChanger or your team app. They are not updated on their own: press the arrows to bring in changes.">
+                  <span>{syncing ? 'Updating the team calendar…' : `Team calendar synced ${fmtSynced(team!.calendar_synced_at)}`}</span>
+                  <button type="button" className="btn small cal-resync" onClick={sync} disabled={syncing} aria-label="Re-sync the team calendar" title="Re-sync">
+                    <svg className={`sync-icon ${syncing ? 'spin' : ''}`} viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M20 11a8 8 0 0 0-14.300-4.500L4 8.500M4 4v4.500h4.500M4 13a8 8 0 0 0 14.300 4.500L20 15.500M20 20v-4.500h-4.500" />
+                    </svg>
+                  </button>
+                </span>
+              )
+            }
           >
             {kind === 'practice' ? 'Schedule' : 'Homework'}
           </PageTitle>
@@ -584,25 +597,6 @@ export default function Plans({ kind }: { kind: PlanKind }) {
             {/* Who is away and when, as their guardians said. A coach with a child on the team says so here too. */}
             {(away.length > 0 || kids.length > 0) && <AwaySide teamId={teamId} players={kids} away={away} onChange={setAway} everyone />}
             <CalendarSubscribe team={teamId} coach />
-            {/* When the team's calendar was last brought in, and the button that brings it in again. */}
-            {hasCalendar && (
-              <section className="side-tile small ps-side-sync" role="status" title="Games and practices from GameChanger or your team app. They are not updated on their own: press Re-sync to bring in changes.">
-                <div className="side-tile-row">
-                  <span className="side-tile-icon" aria-hidden="true">
-                    <svg className={`sync-icon ${syncing ? 'spin' : ''}`} viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M20 11a8 8 0 0 0-14.300-4.500L4 8.500M4 4v4.500h4.500M4 13a8 8 0 0 0 14.300 4.500L20 15.500M20 20v-4.500h-4.500" />
-                    </svg>
-                  </span>
-                  <span className="side-tile-words">
-                    <h2>Team calendar</h2>
-                    <span className="side-tile-text">Synced {fmtSynced(team!.calendar_synced_at)}</span>
-                  </span>
-                </div>
-                <button className="btn small side-tile-go" onClick={sync} disabled={syncing}>
-                  {syncing ? 'Updating…' : 'Re-sync'}
-                </button>
-              </section>
-            )}
             </>
           }
         />
