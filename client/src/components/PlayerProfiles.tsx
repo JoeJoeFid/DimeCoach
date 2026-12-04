@@ -7,12 +7,13 @@
 // All of it is for coaches. A tagged video reaches a player's family only when it is switched on.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { api, type Checkin, type FilmClip, type PlayerProfile, type ProfileSummary, type SkillLevel, type SkillScale, type TaggedVideo, type TeamSkill } from '../api';
+import { api, type Checkin, type CheckinDraft, type FilmClip, type PlayerProfile, type ProfileSummary, type SkillLevel, type SkillScale, type TaggedVideo, type TeamSkill } from '../api';
 import type { Player, Team } from '../types';
-import { fmtDateShort, todayISO } from '../util';
+import { clean, fmtDateShort, todayISO } from '../util';
 import { Field, Modal, MoreMenu } from './bits';
 import { confirmDialog } from './dialogs';
 import { ResourcePicker } from './ResourcePicker';
+import RichText from './RichText';
 
 const MAX_VIDEO_MB = 250;
 const levels = (s: SkillScale) => (s.kind === 'words' ? s.words.length : s.top);
@@ -170,6 +171,17 @@ export default function RosterProfiles({ team, players, canEdit, canSee, onSave,
   );
 }
 
+const escapeHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** A note for the editor: as it was written, or a plain one's lines as paragraphs. */
+const noteHtml = (c: Pick<Checkin, 'note' | 'note_html'>) => c.note_html || c.note.split('\n').map((l) => `<p>${escapeHtml(l)}</p>`).join('');
+/** A whole note, with its formatting when it has any. */
+function NoteBody({ c }: { c: Checkin }) {
+  return c.note_html ? <div className="pp-note-rich" dangerouslySetInnerHTML={clean(c.note_html)} /> : <p className="pp-note-full">{c.note}</p>;
+}
+
+/** How many notes the profile lists before "View all". */
+const NOTE_LINES = 8;
+
 function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onChanged }: { team: Team; player: Player; summary: ProfileSummary | null; canEdit: boolean; canSee: boolean; onClose: () => void; onChanged: () => void }) {
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [error, setError] = useState('');
@@ -177,6 +189,8 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onChang
   const [writing, setWriting] = useState<Checkin | 'note' | 'ratings' | null>(null);
   // Everything written, or every time they were rated, laid out in full to read through and tidy up.
   const [showing, setShowing] = useState<'' | 'notes' | 'ratings'>('');
+  // The one note being read in full. The list shows only a line of each.
+  const [readingId, setReadingId] = useState<number | null>(null);
   const [tagging, setTagging] = useState<'' | 'pick' | 'resource' | 'clip'>('');
   const [playing, setPlaying] = useState<TaggedVideo | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
@@ -189,6 +203,7 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onChang
     setTagging('');
     setPlaying(null);
     setShowing('');
+    setReadingId(null);
     let alive = true;
     if (canSee) api.profile(team.id, player.id).then((p) => alive && setProfile(p), (e) => alive && setError((e as Error).message));
     return () => {
@@ -232,7 +247,8 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onChang
       .filter((c) => c.ratings[s.id])
       .map((c) => ({ date: c.date, level: c.ratings[s.id], top: c.top }))
       .reverse();
-  const notes = checkins.filter((c) => c.note);
+  const notes = checkins.filter((c) => c.note || c.subject);
+  const reading = notes.find((c) => c.id === readingId) || null;
   const rated = checkins.filter((c) => Object.keys(c.ratings).length > 0);
   // How far the player has come: the average of their skills now against the first time each was rated.
   const moved = skills.map(history).filter((h) => h.length > 1);
@@ -282,24 +298,20 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onChang
               )}
             </h4>
             {notes.length > 0 && (
-              <ul className="pp-note-list">
-                {notes.slice(0, 3).map((c) => (
+              <ul className="pp-note-lines">
+                {/* A line of each: pressing one opens the whole note. */}
+                {notes.slice(0, NOTE_LINES).map((c) => (
                   <li key={c.id}>
-                    <span className="pp-note-when">
+                    <button type="button" className="pp-note-line" onClick={() => setReadingId(c.id)} title="Read the whole note">
                       <strong>{fmtDateShort(c.date)}</strong>
-                      {c.by && <span className="muted small"> · {c.by}</span>}
-                      {canEdit && (
-                        <button type="button" className="link small" onClick={() => setWriting(c)}>
-                          Edit
-                        </button>
-                      )}
-                    </span>
-                    <p>{c.note}</p>
+                      {/* Its subject where it was given one, else how it starts. */}
+                      <span className={c.subject ? 'subject' : ''}>{c.subject || c.note.replace(/\s+/g, ' ').trim()}</span>
+                    </button>
                   </li>
                 ))}
               </ul>
             )}
-            {notes.length > 0 && (
+            {notes.length > NOTE_LINES && (
               <button type="button" className="btn small pp-all" onClick={() => setShowing('notes')}>
                 View all {notes.length} {notes.length === 1 ? 'note' : 'notes'}
               </button>
@@ -486,6 +498,29 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onChang
           }
         />
       )}
+      {reading && (
+        <Modal title={reading.subject || `Note of ${fmtDateShort(reading.date)}`} onClose={() => setReadingId(null)} wide>
+          <p className="muted small pp-note-by">{[reading.subject && fmtDateShort(reading.date), reading.by].filter(Boolean).join(' · ')}</p>
+          <NoteBody c={reading} />
+          <div className="modal-actions">
+            {canEdit && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setReadingId(null);
+                  setWriting(reading);
+                }}
+              >
+                Edit
+              </button>
+            )}
+            <button type="button" className="btn primary" onClick={() => setReadingId(null)}>
+              Done
+            </button>
+          </div>
+        </Modal>
+      )}
       {showing && scale && (
         <Modal title={showing === 'notes' ? `Coach notes for ${player.name}` : `Ratings of ${player.name}`} onClose={() => setShowing('')} wide>
           {(showing === 'notes' ? notes : rated).length === 0 ? (
@@ -515,7 +550,7 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onChang
                           onClick={async () => {
                             const isNote = showing === 'notes';
                             // A note and ratings written together are one entry. Taking one away leaves the other.
-                            const other = isNote ? Object.keys(c.ratings).length > 0 : !!c.note;
+                            const other = isNote ? Object.keys(c.ratings).length > 0 : !!(c.note || c.subject);
                             const ok = await confirmDialog({
                               title: isNote ? `Delete the note of ${fmtDateShort(c.date)}?` : `Delete the ratings of ${fmtDateShort(c.date)}?`,
                               body: other ? (isNote ? 'The ratings given with it are kept.' : 'The note written with them is kept.') : 'This cannot be undone.',
@@ -523,7 +558,7 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onChang
                               danger: true,
                             });
                             if (!ok) return;
-                            act(() => (other ? api.saveCheckin(team.id, player.id, c.id, { date: c.date, note: isNote ? '' : c.note, ratings: isNote ? c.ratings : {} }) : api.deleteCheckin(team.id, player.id, c.id)));
+                            act(() => (other ? api.saveCheckin(team.id, player.id, c.id, { date: c.date, subject: isNote ? '' : c.subject, note: isNote ? '' : c.note, note_html: isNote ? '' : c.note_html, ratings: isNote ? c.ratings : {} }) : api.deleteCheckin(team.id, player.id, c.id)));
                           }}
                         >
                           Delete
@@ -532,7 +567,10 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onChang
                     )}
                   </span>
                   {showing === 'notes' ? (
-                    <p>{c.note}</p>
+                    <>
+                      {c.subject && <strong className="pp-note-subject">{c.subject}</strong>}
+                      <NoteBody c={c} />
+                    </>
                   ) : (
                     <span className="chips pp-history-levels">
                       {skills
@@ -705,9 +743,12 @@ function Radar({ skills, scale, name, mine, average }: { skills: TeamSkill[]; sc
 }
 
 /** Writing a check-in: a note, ratings, or both, for a day. */
-function CheckinForm({ player, scale, skills, was, ratingsFirst, previous, onClose, save, remove }: { player: Player; scale: SkillScale; skills: TeamSkill[]; was: Checkin | null; /** The level each skill was last given, and when. */ previous: Record<string, (SkillLevel & { date: string }) | undefined>; /** Opened to rate: the skills come ahead of the note. */ ratingsFirst?: boolean; onClose: () => void; save: (b: { date: string; note: string; ratings: Record<string, number> }) => Promise<void>; remove?: () => void }) {
+function CheckinForm({ player, scale, skills, was, ratingsFirst, previous, onClose, save, remove }: { player: Player; scale: SkillScale; skills: TeamSkill[]; was: Checkin | null; /** The level each skill was last given, and when. */ previous: Record<string, (SkillLevel & { date: string }) | undefined>; /** Opened to rate: the skills come ahead of the note. */ ratingsFirst?: boolean; onClose: () => void; save: (b: CheckinDraft) => Promise<void>; remove?: () => void }) {
   const [date, setDate] = useState(was?.date ?? todayISO());
-  const [note, setNote] = useState(was?.note ?? '');
+  const [subject, setSubject] = useState(was?.subject ?? '');
+  // Written with bold, italics and lists. A note from before that opens as its plain lines.
+  const [html, setHtml] = useState(was ? noteHtml(was) : '');
+  const note = html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ');
   // Ratings given on a scale with a different number of levels cannot be carried onto this one.
   const [ratings, setRatings] = useState<Record<string, number>>(was && was.top === levels(scale) ? was.ratings : {});
   const [busy, setBusy] = useState(false);
@@ -715,22 +756,26 @@ function CheckinForm({ player, scale, skills, was, ratingsFirst, previous, onClo
   // With a note the ratings are out of the way until they are asked for, unless the note already has some.
   const [rating, setRating] = useState(!!ratingsFirst || Object.keys(ratings).length > 0);
   return (
-    <Modal title={was ? `Change the note for ${player.name}` : ratingsFirst ? `Rate ${player.name}` : `Note for ${player.name}`} onClose={onClose}>
+    <Modal title={was ? `Change the note for ${player.name}` : ratingsFirst ? `Rate ${player.name}` : `Note for ${player.name}`} onClose={onClose} wide>
       <form
         className={`fields stack ${ratingsFirst ? 'pp-ratings-first' : ''}`}
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
-          await save({ date, note, ratings });
+          await save({ date, subject: subject.trim(), note: note.trim(), note_html: note.trim() ? html : '', ratings });
           setBusy(false);
         }}
       >
         <Field label="Date">
           <input className="input" type="date" value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} />
         </Field>
-        <Field label={ratingsFirst ? 'Note (optional)' : 'Note'}>
-          <textarea className="input" rows={ratingsFirst ? 2 : 5} maxLength={4000} autoFocus={!ratingsFirst} placeholder="What you saw, and what to work on next" value={note} onChange={(e) => setNote(e.target.value)} />
+        <Field label="Subject (optional)">
+          <input className="input" maxLength={120} placeholder="What this note is about" value={subject} onChange={(e) => setSubject(e.target.value)} />
         </Field>
+        <div className={`field pp-note-write ${ratingsFirst ? 'short' : ''}`}>
+          <span className="field-label">{ratingsFirst ? 'Note (optional)' : 'Note'}</span>
+          <RichText ariaLabel="Note" value={html} onChange={setHtml} />
+        </div>
         {!rating && (
           <button type="button" className="btn small pp-rate-open" onClick={() => setRating(true)}>
             + Add ratings
@@ -780,7 +825,7 @@ function CheckinForm({ player, scale, skills, was, ratingsFirst, previous, onClo
           <button type="button" className="btn" onClick={onClose}>
             Cancel
           </button>
-          <button className="btn primary" disabled={busy || (!note.trim() && Object.keys(ratings).length === 0)}>
+          <button className="btn primary" disabled={busy || (!note.trim() && !subject.trim() && Object.keys(ratings).length === 0)}>
             Save
           </button>
         </div>

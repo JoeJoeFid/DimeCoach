@@ -36,10 +36,10 @@ export function FollowedTeams({ label, onPick, onCount }: { /** A heading, when 
         {teams.map((t) => (
           <li key={t.id}>
             <button type="button" className="team-pick-card followed" onClick={() => onPick(t.slug)}>
-              <SportIcon sport={t.sport} colored />
+              <SportIcon sport={t.sport_label || t.sport} colored />
               <span>
                 <strong>{t.name}</strong>
-                <span className="muted small">{[t.sport, t.season, `You are ${AS[t.kind]}${t.players.length ? ` of ${t.players.join(' and ')}` : ''}`].filter(Boolean).join(' · ')}</span>
+                <span className="muted small">{[t.sport_label || t.sport, t.season, `You are ${AS[t.kind]}${t.players.length ? ` of ${t.players.join(' and ')}` : ''}`].filter(Boolean).join(' · ')}</span>
               </span>
             </button>
           </li>

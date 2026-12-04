@@ -342,14 +342,14 @@ export function BroadcastArt() {
 }
 /** Nothing on air: the picture, and the words under it. */
 /** Which photograph a sport's quiet broadcast box wears: an arena for basketball, a ballpark for baseball and softball, none for the rest. */
-export const broadcastScene = (sport: string | undefined | null): 'court' | 'diamond' | 'net' | undefined =>
-  /basketball/i.test(sport || '') ? 'court' : /baseball|softball/i.test(sport || '') ? 'diamond' : /volleyball/i.test(sport || '') ? 'net' : undefined;
+export const broadcastScene = (sport: string | undefined | null): 'court' | 'diamond' | 'softball' | 'net' | undefined =>
+  /basketball/i.test(sport || '') ? 'court' : /softball/i.test(sport || '') ? 'softball' : /baseball/i.test(sport || '') ? 'diamond' : /volleyball/i.test(sport || '') ? 'net' : undefined;
 
-export function BroadcastQuiet({ title, children, court }: { title: string; children: ReactNode; /** A team with a photograph of where it plays (see `broadcastScene`): that across the top, in grey, with the words under it. */ court?: boolean | 'court' | 'diamond' | 'net' }) {
+export function BroadcastQuiet({ title, children, court }: { title: string; children: ReactNode; /** A team with a photograph of where it plays (see `broadcastScene`): that across the top, in grey, with the words under it. */ court?: boolean | 'court' | 'diamond' | 'softball' | 'net' }) {
   if (court)
     return (
       <div className="fam-quiet court">
-        <div className={`bc-court-img ${court === 'diamond' || court === 'net' ? court : ''}`} aria-hidden="true">
+        <div className={`bc-court-img ${court === 'diamond' || court === 'softball' || court === 'net' ? court : ''}`} aria-hidden="true">
           <span className="bc-court-play">
             <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" style={{ display: 'block' }}>
               {/* The arrow's own middle is the middle of the drawing, so it sits in the middle of the box. */}

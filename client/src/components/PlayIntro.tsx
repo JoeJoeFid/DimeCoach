@@ -47,7 +47,7 @@ const Art = ({ step }: { step: number }) => (
  * remembered with their account. `force` shows it again when asked for.
  */
 export default function PlayIntro({ force, onClose }: { force?: boolean; onClose?: () => void }) {
-  const { user, sport, touring, refreshUser } = useApp();
+  const { user, playSport: sport, touring, refreshUser } = useApp();
   const [step, setStep] = useState(0);
   const [closed, setClosed] = useState(false);
   // The welcome tour has its own say about the playbook, so this waits its turn.

@@ -115,7 +115,7 @@ const extrasOut = (row) => {
   return { links: Array.isArray(e?.links) ? e.links : [], videos: Array.isArray(e?.videos) ? e.videos : [] };
 };
 const extrasJson = (b, ownerId) => JSON.stringify({ links: cleanLinks(b.links), videos: cleanVideos(b.videos, ownerId) });
-const TEAM_COLS = 'id, sport_id, name, season, notes, calendar_url, calendar_synced_at, positions, position_prefs, community_id, logo';
+const TEAM_COLS = 'id, sport_id, name, season, notes, calendar_url, calendar_synced_at, positions, position_prefs, community_id, logo, sport_label, play_sport_id, score_sport, game_sport';
 
 // --- Bootstrap ------------------------------------------------------------
 app.get('/api/bootstrap', (req, res) => {
@@ -144,7 +144,7 @@ app.post('/api/sports', (req, res) => {
   if (!name) return res.status(400).json({ error: 'Name is required' });
   const existing = get('SELECT id, name FROM sports WHERE owner_id=? AND lower(name)=lower(?)', req.ownerId, name);
   if (existing) return res.json(existing);
-  // Baseball and football arrive with starter categories and drills. Other sports start empty.
+  // Baseball, softball, football and volleyball arrive with starter categories and drills. Other sports start empty.
   const sportId = tx(() => seedSport(req.ownerId, name.slice(0, 40)).sport);
   res.json(get('SELECT id, name FROM sports WHERE id=?', sportId));
 });
@@ -169,6 +169,44 @@ app.put('/api/teams/:id', (req, res) => {
   const b = req.body;
   run('UPDATE teams SET name=?, season=?, notes=? WHERE id=?', str(b.name).trim(), str(b.season), str(b.notes), id(req.params.id));
   res.json(get(`SELECT ${TEAM_COLS} FROM teams WHERE id=?`, id(req.params.id)));
+});
+/**
+ * The system administrator changes a team's sport, part by part. `parts` names what moves to the
+ * new sport, and everything left out stays exactly where it is:
+ *   name      the sport's name and ball, wherever the team is shown
+ *   library   the categories and drills the team works from
+ *   playbook  the playbook, and the court or field its plays are drawn on
+ *   scoring   the scoring pad and the stats it keeps
+ *   game      positions and how a game plan is laid out
+ * A sport the account does not have yet is added when the library or playbook moves to it, with
+ * its starter categories and drills. The roster, practices, games and notes are never touched.
+ */
+const SPORT_PARTS = ['name', 'library', 'playbook', 'scoring', 'game'];
+app.put('/api/teams/:id/sport', (req, res) => {
+  if (!isSystemAdmin(req.user)) return res.status(403).json({ error: 'Only the system administrator can change a team\'s sport.' });
+  const team = ownTeam(req, req.params.id);
+  if (!team) return notFound(res);
+  const name = str(req.body.name).trim().slice(0, 40);
+  if (!name) return res.status(400).json({ error: 'Name the sport.' });
+  const parts = new Set((Array.isArray(req.body.parts) ? req.body.parts : []).filter((p) => SPORT_PARTS.includes(p)));
+  if (!parts.size) return res.status(400).json({ error: 'Choose at least one thing to change.' });
+  tx(() => {
+    const nameOf = (sid) => get('SELECT name FROM sports WHERE id=?', sid)?.name || '';
+    const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+    // Where each part stands now, written out, so moving one cannot drag another along.
+    const base = nameOf(team.sport_id);
+    const now = { library: team.sport_id, playbook: team.play_sport_id || team.sport_id, name: team.sport_label || base, scoring: team.score_sport || base, game: team.game_sport || base };
+    let made = null;
+    const sportId = () => (made ??= get('SELECT id FROM sports WHERE owner_id=? AND lower(name)=lower(?)', req.ownerId, name)?.id ?? seedSport(req.ownerId, name).sport);
+    if (parts.has('library')) now.library = sportId();
+    if (parts.has('playbook')) now.playbook = sportId();
+    for (const p of ['name', 'scoring', 'game']) if (parts.has(p)) now[p] = name;
+    // Anything that matches the sport the team works from is kept as "the same", not as a copy of its name.
+    const root = nameOf(now.library);
+    const own = (v) => (same(v, root) ? '' : v);
+    run('UPDATE teams SET sport_id=?, play_sport_id=?, sport_label=?, score_sport=?, game_sport=? WHERE id=?', now.library, now.playbook === now.library ? null : now.playbook, own(now.name), own(now.scoring), own(now.game), team.id);
+  });
+  res.json(get(`SELECT ${TEAM_COLS} FROM teams WHERE id=?`, team.id));
 });
 /** Sets or clears the team's logo. The browser has already shrunk it: anything large or not a picture is turned away. */
 app.put('/api/teams/:id/logo', (req, res) => {

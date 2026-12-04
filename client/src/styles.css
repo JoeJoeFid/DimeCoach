@@ -30176,3 +30176,144 @@ body {
   background: none;
   color: var(--ink);
 }
+
+/* Player profile, coach notes: a line of each, and the whole note on pressing it. */
+.pp-note-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pp-note-lines li + li {
+  border-top: 1px solid var(--line);
+}
+.pp-note-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pp-note-line:hover {
+  background: var(--surface-2);
+}
+.pp-note-line:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.pp-note-line strong {
+  flex: none;
+}
+.pp-note-line span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pp-note-by {
+  margin: 0 0 8px;
+}
+.pp-note-full {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Player profile notes: a subject, formatting, and more room on a big screen. */
+.pp-note-line span b {
+  margin-right: 8px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.pp-note-subject {
+  display: block;
+  margin-top: 4px;
+}
+.pp-note-rich {
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.pp-note-rich p {
+  margin: 0;
+  min-height: 1.5em;
+}
+.pp-note-rich ul,
+.pp-note-rich ol {
+  margin: 0;
+  padding-left: 22px;
+}
+.pp-note-list .pp-note-rich {
+  margin-top: 4px;
+}
+.pp-note-write .rt-content {
+  min-height: 190px;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.pp-note-write.short .rt-content {
+  min-height: 70px;
+}
+/* A note is read, and written, in a wider box where the screen has the room. */
+@media (min-width: 1200px) {
+  .modal.wide:has(.pp-note-rich, .pp-note-full, .pp-note-write) {
+    max-width: 1000px;
+  }
+}
+
+/* A line left empty at the end of a note takes no room. */
+.pp-note-rich > p:last-child:empty {
+  display: none;
+}
+
+/* A note with a subject is listed by it. */
+.pp-note-line span.subject {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Changing a team's sport part by part: a tick for each thing that follows the sport. */
+.sport-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sport-part {
+  align-items: flex-start;
+  padding: 8px 4px;
+  border-radius: var(--radius-sm);
+}
+.sport-part + .sport-part {
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.sport-part input {
+  margin-top: 3px;
+}
+.sport-part > span {
+  display: flex;
+  flex-direction: column;
+}
+.sport-part.there {
+  opacity: 0.6;
+}
+.sport-parts-all {
+  margin-right: auto;
+}
+.sport-mixed {
+  display: block;
+  margin-top: 4px;
+}
+
+/* A softball team's broadcast box: the skinned infield and the circle under the lights. */
+.bc-court-img.softball::before {
+  background-image: url('/media/softball-field.webp');
+  background-position: center 56%;
+}

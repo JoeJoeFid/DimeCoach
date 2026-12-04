@@ -142,14 +142,14 @@ export function scoreOfPlan(planId) {
 /** The teams a person coaches, and the ones they follow with the players that are theirs. */
 function teamsFor(user) {
   const coached = all(
-    `SELECT DISTINCT t.id, t.name, COALESCE((SELECT name FROM sports WHERE id=t.sport_id), '') AS sport FROM teams t
+    `SELECT DISTINCT t.id, t.name, COALESCE(NULLIF(t.score_sport, ''), (SELECT name FROM sports WHERE id=t.sport_id), '') AS sport FROM teams t
       WHERE t.id IN (SELECT team_id FROM team_staff WHERE user_id=?) OR t.owner_id IN (SELECT owner_id FROM memberships WHERE user_id=? AND role='owner')
       ORDER BY t.name COLLATE NOCASE`,
     user.id, user.id,
   ).map((t) => ({ ...t, coach: true, players: all('SELECT id, name, number FROM players WHERE team_id=? AND active=1 ORDER BY name COLLATE NOCASE', t.id) }));
   const seen = new Set(coached.map((t) => t.id));
   const followed = [];
-  for (const c of all("SELECT c.player_ids_json, c.kind, t.id, t.name, COALESCE((SELECT name FROM sports WHERE id=t.sport_id), '') AS sport FROM team_contacts c JOIN teams t ON t.id=c.team_id WHERE c.user_id=? ORDER BY t.name COLLATE NOCASE", user.id)) {
+  for (const c of all("SELECT c.player_ids_json, c.kind, t.id, t.name, COALESCE(NULLIF(t.score_sport, ''), (SELECT name FROM sports WHERE id=t.sport_id), '') AS sport FROM team_contacts c JOIN teams t ON t.id=c.team_id WHERE c.user_id=? ORDER BY t.name COLLATE NOCASE", user.id)) {
     if (seen.has(c.id)) continue;
     // Keeping stats of their own for this team's players is the coaches' to open or close, for each kind of person.
     const kind = FAMILY_KINDS.includes(c.kind) ? c.kind : c.kind === 'guest' ? '' : 'friend';

@@ -400,6 +400,13 @@ addColumn('teams', 'positions', "TEXT DEFAULT ''");
 addColumn('teams', 'position_prefs', "TEXT DEFAULT '{}'");
 // The team's logo: a small picture, shrunk in the browser before it is sent, kept as a data address.
 addColumn('teams', 'logo', "TEXT DEFAULT ''");
+// The sport a team is shown as, where the system administrator changed its name and ball and nothing else. '' for the sport it works from.
+addColumn('teams', 'sport_label', "TEXT DEFAULT ''");
+// A team can take single parts from another sport than the one its categories and drills come from
+// (sport_id): its playbook, how its games are scored, and its positions and game plan. Empty for "the same".
+addColumn('teams', 'play_sport_id', 'INTEGER');
+addColumn('teams', 'score_sport', "TEXT DEFAULT ''");
+addColumn('teams', 'game_sport', "TEXT DEFAULT ''");
 // The plan for a game: lineup, keys, play sheet and the rest. It sits beside the practice items on
 // the same plan, so turning a practice into a game and back loses nothing on either side.
 addColumn('plans', 'game_json', "TEXT DEFAULT '{}'");

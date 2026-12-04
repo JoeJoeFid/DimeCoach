@@ -1041,6 +1041,8 @@ export interface FollowedTeam {
   slug: string;
   name: string;
   sport: string;
+  /** The sport it is shown as: its name and ball. */
+  sport_label?: string;
   season: string;
   kind: FamilyKind | 'guest';
   /** The players this person belongs to. */
@@ -1273,7 +1275,7 @@ export interface FamilyResource {
 export interface FamilyTeam {
   /** Present when a coach is looking at the page as this kind of follower would: nothing in it is theirs, and nothing is saved. */
   preview?: FamilyKind;
-  team: { id: number; slug: string; name: string; sport: string; season: string; /** Its logo as a picture, or ''. */ logo: string; organization: string; coaches: { name: string; title: string }[] };
+  team: { id: number; slug: string; name: string; sport: string; /** The sport it is shown as: its name and ball. */ sport_label?: string; season: string; /** Its logo as a picture, or ''. */ logo: string; organization: string; coaches: { name: string; title: string }[] };
   /** Its finished games, for the record of wins and losses. Empty where games are not told to this person. */
   record: RecordGame[];
   me: { kind: FamilyKind | 'guest'; players: string[]; /** Their own line on the team's list, where they may change it. */ contact?: { name: string; email: string; phone: string } | null };
@@ -1739,6 +1741,8 @@ export const api = {
 
   createTeam: (t: Partial<Team>) => req<Team>('POST', '/teams', t),
   updateTeam: (t: Team) => req<Team>('PUT', `/teams/${t.id}`, t),
+  /** The system administrator's: moves the named parts of a team to another sport, and leaves the rest. */
+  setTeamSport: (teamId: number, name: string, parts: SportPart[]) => req<Team>('PUT', `/teams/${teamId}/sport`, { name, parts }),
   /** Sets the team's logo from a small picture's data address, or clears it with ''. */
   setTeamLogo: (teamId: number, logo: string) => req<Team>('PUT', `/teams/${teamId}/logo`, { logo }),
   setTeamPositions: (teamId: number, positions: string[]) => req<Team>('PUT', `/teams/${teamId}/positions`, { positions }),
@@ -1821,8 +1825,8 @@ export const api = {
   profiles: (teamId: number) => req<ProfileSummary>('GET', `/teams/${teamId}/profiles`),
   saveProfileSettings: (teamId: number, b: { scale: SkillScale; skills: { id?: number; name: string }[] }) => req<ProfileSummary>('PUT', `/teams/${teamId}/profiles/settings`, b),
   profile: (teamId: number, playerId: number) => req<PlayerProfile>('GET', `/teams/${teamId}/profiles/${playerId}`),
-  addCheckin: (teamId: number, playerId: number, b: { date: string; note: string; ratings: Record<string, number> }) => req<PlayerProfile>('POST', `/teams/${teamId}/profiles/${playerId}/checkins`, b),
-  saveCheckin: (teamId: number, playerId: number, id: number, b: { date: string; note: string; ratings: Record<string, number> }) => req<PlayerProfile>('PUT', `/teams/${teamId}/profiles/${playerId}/checkins/${id}`, b),
+  addCheckin: (teamId: number, playerId: number, b: CheckinDraft) => req<PlayerProfile>('POST', `/teams/${teamId}/profiles/${playerId}/checkins`, b),
+  saveCheckin: (teamId: number, playerId: number, id: number, b: CheckinDraft) => req<PlayerProfile>('PUT', `/teams/${teamId}/profiles/${playerId}/checkins/${id}`, b),
   deleteCheckin: (teamId: number, playerId: number, id: number) => req<PlayerProfile>('DELETE', `/teams/${teamId}/profiles/${playerId}/checkins/${id}`),
   tagVideo: (teamId: number, playerId: number, b: { kind: 'resource' | 'clip'; ref: string }) => req<PlayerProfile>('POST', `/teams/${teamId}/profiles/${playerId}/videos`, b),
   shareTaggedVideo: (teamId: number, playerId: number, id: number, shared: boolean) => req<PlayerProfile>('PUT', `/teams/${teamId}/profiles/${playerId}/videos/${id}`, { shared }),
@@ -2014,11 +2018,26 @@ export interface ProfileSummary {
   /** The team's average in each skill, as a share of the scale from 0 to 1. */
   average: Record<string, number>;
 }
+/** The parts of a team that follow its sport, each of which can be moved to another sport by itself. */
+export type SportPart = 'name' | 'library' | 'playbook' | 'scoring' | 'game';
+/** A note as it is sent to be saved. */
+export interface CheckinDraft {
+  date: string;
+  subject?: string;
+  note: string;
+  note_html?: string;
+  ratings: Record<string, number>;
+}
 /** A dated note about a player, with or without ratings. */
 export interface Checkin {
   id: number;
   date: string;
+  /** A few words on what it is about. '' when it was given none. */
+  subject: string;
+  /** The note's words, plain. */
   note: string;
+  /** The note as it was written, with its bold, italics and lists. '' for a note written plain. */
+  note_html: string;
   ratings: Record<string, number>;
   top: number;
   by: string;

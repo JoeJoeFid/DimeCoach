@@ -565,7 +565,7 @@ export default function PlanEditor() {
           ← {isHomework ? 'Homework' : 'Schedule'}
         </Link>
         <h1 className="plan-name">
-          <SportIcon sport={app.sport?.name} size={26} colored />
+          <SportIcon sport={app.sportShown} size={26} colored />
           <span>{plan.title.trim() || (plan.is_template ? 'Template' : isHomework ? 'Homework' : gameMode ? 'Game' : 'Practice')}</span>
         </h1>
         <SaveState state={unsaved ? 'new' : saveState} pulse={firstSave} />
@@ -830,7 +830,7 @@ export default function PlanEditor() {
             <GamePlanner
               plan={plan}
               players={players}
-              plays={plays.filter((p) => p.sport_id === team?.sport_id)}
+              plays={plays.filter((p) => p.sport_id === (team?.play_sport_id || team?.sport_id))}
               drills={libraryDrills}
               onChange={(game) => update({ game })}
               onPractice={() => update({ is_game: false })}
@@ -922,7 +922,7 @@ export default function PlanEditor() {
                                   autoFocusTitle={it.key === focusKey}
                                   tags={tags}
                                   players={players}
-                                  plays={plays.filter((p) => p.sport_id === team?.sport_id)}
+                                  plays={plays.filter((p) => p.sport_id === (team?.play_sport_id || team?.sport_id))}
                                   onToggle={() => toggle(it.key)}
                                   onPatch={(patch) => patchItem(it.key, patch)}
                                   onDelete={() => removeItem(it)}

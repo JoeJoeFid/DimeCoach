@@ -251,7 +251,7 @@ export default function PrintView() {
           </p>
         )}
 
-        {plan.is_game && !isHomework && <GameSheet plan={plan} players={players} plays={plays} audience={audience} sport={app.sports.find((s) => s.id === team?.sport_id)?.name} showPlays={playMode !== 'hide'} showSubs={showSubs} only={only} />}
+        {plan.is_game && !isHomework && <GameSheet plan={plan} players={players} plays={plays} audience={audience} sport={team?.game_sport || app.sports.find((s) => s.id === team?.sport_id)?.name} showPlays={playMode !== 'hide'} showSubs={showSubs} only={only} />}
         {(plan.is_game && !isHomework ? [] : slotGroups(plan.items)).map((group) => {
           const i = group[0];
           const it = plan.items[i];

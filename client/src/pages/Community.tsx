@@ -1675,7 +1675,7 @@ function ShareMine({
   attaching?: boolean;
   onClose: () => void;
 }) {
-  const { sport, team } = useApp();
+  const { sport, playSport, team } = useApp();
   const [items, setItems] = useState<{ id: number; title: string; meta: string }[] | null>(null);
   const [q, setQ] = useState('');
   const [error, setError] = useState('');
@@ -1685,7 +1685,7 @@ function ShareMine({
     if (kind === 'drill')
       api.drills().then((ds: Drill[]) => done(ds.filter((d) => d.sport_id === sport?.id).map((d) => ({ id: d.id, title: d.name, meta: `${d.duration_min} min` }))), fail);
     else if (kind === 'play')
-      api.plays().then((ps: Play[]) => done(ps.filter((p) => p.sport_id === sport?.id).map((p) => ({ id: p.id, title: p.name, meta: p.category }))), fail);
+      api.plays().then((ps: Play[]) => done(ps.filter((p) => p.sport_id === playSport?.id).map((p) => ({ id: p.id, title: p.name, meta: p.category }))), fail);
     else if (team)
       api.plansFull(team.id, 'practice').then(
         (ps: Plan[]) =>
@@ -1698,7 +1698,7 @@ function ShareMine({
         fail,
       );
     else done([]);
-  }, [kind, sport?.id, team?.id]);
+  }, [kind, sport?.id, playSport?.id, team?.id]);
   const sharedIds = useMemo(() => new Set(shared.map((s) => s.item_id)), [shared]);
   const shown = (items || []).filter((i) => !q.trim() || i.title.toLowerCase().includes(q.trim().toLowerCase()));
   return (

@@ -295,7 +295,7 @@ function FamilyFrame({ frame, team, as, tabs, tab, go, onAccount, preview, live,
         <div className="team-now">
           <strong>{team?.name ?? 'Your teams'}</strong>
           {as && <span className="org-now-tag">{TAG[as]}</span>}
-          {team && <span className="muted small">{[team.sport, team.season].filter(Boolean).join(' · ')}</span>}
+          {team && <span className="muted small">{[team.sport_label || team.sport, team.season].filter(Boolean).join(' · ')}</span>}
           {!preview && (
             <button type="button" className="btn small" onClick={() => navigate('/portal')}>
               Switch team
@@ -355,7 +355,7 @@ function FamilyFrame({ frame, team, as, tabs, tab, go, onAccount, preview, live,
             <div className="bn-team">
               <div>
                 <strong>{team?.name ?? 'Your teams'}</strong>
-                {team && <span className="muted small">{[team.sport, team.season].filter(Boolean).join(' · ')}</span>}
+                {team && <span className="muted small">{[team.sport_label || team.sport, team.season].filter(Boolean).join(' · ')}</span>}
               </div>
               <button
                 type="button"
@@ -464,10 +464,10 @@ export function FamilyHome({ name }: { name: string }) {
             {teams.map((t) => (
               <li key={t.id}>
                 <Link className="cx-row fam-team-row" to={`/portal/${t.slug}`}>
-                  <SportIcon sport={t.sport} size={26} />
+                  <SportIcon sport={t.sport_label || t.sport} size={26} />
                   <span className="cx-row-text">
                     <strong>{t.name}</strong>
-                    <span className="muted small">{[t.sport, t.season, `You are ${asWhat(t.kind, t.players)}`].filter(Boolean).join(' · ')}</span>
+                    <span className="muted small">{[t.sport_label || t.sport, t.season, `You are ${asWhat(t.kind, t.players)}`].filter(Boolean).join(' · ')}</span>
                   </span>
                 </Link>
               </li>
@@ -615,7 +615,7 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
             <section className={`card cx-card fam-now ${data.video.live || data.live_game ? 'on' : ''}`} aria-label="Broadcast">
               <BroadcastHead />
               {!data.video.live && !data.live_game ? (
-                <BroadcastQuiet title="Nothing is live right now." court={broadcastScene(team.sport)}>
+                <BroadcastQuiet title="Nothing is live right now." court={broadcastScene(team.sport_label || team.sport)}>
                   <span className="muted small">A game's video or play by play shows here the moment it starts.</span>
                   {/* Someone who may send a game's video starts from here. */}
                   {data.video.broadcast && (
@@ -662,7 +662,7 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
       {/* The heading a coach's pages have: the logo, the sport's ball, the team's name, its season and its record. */}
       <div className="page-head fam-head">
         <div>
-          <TeamTitle team={team} sport={team.sport} games={data.record} />
+          <TeamTitle team={team} sport={team.sport_label || team.sport} games={data.record} />
           <p className="muted">
             {team.organization ? `${team.organization} · ` : ''}You are here as {asWhat(data.me.kind, data.me.players)}.
           </p>
@@ -696,7 +696,7 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
         {liveNow && <div className="fam-home fam-live-top">{liveCard}</div>}
         {can.schedule && (
           <section className="card fam-board" aria-label="What is next, and the schedule">
-            {data.schedule.length === 0 ? <p className="muted">Nothing on the schedule yet.</p> : <HomeBoard days={data.schedule} today={today} sport={team.sport} onFull={() => go('schedule')} />}
+            {data.schedule.length === 0 ? <p className="muted">Nothing on the schedule yet.</p> : <HomeBoard days={data.schedule} today={today} sport={team.sport_label || team.sport} onFull={() => go('schedule')} />}
           </section>
         )}
         <div className="fam-home">

@@ -18,7 +18,8 @@ const resourceLabel = (n: number) => (n > 0 ? `${n} resource${n === 1 ? '' : 's'
 /** The playbook: every diagrammed play for the current team's sport, filterable by category and tag. */
 export default function Playbook() {
   const app = useApp();
-  const { sport } = app;
+  // The sport the team's playbook comes from, which is its own sport unless the playbook was moved by itself.
+  const sport = app.playSport;
   const navigate = useNavigate();
   const [plays, setPlays] = useState<Play[] | null>(null);
   const [error, setError] = useState('');

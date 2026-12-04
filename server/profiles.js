@@ -61,6 +61,28 @@ const list = (v) => (Array.isArray(v) ? v : []);
 const now = () => new Date().toISOString();
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s));
 
+// A note can have a subject, and can be written with bold, italics and lists. `note` stays the
+// same words as plain text, which is what a one-line preview and the roster read.
+for (const [column, ddl] of [['subject', "TEXT NOT NULL DEFAULT ''"], ['note_html', "TEXT NOT NULL DEFAULT ''"]])
+  if (!db.prepare('PRAGMA table_info(player_checkins)').all().some((c) => c.name === column)) db.exec(`ALTER TABLE player_checkins ADD COLUMN ${column} ${ddl}`);
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' ' };
+/** The words of a formatted note, a line for each paragraph and list item. */
+const plainOf = (html) =>
+  String(html || '')
+    .replace(/<\/(p|li|div|h\d)>|<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, e) => ENTITIES[e])
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+/** What was sent as a note: its subject, its formatted text when it has any, and its plain words. */
+function noteOf(body) {
+  const html = str(body.note_html, 20000);
+  const fromHtml = plainOf(html).slice(0, 4000);
+  // An older page sends only plain words.
+  return fromHtml ? { subject: str(body.subject, 120), note: fromHtml, note_html: html } : { subject: str(body.subject, 120), note: str(body.note, 4000), note_html: '' };
+}
+
 // What a team starts with, by its sport. The coach changes the list from there.
 const STARTER_SKILLS = [
   [/basketball/i, ['Ball handling', 'Shooting', 'Passing', 'Defense', 'Footwork', 'Confidence']],
@@ -101,7 +123,7 @@ function settingsOf(team) {
   };
 }
 
-const checkinOut = (c) => ({ id: c.id, date: c.date, note: c.note, ratings: parse(c.ratings_json, {}), top: c.scale_top, by: c.by || '' });
+const checkinOut = (c) => ({ id: c.id, date: c.date, subject: c.subject || '', note: c.note, note_html: c.note_html || '', ratings: parse(c.ratings_json, {}), top: c.scale_top, by: c.by || '' });
 const checkinsOf = (playerId) =>
   all('SELECT c.*, u.name AS by FROM player_checkins c LEFT JOIN users u ON u.id=c.user_id WHERE c.player_id=? ORDER BY c.date DESC, c.id DESC', playerId).map(checkinOut);
 
@@ -146,7 +168,7 @@ function summaryOf(team) {
   for (const c of rows) {
     const e = by.get(c.player_id);
     if (!e) continue;
-    if (!e.last && c.note) e.last = { date: c.date, note: c.note.slice(0, 160) };
+    if (!e.last && (c.note || c.subject)) e.last = { date: c.date, note: (c.subject || c.note).slice(0, 160) };
     for (const [skill, level] of Object.entries(parse(c.ratings_json, {}))) if (known.has(skill) && !(skill in e.latest)) e.latest[skill] = { level, top: c.scale_top };
   }
   const average = {};
@@ -219,11 +241,11 @@ export function mountProfiles(app) {
     const team = teamOf(req, res);
     const p = team && playerOf(req, res, team);
     if (!p) return;
-    const note = str(req.body.note, 4000);
+    const { subject, note, note_html } = noteOf(req.body);
     const { ratings, top } = cleanRatings(team, req.body.ratings);
-    if (!note && !Object.keys(ratings).length) return res.status(400).json({ error: 'Write a note, or rate at least one skill.' });
+    if (!note && !subject && !Object.keys(ratings).length) return res.status(400).json({ error: 'Write a note, or rate at least one skill.' });
     const date = isDate(req.body.date) ? req.body.date : now().slice(0, 10);
-    run('INSERT INTO player_checkins (team_id, player_id, user_id, date, note, ratings_json, scale_top, created_at) VALUES (?,?,?,?,?,?,?,?)', team.id, p.id, req.user.id, date, note, JSON.stringify(ratings), top, now());
+    run('INSERT INTO player_checkins (team_id, player_id, user_id, date, subject, note, note_html, ratings_json, scale_top, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)', team.id, p.id, req.user.id, date, subject, note, note_html, JSON.stringify(ratings), top, now());
     res.json(profile(team, p));
   });
   app.put('/api/teams/:id/profiles/:pid/checkins/:cid', (req, res) => {
@@ -232,10 +254,10 @@ export function mountProfiles(app) {
     if (!p) return;
     const c = get('SELECT id, date FROM player_checkins WHERE id=? AND player_id=?', Number(req.params.cid), p.id);
     if (!c) return res.status(404).json({ error: 'That note was not found.' });
-    const note = str(req.body.note, 4000);
+    const { subject, note, note_html } = noteOf(req.body);
     const { ratings, top } = cleanRatings(team, req.body.ratings);
-    if (!note && !Object.keys(ratings).length) return res.status(400).json({ error: 'Write a note, or rate at least one skill.' });
-    run('UPDATE player_checkins SET date=?, note=?, ratings_json=?, scale_top=? WHERE id=?', isDate(req.body.date) ? req.body.date : c.date, note, JSON.stringify(ratings), top, c.id);
+    if (!note && !subject && !Object.keys(ratings).length) return res.status(400).json({ error: 'Write a note, or rate at least one skill.' });
+    run('UPDATE player_checkins SET date=?, subject=?, note=?, note_html=?, ratings_json=?, scale_top=? WHERE id=?', isDate(req.body.date) ? req.body.date : c.date, subject, note, note_html, JSON.stringify(ratings), top, c.id);
     res.json(profile(team, p));
   });
   app.delete('/api/teams/:id/profiles/:pid/checkins/:cid', (req, res) => {

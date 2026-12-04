@@ -4,7 +4,7 @@ import type { Play, PlayLine, PlayMark } from './types';
 
 export type SportKind = 'basketball' | 'baseball' | 'football' | 'volleyball';
 /** Sports offered when making a team. Each has its own starter categories, drills and playbook. */
-export const SPORT_CHOICES = ['Basketball', 'Baseball', 'Football', 'Volleyball'];
+export const SPORT_CHOICES = ['Basketball', 'Baseball', 'Softball', 'Football', 'Volleyball'];
 
 /** Which playbook a sport gets, from its name. Softball shares baseball's. Null when none is drawn yet. */
 export function sportKind(name: string | undefined): SportKind | null {

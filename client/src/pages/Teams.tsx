@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import LogoPlacer from '../components/LogoPlacer';
 import { useSearchParams } from 'react-router-dom';
 import Papa from 'papaparse';
-import { api, type TeamContact, type TeamContacts } from '../api';
+import { api, type SportPart, type TeamContact, type TeamContacts } from '../api';
 import { useApp } from '../App';
 import type { Player, StaffMember, Team, TeamInvite, TeamPerm } from '../types';
 import { Field, Modal } from '../components/bits';
@@ -717,12 +717,103 @@ function StaffCard({ team }: { team: Team }) {
   );
 }
 
+/** What follows a team's sport, each of which the system administrator can move to another sport by itself. */
+const SPORT_PART_CHOICES: { id: SportPart; label: string; hint: string }[] = [
+  { id: 'name', label: 'Name and ball', hint: 'What the team is shown as, and its pictures' },
+  { id: 'library', label: 'Categories and drills', hint: 'The library its practices are built from' },
+  { id: 'playbook', label: 'Playbook', hint: 'Its plays, and the court or field they are drawn on' },
+  { id: 'scoring', label: 'Scoring and stats', hint: 'The scoring pad and the numbers it keeps' },
+  { id: 'game', label: 'Positions and game plan', hint: 'Position names, lineups and how a game is divided' },
+];
+
+/**
+ * The system administrator's way to change a team's sport. Picking another sport asks which parts
+ * of the team move to it: any that are left out stay exactly as they are.
+ */
+function TeamSport({ team }: { team: Team }) {
+  const app = useApp();
+  const real = app.sports.find((s) => s.id === team.sport_id)?.name || '';
+  const now = team.sport_label || real;
+  // Which sport each part follows today.
+  const at: Record<SportPart, string> = { name: now, library: real, playbook: app.playSport?.name || real, scoring: app.scoreSport || real, game: app.gameSport || real };
+  const mixed = SPORT_PART_CHOICES.filter((p) => at[p.id].toLowerCase() !== now.toLowerCase());
+  const choices = [...new Set([...SPORT_CHOICES, ...app.sports.map((s) => s.name), ...Object.values(at)].filter(Boolean).map((n) => SPORT_CHOICES.find((c) => c.toLowerCase() === n.toLowerCase()) ?? n))];
+  // The sport picked from the list, while it is asked which parts move to it.
+  const [to, setTo] = useState('');
+  const [parts, setParts] = useState<SportPart[]>([]);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const there = (p: SportPart) => at[p].toLowerCase() === to.toLowerCase();
+  const change = async () => {
+    setBusy(true);
+    try {
+      await api.setTeamSport(team.id, to, parts);
+      await app.reload();
+      setTo('');
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setBusy(false);
+  };
+  return (
+    <>
+      <select
+        className="input"
+        aria-label="Sport"
+        title="Only the system administrator can change a team's sport"
+        // It always shows the team's sport. Picking one only opens the question.
+        value={to || (choices.find((c) => c.toLowerCase() === now.toLowerCase()) ?? now)}
+        onChange={(e) => {
+          setError('');
+          setParts([]);
+          setTo(e.target.value);
+        }}
+      >
+        {choices.map((c) => (
+          <option key={c} value={c}>
+            {c}
+          </option>
+        ))}
+      </select>
+      {mixed.length > 0 && <span className="muted small sport-mixed">{mixed.map((p) => `${p.label}: ${at[p.id]}`).join(' · ')}</span>}
+      {to && (
+        <Modal title={`Change ${team.name} to ${to}`} onClose={() => setTo('')}>
+          {error && <p className="error">{error}</p>}
+          <p className="muted small res-add-lead">Tick what moves to {to}. Anything left unticked stays exactly as the team has it now. The roster, practices, games and notes are never changed.</p>
+          <div className="sport-parts">
+            {SPORT_PART_CHOICES.map((p) => (
+              <label key={p.id} className={`check sport-part ${there(p.id) ? 'there' : ''}`}>
+                <input type="checkbox" disabled={there(p.id)} checked={there(p.id) || parts.includes(p.id)} onChange={(e) => setParts((ps) => (e.target.checked ? [...ps, p.id] : ps.filter((x) => x !== p.id)))} />
+                <span>
+                  <strong>{p.label}</strong>
+                  <span className="muted small">{there(p.id) ? `Already ${to}` : `${p.hint}. Now ${at[p.id]}.`}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <div className="modal-actions">
+            <button type="button" className="btn small sport-parts-all" onClick={() => setParts(SPORT_PART_CHOICES.map((p) => p.id).filter((p) => !there(p)))}>
+              Tick all
+            </button>
+            <button type="button" className="btn" onClick={() => setTo('')}>
+              Cancel
+            </button>
+            <button type="button" className="btn primary" disabled={busy || parts.length === 0} onClick={change}>
+              Change
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
 /** The steps for making a team: its sport first, then its details. Opened from the team-choosing screen. */
 export function NewTeam({ onClose, onCreated }: { onClose: () => void; onCreated: (t: Team) => void }) {
   const app = useApp();
   const [name, setName] = useState('');
   const [season, setSeason] = useState('');
-  // Basketball, baseball and football first, then any other sport this workspace already has. '' means a new one.
+  // The sports with starters first, then any other sport this workspace already has. '' means a new one.
   const choices = [...SPORT_CHOICES, ...app.sports.map((s) => s.name).filter((n) => !SPORT_CHOICES.some((c) => c.toLowerCase() === n.toLowerCase()))];
   // Null until a sport is picked on the first screen. '' is "another sport", named on the second.
   const [sportName, setSportName] = useState<string | null>(null);
@@ -789,7 +880,7 @@ export function NewTeam({ onClose, onCreated }: { onClose: () => void; onCreated
           </Field>
         )}
         <Field label="Team name">
-          <input className="input" autoFocus={!other && roomyScreen()} placeholder="5th grade boys" value={name} onChange={(e) => setName(e.target.value)} />
+          <input className="input" autoFocus={!other && roomyScreen()} placeholder={/softball/i.test(chosen) ? '5th grade girls' : '5th grade boys'} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         {/* Not a label: pressing between the choices would press the first of them. */}
         <div className="field">
@@ -920,7 +1011,11 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
             <input className="input" disabled={!app.can('manage')} value={season} onChange={(e) => setSeason(e.target.value)} onBlur={saveTeam} />
           </Field>
           <Field label="Sport">
-            <input className="input" disabled value={app.sports.find((s) => s.id === team.sport_id)?.name || ''} />
+            {app.user.is_system_admin ? (
+              <TeamSport team={team} />
+            ) : (
+              <input className="input" disabled value={app.sports.find((s) => s.id === team.sport_id)?.name || ''} />
+            )}
           </Field>
           {/* The team's logo, beside its sport: the picture, and the buttons that change it or take it away. */}
           {(app.can('manage') || team.logo) && (

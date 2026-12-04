@@ -52,8 +52,8 @@ function LiveNow({ teamId, box }: { teamId: number; /** The box in the dashboard
   const [live, setLive] = useState<GameStream[]>([]);
   const [watching, setWatching] = useState(false);
   // A basketball team's box is an arena with the lights on, waiting for a game.
-  const { sport } = useApp();
-  const hoops = broadcastScene(sport?.name);
+  const { sportShown } = useApp();
+  const hoops = broadcastScene(sportShown);
   useEffect(() => {
     setLive([]);
     let gone = false;

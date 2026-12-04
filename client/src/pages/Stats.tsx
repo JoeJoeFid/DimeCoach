@@ -355,7 +355,7 @@ export default function Stats() {
   const [show, setShow] = useState<'table' | 'charts' | 'duos' | 'shooting' | 'wins'>('table');
   const [average, setAverage] = useState(false);
   // Baseball, football and volleyball have numbers of their own. Basketball, and a sport with none, keep basketball's.
-  const def = scoringFor(app.sport?.name);
+  const def = scoringFor(app.scoreSport);
   // A sheet that was opened and never used counts as a game not scored.
   const unused = (g: Scoresheet) => g.status !== 'final' && g.events.length === 0 && g.us === 0 && g.them === 0;
   const scored = (data?.games ?? []).filter((g) => !unused(g));

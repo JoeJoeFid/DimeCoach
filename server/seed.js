@@ -1,5 +1,5 @@
 // Starter data. Every new workspace gets Basketball with starter categories and drills, and
-// adding a baseball or football team brings that sport's starter categories and drills with it.
+// adding a baseball, softball, football or volleyball team brings that sport's starter categories and drills with it.
 // A brand new install also gets a demo team so the dashboard has something to show.
 import { get, run, tx } from './db.js';
 
@@ -145,6 +145,28 @@ const BASEBALL = {
     { name: 'Situations scrimmage', dur: 20, tags: ['Team defense'], notes: ul('Coach calls runners and outs before each pitch', 'Everyone says where the play is going') },
   ],
 };
+// Softball is baseball's game with its own habits: the pitch is underhand, a runner stays on the
+// bag until the ball leaves the pitcher's hand, and bunting and slapping are a bigger part of it.
+const SOFTBALL = {
+  tags: [
+    ['Hitting', '#eb6834', 20],
+    ['Short game', '#0aa5b8', 5],
+    ['Throwing & catching', '#2a78d6', 15],
+    ['Infield', '#1baf7a', 15],
+    ['Outfield', '#008300', 10],
+    ['Pitching & catching', '#6250d6', 10],
+    ['Baserunning', '#eda100', 10],
+    ['Team defense', '#e87ba4', 10],
+    ['Culture & mindset', '#e34948', 5],
+  ],
+  drills: [
+    ...BASEBALL.drills.filter((d) => !['Bullpens', 'Baserunning circuit'].includes(d.name)),
+    { name: 'Front toss', dur: 10, tags: ['Hitting'], notes: ul('Coach tosses underhand from behind a screen, about 20 feet out', 'Hit the ball where it is pitched', '8 swings, then rotate') },
+    { name: 'Bunting and slapping', dur: 10, tags: ['Short game'], notes: ul('Sacrifice bunt: square early, bat at the top of the zone, catch the ball with the bat', 'Bunt for a hit down each line', 'Left-handed slappers: crossover step, hands inside, ball on the ground') },
+    { name: 'Pitching progression', dur: 12, tags: ['Pitching & catching'], notes: ul('Wrist snaps, then the K position, then full arm circles', 'Walk-throughs before pitching from the rubber', 'Catchers work on framing and blocking', 'Count the pitches') },
+    { name: 'Baserunning circuit', dur: 10, tags: ['Baserunning'], notes: ul('Home to first: run through the bag', 'Leave the base as the pitch is released, never before', 'Read the ball off the bat at second') },
+  ],
+};
 const FOOTBALL = {
   tags: [
     ['Individual positions', '#2a78d6', 20],
@@ -197,7 +219,7 @@ const VOLLEYBALL = {
   ],
 };
 /** Sports that come with starter material. Anything else starts empty. */
-const STARTERS = { basketball: { tags: TAG_DEFS, drills: DRILL_DEFS }, baseball: BASEBALL, softball: BASEBALL, football: FOOTBALL, volleyball: VOLLEYBALL };
+const STARTERS = { basketball: { tags: TAG_DEFS, drills: DRILL_DEFS }, baseball: BASEBALL, softball: SOFTBALL, football: FOOTBALL, volleyball: VOLLEYBALL };
 
 /** Adds a sport to a workspace, with its starter categories and drills when it has them. Call inside a transaction. */
 export function seedSport(ownerId, name) {

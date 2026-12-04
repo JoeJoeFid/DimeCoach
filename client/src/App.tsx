@@ -62,6 +62,13 @@ interface AppState extends Bootstrap {
   user: User;
   team: Team | null;
   sport: Sport | null;
+  /** The sport the team is shown as: its name and its ball. The same as `sport` unless only those were changed. */
+  sportShown: string | undefined;
+  /** The sport the team's playbook comes from. The same as `sport` unless the playbook was moved by itself. */
+  playSport: Sport | null;
+  /** The sport the team's games are scored as, and the one its positions and game plan follow, by name. */
+  scoreSport: string | undefined;
+  gameSport: string | undefined;
   /** Tags of the current team's sport. */
   sportTags: Tag[];
   setTeamId: (id: number) => void;
@@ -518,6 +525,10 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
       user,
       team,
       sport,
+      sportShown: team?.sport_label || sport?.name,
+      playSport: (team?.play_sport_id && data.sports.find((s) => s.id === team.play_sport_id)) || sport,
+      scoreSport: team?.score_sport || sport?.name,
+      gameSport: team?.game_sport || sport?.name,
       sportTags: data.tags.filter((t) => t.sport_id === team?.sport_id),
       setTeamId,
       openTeam,
@@ -860,8 +871,8 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
             {/* The team being worked on. Changing it means going back to the choosing screen. */}
             <div className="team-now">
               {/* The ball of the team's sport says which sport it is, in place of the word. */}
-              <strong className="team-now-name" title={state.sport?.name}>
-                <SportIcon sport={state.sport?.name} size={20} colored />
+              <strong className="team-now-name" title={state.sportShown}>
+                <SportIcon sport={state.sportShown} size={20} colored />
                 <span>{state.team!.name}</span>
               </strong>
               {/* What this person is to the team, as an organization's menu says it is being run, and the season beside it. */}
@@ -917,8 +928,8 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
               <>
                 <div className="bn-team">
                   <div>
-                    <strong className="team-now-name" title={state.sport?.name}>
-                      <SportIcon sport={state.sport?.name} size={20} colored />
+                    <strong className="team-now-name" title={state.sportShown}>
+                      <SportIcon sport={state.sportShown} size={20} colored />
                       <span>{state.team!.name}</span>
                     </strong>
                     {state.team!.season && <span className="muted small">{state.team!.season}</span>}
@@ -941,7 +952,7 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
             )}
           />
           {/* The sport of the team being worked on: page titles show its ball beside them. */}
-          <main className="main" data-sport={state.team ? (sportKind(state.sport?.name) ?? 'other') : undefined}>
+          <main className="main" data-sport={state.team ? (sportKind(state.sportShown) ?? 'other') : undefined}>
             {state.access && <SharedBar />}
             {waiting}
             {routes}

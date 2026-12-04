@@ -1042,9 +1042,9 @@ export function mountAuth(app) {
       user: systemUserOut(u),
       // Every team this person owns or helps with, so the system administrator can open one.
       teams: [
-        ...all('SELECT t.id, t.name, t.season, (SELECT name FROM sports WHERE id=t.sport_id) AS sport FROM teams t WHERE t.owner_id=? ORDER BY t.name COLLATE NOCASE', owner).map((t) => ({ ...t, role: 'Owner' })),
+        ...all(`SELECT t.id, t.name, t.season, COALESCE(NULLIF(t.sport_label, ''), (SELECT name FROM sports WHERE id=t.sport_id)) AS sport FROM teams t WHERE t.owner_id=? ORDER BY t.name COLLATE NOCASE`, owner).map((t) => ({ ...t, role: 'Owner' })),
         ...all(
-          `SELECT t.id, t.name, t.season, (SELECT name FROM sports WHERE id=t.sport_id) AS sport, s.title FROM team_staff s JOIN teams t ON t.id=s.team_id
+          `SELECT t.id, t.name, t.season, COALESCE(NULLIF(t.sport_label, ''), (SELECT name FROM sports WHERE id=t.sport_id)) AS sport, s.title FROM team_staff s JOIN teams t ON t.id=s.team_id
             WHERE s.user_id=? ORDER BY t.name COLLATE NOCASE`,
           u.id,
         ).map((t) => ({ id: t.id, name: t.name, season: t.season, sport: t.sport, role: t.title || 'Helper' })),

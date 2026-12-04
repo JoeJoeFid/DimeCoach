@@ -20,7 +20,7 @@ const blank = (): Draft => ({ title: '', duration_min: 10, notes_html: '', coach
 const toDraft = (d: Drill): Draft => ({ ...blank(), ...d, images: d.images || [], play_ids: d.play_ids || [], links: d.links || [], videos: d.videos || [], title: d.name });
 
 export default function Library() {
-  const { sport, sportTags } = useApp();
+  const { sport, playSport, sportTags } = useApp();
   const [drills, setDrills] = useState<Drill[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState('');
@@ -215,7 +215,7 @@ export default function Library() {
               />
             </Field>
           </div>
-          <ItemBody cards value={draft} onChange={(patch) => setDraft((d) => (d ? { ...d, ...patch } : d))} tags={sportTags} plays={plays.filter((p) => p.sport_id === sport?.id)} />
+          <ItemBody cards value={draft} onChange={(patch) => setDraft((d) => (d ? { ...d, ...patch } : d))} tags={sportTags} plays={plays.filter((p) => p.sport_id === playSport?.id)} />
           {draft.id && <SharedWithBox what={{ kind: 'drill', id: draft.id, title: draft.title }} version={shareVersion} onShare={() => setSharing((drills || []).find((d) => d.id === draft.id) ?? null)} />}
           <div className="modal-foot">
             <button className="btn" onClick={() => setDraft(null)}>

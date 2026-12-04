@@ -411,7 +411,7 @@ export function ScoreGameView({ planId }: { planId: number }) {
     // The starters come from the game plan, when it has a lineup.
     // A basketball game starts out in halves; it is changed for the game under the period button.
     // Another sport has no five on the court to keep.
-    () => (scoringFor(app.sport?.name) ? newState('full') : { ...newState('full', sportKind(app.sport?.name) === 'basketball'), on: (planRef.current?.game?.lineup?.[0] ?? []).slice(0, 5) }),
+    () => (scoringFor(app.scoreSport) ? newState('full') : { ...newState('full', sportKind(app.scoreSport) === 'basketball'), on: (planRef.current?.game?.lineup?.[0] ?? []).slice(0, 5) }),
   );
   // Someone only watching sees the score move as it is kept.
   const { refresh } = sheet;
@@ -432,7 +432,7 @@ export function ScoreGameView({ planId }: { planId: number }) {
   // Another person has the sheet: they are the scorer until this device takes over.
   const theirs = sheet.sync === 'taken' || (!!sheet.server && sheet.server.status === 'live' && !!sheet.server.scorer_id && sheet.server.scorer_id !== app.user.id && sheet.server.events.length > 0 && !sheet.adopted);
   // Baseball, football and volleyball have a pad and numbers of their own. Basketball, and a sport with none, keep the basketball pad.
-  const def = scoringFor(app.sport?.name);
+  const def = scoringFor(app.scoreSport);
   const score = def ? sportScore(def, events as unknown as SportEvent[], state) : scoreOf(events);
   const box = def ? <SportBox def={def} events={events} players={players} usName={usName} themName={themName} state={state} /> : <BoxScore events={events} players={players} usName={usName} themName={themName} state={state} />;
 

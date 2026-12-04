@@ -205,9 +205,9 @@ function gate(req) {
 /** The sharing part of the bootstrap: the caller's own teams, teams shared with them, and where they are now. */
 export function staffBootstrap(req) {
   return {
-    own_teams: all(`SELECT t.id, t.name, t.season, (SELECT name FROM sports WHERE id=t.sport_id) AS sport FROM teams t WHERE t.owner_id=? ORDER BY t.id DESC`, req.homeOwnerId ?? req.ownerId),
+    own_teams: all(`SELECT t.id, t.name, t.season, COALESCE(NULLIF(t.sport_label, ''), (SELECT name FROM sports WHERE id=t.sport_id)) AS sport FROM teams t WHERE t.owner_id=? ORDER BY t.id DESC`, req.homeOwnerId ?? req.ownerId),
     shared_teams: all(
-      `SELECT t.id, t.name, t.season, (SELECT name FROM sports WHERE id=t.sport_id) AS sport, s.title, s.perms_json, ${OWNER_NAME} AS owner_name
+      `SELECT t.id, t.name, t.season, COALESCE(NULLIF(t.sport_label, ''), (SELECT name FROM sports WHERE id=t.sport_id)) AS sport, s.title, s.perms_json, ${OWNER_NAME} AS owner_name
          FROM team_staff s JOIN teams t ON t.id=s.team_id WHERE s.user_id=? ORDER BY t.name COLLATE NOCASE`,
       req.user.id,
     ).map((r) => ({ id: r.id, name: r.name, season: r.season, sport: r.sport, title: r.title, owner_name: r.owner_name || 'The owner', perms: permsOf(r) })),

@@ -148,7 +148,10 @@ export function saveFamilyList(team, key, list) {
   s[key] = [...new Set(list)].slice(0, 500);
   run('UPDATE teams SET family_json=? WHERE id=?', JSON.stringify(s), team.id);
 }
-const sportOf = (team) => get('SELECT name FROM sports WHERE id=?', team.sport_id)?.name || '';
+/** The sport a team's games are scored as, which is what its followers' pages lay scores and stats out by. */
+const sportOf = (team) => team.score_sport || get('SELECT name FROM sports WHERE id=?', team.sport_id)?.name || '';
+/** The sport a team is shown as: its name and its ball. The same as its sport unless the system administrator changed only those. */
+const sportShown = (team) => team.sport_label || get('SELECT name FROM sports WHERE id=?', team.sport_id)?.name || '';
 const audienceOf = (p) => String(p.audience || '').split(',').filter(Boolean);
 const postOut = (p, userId) => ({ id: p.id, kind: p.kind, title: p.title, body: p.body, author: p.author, role: p.role, at: p.created_at, mine: p.user_id === userId, audience: audienceOf(p) });
 /** A team's posts of one kind, newest first. With `as`, only the announcements that went out to that kind of follower; one from before audiences is for everyone. */
@@ -517,7 +520,7 @@ ${publicBase(req)}/system`, automatic: true }).catch(() => {});
       followedIds(req.user.id)
         .map((teamId) => follow(req.user.id, teamId))
         .filter(Boolean)
-        .map((f) => ({ id: f.team.id, slug: slugOf(f.team), name: f.team.name, sport: sportOf(f.team), season: f.team.season || '', kind: f.kind, players: f.players.map((p) => p.name) }))
+        .map((f) => ({ id: f.team.id, slug: slugOf(f.team), name: f.team.name, sport: sportOf(f.team), sport_label: sportShown(f.team), season: f.team.season || '', kind: f.kind, players: f.players.map((p) => p.name) }))
         .sort((a, b) => a.name.localeCompare(b.name)),
     );
   });
@@ -555,7 +558,7 @@ ${publicBase(req)}/system`, automatic: true }).catch(() => {});
     const me = f.preview ? 0 : req.user.id;
     res.json({
       ...(f.preview ? { preview: f.kind } : {}),
-      team: { id: team.id, slug: f.preview || slugOf(team), name: team.name, sport: sportOf(team), season: team.season || '', logo: team.logo || '', organization: team.community_id ? get('SELECT name FROM communities WHERE id=?', team.community_id)?.name || '' : '', coaches: coachesOf(team) },
+      team: { id: team.id, slug: f.preview || slugOf(team), name: team.name, sport: sportOf(team), sport_label: sportShown(team), season: team.season || '', logo: team.logo || '', organization: team.community_id ? get('SELECT name FROM communities WHERE id=?', team.community_id)?.name || '' : '', coaches: coachesOf(team) },
       me: { kind: f.kind, players: f.players.map((p) => p.name), ...(can.contact ? { contact: f.preview ? { name: 'Sample Parent', email: 'parent@example.com', phone: '' } : myContact(me, team.id) } : {}) },
       // What they have said about whether each of their players can come, by the schedule's name for the thing.
       availability: can.schedule && can.availability ? { players: f.players.map((p) => ({ id: p.id, name: p.name })), marks: all('SELECT player_id, key, status, note FROM availability WHERE team_id=? AND player_id IN (' + (f.players.map((p) => p.id).join(',') || 'NULL') + ')', team.id), away: awayOf(team.id, f.players, true) } : null,
@@ -757,7 +760,7 @@ export function mountFamilyCoach(app) {
   const out = (req, team0) => {
     const team = get('SELECT * FROM teams WHERE id=?', team0.id);
     const s = settingsOf(team);
-    const plays = all('SELECT id, name, category FROM plays WHERE owner_id=? AND sport_id=? ORDER BY name COLLATE NOCASE, id', team.owner_id, team.sport_id);
+    const plays = all('SELECT id, name, category FROM plays WHERE owner_id=? AND sport_id=? ORDER BY name COLLATE NOCASE, id', team.owner_id, team.play_sport_id || team.sport_id);
     const resources = resourceList(team.owner_id).map((r) => ({ key: r.key, kind: r.kind, title: r.title, url: r.url }));
     const drills = all('SELECT id, name FROM drills WHERE owner_id=? AND sport_id=? ORDER BY name COLLATE NOCASE, id', team.owner_id, team.sport_id);
     return {

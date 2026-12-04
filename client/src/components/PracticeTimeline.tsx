@@ -111,7 +111,7 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
       <NextUpBoard
         entries={entries.map((e) => ({ ...e, time: timeRange(e), src: e }))}
         today={today}
-        sport={app.sport?.name}
+        sport={app.sportShown}
         // A game scored to the end shows how it went, in place of whether it was planned.
         state={(e) => result(e.src) ?? planState(e.src)}
         note={(e) => {

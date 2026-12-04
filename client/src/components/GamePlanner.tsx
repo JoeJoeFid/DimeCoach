@@ -48,7 +48,7 @@ export default function GamePlanner({
   notes: ReactNode;
 }) {
   const app = useApp();
-  const kind = sportKind(app.sport?.name);
+  const kind = sportKind(app.gameSport);
   const game: GamePlan = plan.game || {};
   const set = (patch: Partial<GamePlan>) => onChange({ ...game, ...patch });
   const subs = subsOf(game, kind);

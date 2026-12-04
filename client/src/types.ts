@@ -5,6 +5,13 @@ export interface Sport {
 export interface Team {
   id: number;
   sport_id: number;
+  /** The sport it is shown as, where only its name and ball were changed. '' for its own sport. */
+  sport_label?: string;
+  /** The sport its playbook comes from, where that is not the sport of its categories and drills. */
+  play_sport_id?: number | null;
+  /** The sport its games are scored as, and the sport its positions and game plan follow. '' for its own. */
+  score_sport?: string;
+  game_sport?: string;
   name: string;
   season: string;
   notes: string;
