@@ -75,6 +75,8 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
   const [started, setStarted] = useState(0);
   const [opening, setOpening] = useState(false);
   const [ending, setEnding] = useState(false);
+  /** The picture fills the screen. */
+  const [fill, setFill] = useState(false);
   const [, setTick] = useState(0);
   // The setup. Dime Coach can only be chosen for a team that may keep video.
   const [keep, setKeep] = useState<Keep>(() => {
@@ -174,6 +176,27 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
     document.documentElement.classList.add('casting');
     return () => document.documentElement.classList.remove('casting');
   }, [live]);
+  // The picture over the whole screen, with its controls on it. Where the browser has a real full screen it is used as
+  // well (of the whole page, so a question asked on top can still be seen); an iPhone has none, and the page fills what it is given.
+  const filled = fill && !!live;
+  useEffect(() => {
+    if (!filled) return;
+    const root = document.documentElement;
+    root.classList.add('cast-fill');
+    try {
+      root.requestFullscreen?.()?.catch(() => {});
+    } catch {
+      /* the page fills the window instead */
+    }
+    // Left by the browser's own way out (Escape, a swipe): the page follows.
+    const left = () => !document.fullscreenElement && setFill(false);
+    document.addEventListener('fullscreenchange', left);
+    return () => {
+      root.classList.remove('cast-fill');
+      document.removeEventListener('fullscreenchange', left);
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    };
+  }, [filled]);
   useEffect(() => {
     if (!live) return;
     const t = window.setInterval(() => setTick((n) => n + 1), 1000);
@@ -349,7 +372,7 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
   const kept = keep === 'both' ? 'saved to this device and to Dime Coach' : keep === 'site' ? 'saved to Dime Coach' : keep === 'device' ? 'saved to this device' : '';
   return (
     <div className="gv-cast card">
-      <div className={`gv-screen ${live ? 'live' : ''}`}>
+      <div className={`gv-screen ${live ? 'live' : ''} ${filled ? 'fill' : ''}`}>
         <video ref={video} autoPlay muted playsInline />
         {live && (
           <span className="gv-badge">
@@ -357,6 +380,26 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
           </span>
         )}
         {!sound && <span className="gv-muted">Sound off</span>}
+        {filled && (
+          <span className="gv-chip" role="status">
+            {auto ? `Auto · ${QUALITIES[quality].height}p` : `${QUALITIES[quality].height}p`}
+            {behind > 2 && ' · Slow connection'}
+          </span>
+        )}
+        {live && (
+          <div className="gv-over">
+            <button type="button" className="gv-ob" aria-pressed={filled} aria-label={filled ? 'Leave full screen' : 'Fill the screen'} title={filled ? 'Leave full screen' : 'Fill the screen'} onClick={() => setFill(!filled)}>
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                {filled ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
+              </svg>
+            </button>
+            {filled && (
+              <button type="button" className="gv-ob text" aria-pressed={!sound} disabled={ending} onClick={() => setSound(!sound)}>
+                {sound ? 'Mute' : 'Unmute'}
+              </button>
+            )}
+          </div>
+        )}
         {/* On the picture itself, where the eyes are. It asks first: a brush of the thumb must not end a game for everyone watching. */}
         {live && (
           <button

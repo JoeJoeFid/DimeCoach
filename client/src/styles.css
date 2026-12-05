@@ -30488,3 +30488,82 @@ body {
   border-radius: 2px;
   background: #fff;
 }
+
+/* ---------- Broadcasting: the picture over the whole screen ---------- */
+.gv-over {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: flex;
+  gap: 8px;
+}
+.gv-ob {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.gv-ob.text {
+  padding: 0 14px;
+}
+.gv-chip {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 9px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+:root.cast-fill,
+:root.cast-fill body {
+  overflow: hidden;
+}
+/* Above the bar across the bottom, and under anything asked on top. The whole picture is shown, not cut to fit: what is seen is what goes out. */
+.gv-screen.fill {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+.gv-screen.fill .gv-badge {
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  left: calc(10px + env(safe-area-inset-left, 0px));
+}
+.gv-screen.fill .gv-chip {
+  top: calc(10px + env(safe-area-inset-top, 0px));
+}
+.gv-screen.fill .gv-muted {
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  right: calc(10px + env(safe-area-inset-right, 0px));
+}
+.gv-screen.fill .gv-over {
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+.gv-screen.fill .gv-stop {
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+/* Belt and braces: nothing of the app's own stays stuck over a broadcast. */
+.casting .bottom-nav,
+.casting .bn-sheet,
+.casting .bn-scrim,
+.casting .ia-hint {
+  display: none !important;
+}
