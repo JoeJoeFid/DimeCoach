@@ -168,6 +168,12 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
     },
     [],
   );
+  // While live, the bars that stay on the screen are away: a thumb on one would leave the page, and end the broadcast.
+  useEffect(() => {
+    if (!live) return;
+    document.documentElement.classList.add('casting');
+    return () => document.documentElement.classList.remove('casting');
+  }, [live]);
   useEffect(() => {
     if (!live) return;
     const t = window.setInterval(() => setTick((n) => n + 1), 1000);
@@ -351,6 +357,18 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
           </span>
         )}
         {!sound && <span className="gv-muted">Sound off</span>}
+        {/* On the picture itself, where the eyes are. It asks first: a brush of the thumb must not end a game for everyone watching. */}
+        {live && (
+          <button
+            type="button"
+            className="gv-stop"
+            disabled={ending}
+            onClick={async () => (await confirmDialog({ title: 'End the broadcast?', body: 'It stops for everyone watching.', confirmLabel: 'End the broadcast', danger: true })) && stop()}
+          >
+            <span className="gv-stop-mark" aria-hidden="true" />
+            {ending ? 'Ending…' : 'Stop'}
+          </button>
+        )}
       </div>
       {error && <p className="error">{error}</p>}
       {live ? (
