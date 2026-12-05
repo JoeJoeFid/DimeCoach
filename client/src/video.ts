@@ -37,7 +37,7 @@ export interface Signal {
   /** Set when the broadcast cannot go on: it was ended elsewhere, or has run as long as it may. */
   error?: string;
 }
-export { PICKS, QUALITIES, RUNGS, STRAIN_PIECES, autoStart, autoStep, strained, type Auto, type Quality } from './castQuality';
+export { PICKS, QUALITIES, RUNGS, STRAIN_PIECES, TEST_BYTES, TEST_MS, autoStart, autoStep, autoTested, startAt, strained, testFor, wantsTest, type Auto, type Quality } from './castQuality';
 /** What to ask a camera for at a quality. A camera that cannot do it gives the nearest it can. */
 export const cameraSize = (q: Quality) => ({ width: { ideal: QUALITIES[q].width }, height: { ideal: QUALITIES[q].height } });
 const resize = (m: MediaStream | null, q: Quality) => m?.getVideoTracks()[0]?.applyConstraints(cameraSize(q)).catch(() => {}) ?? Promise.resolve();
@@ -80,6 +80,8 @@ interface Sender {
   init: (part: Blob, stop?: AbortSignal) => Promise<void>;
   /** Sends piece `n`. Returns how many pieces the server now has. `stop` gives up on it part-way. */
   piece: (n: number, piece: Blob, stop?: AbortSignal) => Promise<number>;
+  /** How long the last piece's own bytes took to go, in milliseconds, where that can be told apart from the asking and the counting around it. */
+  took?: () => number;
 }
 // Either throws `Refused` when the broadcast cannot go on, and anything else when it is worth trying again.
 
@@ -104,8 +106,11 @@ const byLinks = (id: number, type: string): Sender => {
     links = new Map(r.links.map((l) => [l.n, l.url]));
     return r;
   };
+  let took = 0;
   const put = async (url: string, body: Blob, stop?: AbortSignal) => {
+    const began = Date.now();
     const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': type }, body, signal: stop });
+    took = Date.now() - began;
     if (res.ok) return;
     // A link that has run out, or been refused: the next try asks for fresh ones.
     links.clear();
@@ -113,6 +118,7 @@ const byLinks = (id: number, type: string): Sender => {
   };
   const ended = (said: { status: number; error?: string }) => said.status === 404 || (said.status === 400 && refusals.test(said.error || ''));
   return {
+    took: () => took,
     init: async (part, stop) => {
       const r = await ask(true, stop);
       if (!r.init) throw new Error('No link for the opening part');
@@ -168,7 +174,8 @@ function outbox(stream: GameStream, how: SendHow, type: string, onSignal: (s: Si
         else {
           st.next = await send.piece(st.next, item.blob, stop.signal);
           st.sent += 1;
-          more.rate = (item.blob.size * 8000) / Math.max(1, Date.now() - began);
+          // The speed is of the piece's own bytes going. Asking for a link and having the piece counted take as long on any connection.
+          more.rate = (item.blob.size * 8000) / Math.max(1, send.took?.() || Date.now() - began);
           more.ahead = (stream.segment_seconds * 1000) / Math.max(1, Date.now() - began);
         }
         if (st.queue[0] === item) st.queue.shift();
@@ -651,7 +658,7 @@ export function openBroadcast(camera: () => MediaStream | null, type: string, qu
  * seconds at most, and what got out is timed from the first of it leaving to the last, which leaves
  * out the moment it takes for the server to be reached and to answer. 0 when it cannot be measured.
  */
-export function uploadSpeed(bytes = 4_000_000, mostMs = 3000): Promise<number> {
+export function uploadSpeed(bytes = 1_500_000, mostMs = 2000): Promise<number> {
   return new Promise((resolve) => {
     // Bytes that cannot be squeezed smaller on the way, or the speed would be flattered.
     const body = new Uint8Array(bytes);

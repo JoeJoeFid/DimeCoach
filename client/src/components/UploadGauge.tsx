@@ -104,7 +104,7 @@ export default function UploadGauge({
             <span className="muted">Measuring your upload speed…</span>
           ) : tested > 0 ? (
             <>
-              Upload speed <b>{megabits(tested)} Mbps</b> <span className="muted">· measured when you went live</span>
+              Upload speed <b>{megabits(tested)} Mbps</b> <span className="muted">· when last tested</span>
             </>
           ) : (
             <span className="muted">Your upload speed could not be measured.</span>

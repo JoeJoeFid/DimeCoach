@@ -6,7 +6,7 @@
 // server/streams.js.
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { api, type GameStream, type StreamList, type StreamPerson } from '../api';
-import { uploadSpeed, LIVE_BACK, PICKS, QUALITIES, RUNGS, STRAIN_PIECES, Stopped, strained, cannotJoin, autoStart, autoStep, bringInVideo, cameraSize, joinedPlayer, openBroadcast, pieceBroadcaster, pieceFetcher, type Auto, type Bringing, type Broadcaster, type JoinedPlayer, type Quality } from '../video';
+import { uploadSpeed, LIVE_BACK, PICKS, QUALITIES, RUNGS, STRAIN_PIECES, TEST_BYTES, TEST_MS, Stopped, strained, cannotJoin, autoStart, autoStep, autoTested, startAt, testFor, wantsTest, bringInVideo, cameraSize, joinedPlayer, openBroadcast, pieceBroadcaster, pieceFetcher, type Auto, type Bringing, type Broadcaster, type JoinedPlayer, type Quality } from '../video';
 import { BinIcon, Modal, PlayIcon } from './bits';
 import { confirmDialog } from './dialogs';
 import { BroadcastArt, BroadcastHead } from './cx';
@@ -94,6 +94,8 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
   const qualityRef = useRef(quality);
   qualityRef.current = quality;
   const autoRef = useRef<Auto | null>(null);
+  /** A test of the connection is under way. */
+  const testing = useRef(false);
   if (!auto) autoRef.current = null;
   else if (!autoRef.current || autoRef.current.at !== quality) autoRef.current = autoStart(quality, Date.now());
   // The video kept on this device, once the broadcast is over, waiting to be saved out of the page.
@@ -186,6 +188,19 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
     const type = recordingType();
     if (!type) return setError('This browser cannot record video, so it cannot broadcast.');
     setOpening(true);
+    // On Auto the connection is tested first, and the broadcast begins at the quality it can carry: beginning there costs
+    // nothing, where getting there later is a break in the video. Chosen by hand, the quality is as chosen.
+    let quality = qualityRef.current;
+    let speed: number | null = null;
+    if (auto) {
+      speed = await uploadSpeed(TEST_BYTES, TEST_MS).catch(() => 0);
+      quality = startAt(speed);
+      if (quality !== qualityRef.current) {
+        qualityRef.current = quality;
+        setQuality(quality);
+        await mediaRef.current?.getVideoTracks()[0]?.applyConstraints(cameraSize(quality)).catch(() => {});
+      }
+    }
     // The camera starts recording now, which also shows whether this browser can make one unbroken video. It takes a couple of seconds.
     const open = await openBroadcast(() => mediaRef.current, type, quality);
     try {
@@ -206,22 +221,38 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
         if (!was || s.error || !state.current.cast) return;
         const now = autoStep(was, s, Date.now());
         autoRef.current = now;
-        if (now.at !== was.at) pickQuality(now.at, false);
+        if (now.at !== was.at) return pickQuality(now.at, false);
+        // With room to look for something sharper, the connection is tested in the gap before the next piece is ready.
+        if (s.rate === undefined || !s.ahead || testing.current || !wantsTest(now, Date.now())) return;
+        testing.current = true;
+        const id = state.current.id;
+        uploadSpeed(TEST_BYTES, testFor(s.ahead, r.stream.segment_seconds * 1000))
+          .catch(() => 0)
+          .then((rate) => {
+            testing.current = false;
+            const at = autoRef.current;
+            if (!at || !state.current.cast || state.current.id !== id) return;
+            if (rate > 0) setTested(rate);
+            const then = autoTested(at, rate, Date.now());
+            autoRef.current = then;
+            if (then.at !== at.at) pickQuality(then.at, false);
+          });
       };
       // The server has the last word on the layout.
       const agreed = r.stream.layout === open.layout;
       if (!agreed) open.cancel();
       const cast = agreed ? open.begin(r.stream, r.send, heard, toDevice) : pieceBroadcaster(() => mediaRef.current, r.stream, r.send, type, heard, toDevice, quality);
       state.current = { id: r.stream.id, cast };
-      if (autoRef.current) autoRef.current = autoStart(qualityRef.current, Date.now());
+      if (autoRef.current) autoRef.current = autoStart(qualityRef.current, Date.now(), speed ?? 0);
+      testing.current = false;
       setLive(r.stream);
       setStarted(Date.now());
       setSent(0);
       setUpload(0);
       setStrain(0);
-      // The speed of the connection is measured once, now, before the first of the video has anything to send.
-      setTested(null);
-      uploadSpeed().then(setTested, () => setTested(0));
+      // Chosen by hand, the speed of the connection is measured once, now, before the first of the video has anything to send.
+      setTested(speed);
+      if (speed === null) uploadSpeed().then(setTested, () => setTested(0));
       setError('');
       // Keeps the screen on, where the browser can: a phone that sleeps stops its camera.
       (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request('screen').then((l) => (lock.current = l), () => {});
@@ -433,7 +464,7 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
                 ))}
               </div>
               <span className="muted small">
-                {auto ? `Starts at 360p, then moves up or down with the connection.${toDevice ? ' The copy on this device comes out as one file for each change.' : ''}` : `${QUALITIES[quality].says} You can change this while you are live.`}
+                {auto ? `Starts at what the connection can carry, up to 720p, then moves up or down with it.${toDevice ? ' The copy on this device comes out as one file for each change.' : ''}` : `${QUALITIES[quality].says} You can change this while you are live.`}
               </span>
             </div>
             <div className="gv-opt">
