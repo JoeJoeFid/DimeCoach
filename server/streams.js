@@ -88,6 +88,20 @@ addColumn('streams', 'inits', "TEXT DEFAULT ''");
 addColumn('streams', 'poster', 'BLOB');
 // Who is told when a broadcast begins: the groups the broadcaster chose, or nobody.
 addColumn('streams', 'tell', "TEXT DEFAULT 'coaches,parents,family,friends'");
+// The most people watching at once while it was live.
+addColumn('streams', 'peak_watching', 'INTEGER DEFAULT 0');
+db.exec(`
+-- Who has watched each video: while it was live, afterwards, or both. One row a person, written the
+-- first time they are seen. It goes when the video does.
+CREATE TABLE IF NOT EXISTS stream_views (
+  stream_id INTEGER NOT NULL REFERENCES streams(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  live INTEGER NOT NULL DEFAULT 0,
+  later INTEGER NOT NULL DEFAULT 0,
+  first_at TEXT NOT NULL,
+  PRIMARY KEY (stream_id, user_id)
+);
+`);
 db.exec(`
 -- What has been put in R2 for each stream, kept apart from the stream itself so the pieces can
 -- still be found and removed after the stream's own row is gone, however it went.
@@ -168,6 +182,46 @@ function tally(teamId, { seconds = 0, watch = 0, bytes = 0 }) {
      ON CONFLICT(team_id, month) DO UPDATE SET seconds=seconds+excluded.seconds, watch_seconds=watch_seconds+excluded.watch_seconds, bytes=bytes+excluded.bytes`,
     teamId, nowIso().slice(0, 7), seconds, watch, bytes,
   );
+}
+// Who is watching each live stream right now. A device watching live asks how far the stream has got
+// every couple of seconds, and that asking is the count: nothing more is sent by anyone, and nothing
+// is written down. A person is counted once however many devices they watch on, and is gone a few
+// seconds after their last asking. Lost when the server restarts, and back within a moment.
+const WATCHING_MS = 9000;
+const watchers = new Map();
+// What is kept with a video: who watched it, and the most at once. The person whose video it is, is not
+// counted. Each is written down once, when it is first so, and remembered here so it is not written again.
+const noted = new Set();
+const peaks = new Map();
+function noteView(s, userId, when) {
+  if (userId === s.user_id) return;
+  const key = `${s.id}:${userId}:${when}`;
+  if (noted.has(key)) return;
+  if (noted.size > 5000) noted.clear();
+  noted.add(key);
+  run(
+    `INSERT INTO stream_views (stream_id, user_id, live, later, first_at) VALUES (?,?,?,?,?)
+     ON CONFLICT(stream_id, user_id) DO UPDATE SET ${when === 'live' ? 'live' : 'later'}=1`,
+    s.id, userId, when === 'live' ? 1 : 0, when === 'live' ? 0 : 1, nowIso(),
+  );
+}
+function seenWatching(s, userId) {
+  if (!watchers.has(s.id)) watchers.set(s.id, new Map());
+  const seen = watchers.get(s.id);
+  seen.set(userId, Date.now());
+  noteView(s, userId, 'live');
+  watchingNow(s.id);
+  const others = seen.size - (seen.has(s.user_id) ? 1 : 0);
+  if (others > (peaks.get(s.id) ?? s.peak_watching ?? 0)) {
+    peaks.set(s.id, others);
+    run('UPDATE streams SET peak_watching=? WHERE id=?', others, s.id);
+  }
+}
+function watchingNow(streamId) {
+  const seen = watchers.get(streamId);
+  if (!seen) return 0;
+  for (const [user, at] of seen) if (Date.now() - at > WATCHING_MS) seen.delete(user);
+  return seen.size;
 }
 /** Someone was given `pieces` pieces of a stream to watch. */
 function watched(s, pieces) {
@@ -412,7 +466,7 @@ export function mountStreams(app) {
     if (s.layout === 'joined' && !s.init_bytes) return res.status(400).json({ error: 'The opening part of the video has not arrived.' });
     fs.writeFileSync(fileOf(s, s.segments), body);
     arrived(s, body.length, req);
-    res.json({ segments: s.segments + 1 });
+    res.json({ segments: s.segments + 1, watching: watchingNow(s.id) });
   });
 
   // --- A stream kept in R2: the browser sends each piece straight there, by a link from here ---
@@ -469,7 +523,7 @@ export function mountStreams(app) {
     if (s.layout === 'joined' && !s.init_bytes) return res.status(400).json({ error: 'The opening part of the video has not arrived.' });
     const n = Number(req.body?.n);
     // Said twice, because the first answer was lost on the way back: it is already counted.
-    if (n === s.segments - 1) return res.json({ segments: s.segments });
+    if (n === s.segments - 1) return res.json({ segments: s.segments, watching: watchingNow(s.id) });
     if (n !== s.segments) return res.status(409).json({ error: 'That piece is out of turn.', segments: s.segments });
     if (s.seconds >= MAX_STREAM_SECONDS) return res.status(400).json({ error: 'This broadcast has reached the longest it can run.' });
     let bytes;
@@ -488,7 +542,7 @@ export function mountStreams(app) {
     if (!now) return res.status(404).json({ error: 'This broadcast has ended.' });
     if (now.segments !== n) return res.json({ segments: now.segments });
     arrived(now, bytes, req);
-    res.json({ segments: n + 1 });
+    res.json({ segments: n + 1, watching: watchingNow(s.id) });
   });
   // A picture from the broadcaster's camera, small, to show the video by afterwards.
   app.post('/api/streams/:id/poster', express.raw({ type: () => true, limit: 200 * 1024 }), (req, res) => {
@@ -504,6 +558,8 @@ export function mountStreams(app) {
     const s = own(req, res);
     if (!s) return;
     end(s, req.body?.keep === true);
+    watchers.delete(s.id);
+    peaks.delete(s.id);
     tellTeam(get('SELECT * FROM teams WHERE id=?', s.team_id), req.user.id);
     res.json({ ok: true, saved: !!get('SELECT saved FROM streams WHERE id=?', s.id)?.saved });
   });
@@ -527,7 +583,16 @@ export function mountStreams(app) {
   const mayHave = (req, n) => !req.pieces || req.pieces.some(([from, to]) => n >= from && n <= to);
   app.get('/api/streams/:id', (req, res) => {
     const s = watchable(req, res);
-    if (s) res.json(streamOut(s));
+    if (!s) return;
+    if (s.status === 'live') seenWatching(s, req.user.id);
+    res.json(streamOut(s));
+  });
+  // Who watched a video, for the team's coaches: the most at once while it was live, and each person by name.
+  app.get('/api/streams/:id/views', (req, res) => {
+    const s = get('SELECT * FROM streams WHERE id=?', Number(req.params.id));
+    if (!s || !videoRole(req.user, s.team_id)?.coach) return res.status(404).json({ error: 'This video is not available.' });
+    const rows = all('SELECT v.live, v.later, u.name FROM stream_views v JOIN users u ON u.id=v.user_id WHERE v.stream_id=? ORDER BY u.name COLLATE NOCASE', s.id);
+    res.json({ peak: s.peak_watching || 0, live: rows.filter((r) => r.live).map((r) => r.name), later: rows.filter((r) => r.later).map((r) => r.name) });
   });
   app.get('/api/streams/:id/poster', (req, res) => {
     const s = watchable(req, res);
@@ -548,6 +613,7 @@ export function mountStreams(app) {
     const links = [];
     for (let n = from; n < Math.min(s.segments, from + WATCH_LINKS); n++) if (mayHave(req, n)) links.push({ n, url: linkTo(cfg, 'GET', keyOf(objects, n), WATCH_LINK_SECONDS) });
     watched(s, links.length);
+    if (s.status === 'ended' && links.length) noteView(s, req.user.id, 'later');
     const inits = initsOf(s).map((from, k) => ({ k, from, url: linkTo(cfg, 'GET', keyOf(objects, initName(k)), WATCH_LINK_SECONDS) }));
     res.set('Cache-Control', 'no-store').json({ links, inits, type: s.mime.split(';')[0], good_for: WATCH_LINK_SECONDS });
   });
@@ -559,6 +625,7 @@ export function mountStreams(app) {
     const n = part && Number(part[1] || 0) < initsOf(s).length ? initName(Number(part[1] || 0)) : Number(req.params.n);
     if (s.transport !== 'segments' || (typeof n === 'number' && (!Number.isInteger(n) || n < 0 || n >= s.segments || !mayHave(req, n)))) return res.status(404).end();
     if (typeof n === 'number') watched(s, 1);
+    if (typeof n === 'number' && s.status === 'ended') noteView(s, req.user.id, 'later');
     // Kept by the browser, but asked about every time, so someone who may no longer watch is refused even on a shared device.
     res.set({ 'Cache-Control': 'private, no-cache', 'X-Content-Type-Options': 'nosniff' }).type(s.mime.split(';')[0]).sendFile(fileOf(s, n), (err) => err && !res.headersSent && res.status(404).end());
   });

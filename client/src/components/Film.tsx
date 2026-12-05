@@ -12,7 +12,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { api, type Film, type FilmClip, type FilmItem, type FilmMark, type GameStream, type SharedFilm } from '../api';
 import { Modal } from './bits';
 import { joinedPlayer, reelPlayer, type JoinedPlayer, type ReelHandle } from '../video';
-import { FullButton, SeekInput, StreamPlayer, useFullScreen } from './GameVideo';
+import { FullButton, PlayButtons, SeekInput, StreamPlayer, useFullScreen } from './GameVideo';
 
 /** Minutes and seconds. */
 export const clock = (secs: number) => `${Math.floor(Math.max(0, secs) / 60)}:${String(Math.floor(Math.max(0, secs) % 60)).padStart(2, '0')}`;
@@ -112,6 +112,8 @@ export const FilmPlayer = forwardRef<FilmHandle, FilmPlayerProps>(function FilmP
       false,
       (now) => {
         if (now.failed) return setPlain(true);
+        // The picture is another way up from here on: carried on in a player of its own.
+        if (now.turned !== undefined) return setRange({ from: { n: now.turned, off: 0 }, end: range.end });
         if (now.ahead !== undefined) setAhead(now.ahead);
         if (now.at) {
           atRef.current = now.at;
@@ -189,6 +191,7 @@ export const FilmPlayer = forwardRef<FilmHandle, FilmPlayerProps>(function FilmP
           </button>
         )}
         {overlay}
+        <PlayButtons video={video} playing={playing} onToggle={toggle} />
         <FullButton full={full} onClick={toggleFull} />
       </div>
       {!end && !range.end && last > 0 && (
@@ -363,6 +366,7 @@ function JoinedReel({ scenes: list, at, onAt, pause, onFail }: ReelProps & { onF
               </div>
             )
           )}
+          <PlayButtons video={video} playing={playing} onToggle={held ? undefined : toggle} />
           <FullButton full={full} onClick={toggleFull} />
         </div>
         {total >= 2 && (

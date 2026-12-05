@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cutter, framesIn, holds, videoTrack } from './mp4boxes.ts';
+import { cutter, framesIn, holds, shapeOf, videoTrack } from './mp4boxes.ts';
 
 /** A box: its length, its name, and what is in it. */
 const box = (name, ...inside) => {
@@ -110,4 +110,27 @@ test('the pictures in a fragment are counted on the track that holds the picture
   assert.equal(framesIn(fragment, 1), 47);
   assert.equal(framesIn(glue(fragment, fragment), 2), 48, 'several fragments add up');
   assert.equal(framesIn(box('mdat', 50), 2), 0);
+});
+
+test('which way up a recording is shown is read from its opening part', () => {
+  const n32 = (n) => {
+    const b = new Uint8Array(4);
+    new DataView(b.buffer).setInt32(0, n);
+    return b;
+  };
+  const name = (s) => Uint8Array.from(s, (ch) => ch.charCodeAt(0));
+  const ONE = 0x10000;
+  // tkhd: flags, two times, the number, a blank, how long, sixteen bytes of other things, nine numbers for the turn, width, height.
+  const tkhd = (id, [a, b, c, d], w, h) =>
+    box('tkhd', glue(n32(0), n32(0), n32(0), n32(id), n32(0), n32(0), new Uint8Array(16), n32(a * ONE), n32(b * ONE), n32(0), n32(c * ONE), n32(d * ONE), n32(0), n32(0), n32(0), n32(0x40000000), n32(w * ONE), n32(h * ONE)));
+  const trak = (head, kind) => box('trak', head, box('mdia', box('mdhd', 24), box('hdlr', glue(n32(0), n32(0), name(kind), new Uint8Array(12)))));
+  const sound = trak(tkhd(1, [1, 0, 0, 1], 0, 0), 'soun');
+  const init = (turn, w, h) => glue(box('ftyp', 20), box('moov', box('mvhd', 100), sound, trak(tkhd(2, turn, w, h), 'vide')));
+  assert.equal(shapeOf(init([1, 0, 0, 1], 640, 360)), '0wide');
+  assert.equal(shapeOf(init([0, 1, -1, 0], 640, 360)), '90tall', 'a phone held upright: recorded on its side, and turned');
+  assert.equal(shapeOf(init([1, 0, 0, 1], 360, 640)), '0tall', 'or recorded upright');
+  assert.equal(shapeOf(init([-1, 0, 0, -1], 640, 360)), '180wide');
+  assert.equal(shapeOf(init([0, -1, 1, 0], 640, 360)), '270tall');
+  assert.equal(shapeOf(init([1, 0, 0, 1], 1280, 720)), shapeOf(init([1, 0, 0, 1], 640, 360)), 'a change of quality is the same shape');
+  assert.equal(shapeOf(box('ftyp', 20)), '');
 });

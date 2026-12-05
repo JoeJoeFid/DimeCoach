@@ -18,7 +18,7 @@
 // and hear how it is getting on. Another way of broadcasting later would be another `Broadcaster`.
 import { api, type GameStream } from './api';
 import { QUALITIES, type Quality } from './castQuality';
-import { cutter, framesIn, videoTrack } from './mp4boxes';
+import { cutter, framesIn, shapeOf, videoTrack } from './mp4boxes';
 import { Unfit, fileSource, prepareVideo } from './mp4file';
 
 /** How a broadcast is getting on: pieces that have gone out, and pieces still waiting to. */
@@ -31,6 +31,8 @@ export interface Signal {
   ahead?: number;
   /** A piece did not go in the time it was given, and was let go. */
   stalled?: boolean;
+  /** How many people are watching, when the server has said. */
+  watching?: number;
   /** Pictures a second the recorder has been making, and what the camera has been giving it. Only said where both can be counted. */
   made?: number;
   given?: number;
@@ -82,19 +84,23 @@ interface Sender {
   piece: (n: number, piece: Blob, stop?: AbortSignal) => Promise<number>;
   /** How long the last piece's own bytes took to go, in milliseconds, where that can be told apart from the asking and the counting around it. */
   took?: () => number;
+  /** How many people are watching, as the server last said when it took a piece. */
+  watching: () => number | undefined;
 }
 // Either throws `Refused` when the broadcast cannot go on, and anything else when it is worth trying again.
 
 const refusals = /ended|longest|room/;
 const toServer = (id: number): Sender => {
+  let watching: number | undefined;
   const post = async (piece: Blob, init: boolean, stop?: AbortSignal) => {
     try {
-      await api.sendSegment(id, piece, init, stop);
+      const said = await api.sendSegment(id, piece, init, stop);
+      if (typeof said.watching === 'number') watching = said.watching;
     } catch (e) {
       throw refusals.test((e as Error).message) ? new Refused((e as Error).message) : e;
     }
   };
-  return { init: (part, stop) => post(part, true, stop), piece: (n, piece, stop) => post(piece, false, stop).then(() => n + 1) };
+  return { watching: () => watching, init: (part, stop) => post(part, true, stop), piece: (n, piece, stop) => post(piece, false, stop).then(() => n + 1) };
 };
 const byLinks = (id: number, type: string): Sender => {
   // Links are asked for a few at a time, ahead of the pieces they are for.
@@ -107,6 +113,7 @@ const byLinks = (id: number, type: string): Sender => {
     return r;
   };
   let took = 0;
+  let watching: number | undefined;
   const put = async (url: string, body: Blob, stop?: AbortSignal) => {
     const began = Date.now();
     const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': type }, body, signal: stop });
@@ -119,6 +126,7 @@ const byLinks = (id: number, type: string): Sender => {
   const ended = (said: { status: number; error?: string }) => said.status === 404 || (said.status === 400 && refusals.test(said.error || ''));
   return {
     took: () => took,
+    watching: () => watching,
     init: async (part, stop) => {
       const r = await ask(true, stop);
       if (!r.init) throw new Error('No link for the opening part');
@@ -136,6 +144,7 @@ const byLinks = (id: number, type: string): Sender => {
       await put(links.get(n)!, piece, stop);
       const said = await api.sentPiece(id, n, stop);
       if (ended(said)) throw new Refused(said.error || 'This broadcast has ended.');
+      if (typeof said.watching === 'number') watching = said.watching;
       // Too large to keep: this piece is let go and the broadcast carries on.
       if (said.status === 413) return n;
       if (said.status !== 200 || typeof said.segments !== 'number') {
@@ -159,7 +168,7 @@ function outbox(stream: GameStream, how: SendHow, type: string, onSignal: (s: Si
   const send = how === 'links' ? byLinks(stream.id, type.split(';')[0]) : toServer(stream.id);
   const st = { queue: [] as { init: boolean; blob: Blob }[], sending: false, sent: 0, next: 0, dead: false };
   const waiting = () => st.queue.filter((q) => !q.init).length;
-  const tell = (error?: string, more: { rate?: number; ahead?: number; stalled?: boolean } = {}) => onSignal({ sent: st.sent, behind: waiting(), error, ...more });
+  const tell = (error?: string, more: { rate?: number; ahead?: number; stalled?: boolean } = {}) => onSignal({ sent: st.sent, behind: waiting(), error, watching: send.watching(), ...more });
   const pump = async () => {
     if (st.sending) return;
     st.sending = true;
@@ -786,6 +795,12 @@ export interface Playing {
   ahead?: number;
   /** A saved video has played to its end. */
   ended?: boolean;
+  /**
+   * The picture is another way up from this piece on (the broadcaster turned the device), and what came before has played
+   * out: the page starts the video again from this piece. A player keeps the way up it began with, and would show the
+   * rest on its side and squashed.
+   */
+  turned?: number;
   /** This browser could not play it this way after all: the page falls back to playing piece by piece. */
   failed?: boolean;
   /** Why not, in a few words, for the page to say. */
@@ -855,7 +870,7 @@ export function joinedPlayer(el: HTMLVideoElement, stream: GameStream, from: num
   const get = pieceFetcher(stream);
   const seconds = stream.segment_seconds;
   // `opening` is the opening part the player was last given: the next piece may need another.
-  const st = { next: from, segments: stream.segments, live: stream.status === 'live', busy: false, closed: false, sb: null as SourceBuffer | null, opening: -1, sought: !opts.offset, done: false, hold: follow && stream.status === 'live' };
+  const st = { next: from, segments: stream.segments, live: stream.status === 'live', busy: false, closed: false, sb: null as SourceBuffer | null, opening: -1, sought: !opts.offset, done: false, hold: follow && stream.status === 'live', shape: '', turnAt: -1, turnSaid: false };
   // Held still, not paused: the person pressed play and it stays pressed.
   el.playbackRate = st.hold ? 0 : 1;
   if (st.hold) onChange({ waiting: true });
@@ -943,6 +958,20 @@ export function joinedPlayer(el: HTMLVideoElement, stream: GameStream, from: num
   const fill = async () => {
     const sb = st.sb;
     if (st.closed || st.busy || !sb) return;
+    // The picture is another way up from the next piece on: nothing more is fed in, and once what there is has played the page is told.
+    if (st.turnAt >= 0) {
+      let left = 0;
+      try {
+        left = ahead(sb);
+      } catch {
+        // The player has let go of its video.
+      }
+      if (!st.turnSaid && (left < 0.3 || el.ended)) {
+        st.turnSaid = true;
+        onChange({ turned: st.turnAt });
+      }
+      return;
+    }
     st.busy = true;
     try {
       if (sb.buffered.length && sb.buffered.start(0) < el.currentTime - 2 * KEEP_BEHIND) {
@@ -968,6 +997,12 @@ export function joinedPlayer(el: HTMLVideoElement, stream: GameStream, from: num
         if (k !== st.opening) {
           // Without its opening part a piece cannot be played. Tried again on the next turn.
           if (!opening) return;
+          const shape = shapeOf(new Uint8Array(await opening.arrayBuffer()));
+          if (st.closed) return;
+          if (shape && st.shape && shape !== st.shape) {
+            st.turnAt = st.next;
+            return;
+          }
           // What follows is another recording, with times of its own. It is set down exactly where the last one ended, or a sliver of nothing is left between them and the video stops at it.
           sb.abort();
           sb.timestampOffset = sb.buffered.length ? sb.buffered.end(sb.buffered.length - 1) : 0;
@@ -1018,6 +1053,7 @@ export function joinedPlayer(el: HTMLVideoElement, stream: GameStream, from: num
         const opening = await get.init(k);
         if (st.closed) return;
         if (!opening) return void fail('the opening part of the video could not be fetched');
+        st.shape = shapeOf(new Uint8Array(await opening.arrayBuffer()));
         await give(sb, opening);
         st.opening = k;
         st.sb = sb;

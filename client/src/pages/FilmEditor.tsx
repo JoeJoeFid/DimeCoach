@@ -8,6 +8,7 @@ import { api, type Film, type FilmClip, type FilmMark } from '../api';
 import { useApp } from '../App';
 import { Field, MoreMenu } from '../components/bits';
 import { confirmDialog } from '../components/dialogs';
+import { ViewerStats } from '../components/GameVideo';
 import { CutIcon, FilmPlayer, FilmRow, ReelPlayer, Strip, TheaterButton, canClip, clock, markSeconds, scenes, stripItem, stripSeconds, useTheater, type FilmHandle, type StripItem } from '../components/Film';
 import { ClipForm } from './Filmroom';
 
@@ -136,6 +137,7 @@ export default function FilmEditor() {
               </>
             )}
           </p>
+          <ViewerStats streamId={video.id} />
         </div>
         <TheaterButton on={theater} onClick={toggleTheater} />
       </div>

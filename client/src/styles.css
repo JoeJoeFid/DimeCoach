@@ -30567,3 +30567,151 @@ body {
 .casting .ia-hint {
   display: none !important;
 }
+
+/* A clip's words sit above the play and sound buttons, not under them. */
+.film-player .film-over {
+  bottom: 62px;
+  right: 12px;
+}
+
+/* ---------- Broadcasting: how many are watching, beside the LIVE mark ---------- */
+.gv-screen .gv-tags {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.gv-screen .gv-tags .gv-badge {
+  position: static;
+}
+.gv-screen.fill .gv-tags {
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  left: calc(10px + env(safe-area-inset-left, 0px));
+}
+.gv-eyes {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+/* ---------- A saved video: who watched it ---------- */
+.gv-views p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 4px 0 0;
+}
+.gv-views-who {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 8px 0 0;
+  font-size: 0.88rem;
+}
+.gv-views-who dt {
+  color: var(--muted);
+}
+.gv-views-who dd {
+  margin: 0;
+}
+
+.gv-views-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* ---------- Dashboard: on the day of a game, the way to broadcast it, first on the page ---------- */
+.game-today {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px 16px;
+  align-items: center;
+  margin: 0 0 16px;
+  padding: 16px 18px;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+.game-today-art {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.game-today ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.game-today li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+.game-today li + li {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.game-today-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.game-today-text strong {
+  font-size: 1.12rem;
+  line-height: 1.25;
+}
+.game-today-when {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.game-today .btn.primary {
+  min-height: 44px;
+  padding: 0 20px;
+  font-size: 1rem;
+}
+.game-today .error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+/* A phone: the button is the full width under the game, big enough for a thumb. */
+@media (max-width: 560px) {
+  .game-today {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .game-today-art {
+    display: none;
+  }
+  .game-today .btn.primary {
+    width: 100%;
+    min-height: 50px;
+  }
+}

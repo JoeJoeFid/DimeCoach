@@ -69,6 +69,33 @@ export function videoTrack(init: Uint8Array): number {
   return 0;
 }
 /**
+ * Which way up a recording's picture is shown, read from its opening part: how far it is turned
+ * (a phone held upright records its picture on its side and says to turn it) and whether it comes
+ * out taller than wide. '' when it does not say. Two recordings that differ in this are two shapes
+ * of picture, however alike they are otherwise.
+ */
+export function shapeOf(init: Uint8Array): string {
+  const id = videoTrack(init);
+  for (const [top, a, z] of boxesIn(init, 0, init.length)) {
+    if (top !== 'moov') continue;
+    for (const [name, ta, tz] of boxesIn(init, a, z)) {
+      if (name !== 'trak') continue;
+      for (const [inner, ia, iz] of boxesIn(init, ta, tz)) {
+        if (inner !== 'tkhd') continue;
+        // After the track's number and how long it runs come sixteen bytes of other things, then nine numbers that say how it is turned, then its width and height.
+        const m = ia + (init[ia] === 1 ? 52 : 40);
+        if (iz - m < 44 || sizeAt(init, ia + (init[ia] === 1 ? 20 : 12)) !== id) continue;
+        const [p, q] = [sizeAt(init, m) | 0, sizeAt(init, m + 4) | 0];
+        const turn = p > 0 ? 0 : p < 0 ? 180 : q > 0 ? 90 : q < 0 ? 270 : 0;
+        const [w, h] = [sizeAt(init, m + 36), sizeAt(init, m + 40)];
+        const tall = turn % 180 ? w > h : h > w;
+        return `${turn}${tall ? 'tall' : 'wide'}`;
+      }
+    }
+  }
+  return '';
+}
+/**
  * How many pictures one fragment of a recording holds, on the track given. A recorder that cannot
  * keep up leaves pictures out, so this falling short of what the camera gives is how a device
  * that is struggling shows.

@@ -77,6 +77,8 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
   const [ending, setEnding] = useState(false);
   /** The picture fills the screen. */
   const [fill, setFill] = useState(false);
+  /** How many people are watching, once the server has said. */
+  const [watching, setWatching] = useState<number | null>(null);
   const [, setTick] = useState(0);
   // The setup. Dime Coach can only be chosen for a team that may keep video.
   const [keep, setKeep] = useState<Keep>(() => {
@@ -237,8 +239,9 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
       const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
       const r = await api.startStream({ team_id: teamId, plan_id: planId, title, mime: type, date, layout: open.layout, tell });
       // The server says how the pieces are to be sent. How the broadcast is getting on comes back as it goes.
-      const heard = (s: { sent: number; behind: number; rate?: number; ahead?: number; stalled?: boolean; error?: string; made?: number; given?: number }) => {
+      const heard = (s: { sent: number; behind: number; rate?: number; ahead?: number; stalled?: boolean; error?: string; made?: number; given?: number; watching?: number }) => {
         setSent(s.sent);
+        if (s.watching !== undefined) setWatching(s.watching);
         setBehind(s.behind);
         // Each piece is weighed in with the ones before it, so the needle does not jump about. One that never got out counts as a slow one.
         if (s.ahead) setUpload((was) => (was ? was * 0.6 + s.ahead! * 0.4 : s.ahead!));
@@ -279,6 +282,7 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
       setSent(0);
       setUpload(0);
       setStrain(0);
+      setWatching(null);
       // Chosen by hand, the speed of the connection is measured once, now, before the first of the video has anything to send.
       setTested(speed);
       if (speed === null) uploadSpeed().then(setTested, () => setTested(0));
@@ -375,8 +379,19 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
       <div className={`gv-screen ${live ? 'live' : ''} ${filled ? 'fill' : ''}`}>
         <video ref={video} autoPlay muted playsInline />
         {live && (
-          <span className="gv-badge">
-            LIVE <b>{span((Date.now() - started) / 1000)}</b>
+          <span className="gv-tags">
+            <span className="gv-badge">
+              LIVE <b>{span((Date.now() - started) / 1000)}</b>
+            </span>
+            {watching !== null && (
+              <span className="gv-eyes" role="status" aria-label={`${watching} ${watching === 1 ? 'person' : 'people'} watching`} title={`${watching} ${watching === 1 ? 'person' : 'people'} watching`}>
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                {watching}
+              </span>
+            )}
           </span>
         )}
         {!sound && <span className="gv-muted">Sound off</span>}
@@ -598,6 +613,82 @@ export function useFullScreen(frame: RefObject<HTMLDivElement | null>, video: Re
   };
   return [full, toggle];
 }
+/**
+ * Play or pause, and sound on or off, on the picture of a video being watched. The sound is the
+ * video's own setting, so it holds from one piece to the next.
+ */
+export function PlayButtons({ video, playing, onToggle }: { video: RefObject<HTMLVideoElement | null>; playing: boolean; /** Left out where there is nothing to play or pause just now. */ onToggle?: () => void }) {
+  const [muted, setMuted] = useState(false);
+  useEffect(() => {
+    if (video.current) video.current.muted = muted;
+  }, [muted, video]);
+  const icon = { viewBox: '0 0 24 24', width: 20, height: 20, 'aria-hidden': true } as const;
+  return (
+    <div className="gv-over">
+      {onToggle && (
+        <button type="button" className="gv-ob" aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause' : 'Play'} onClick={onToggle}>
+          <svg {...icon} fill="currentColor">
+            {playing ? <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /> : <path d="M8 5v14l11-7z" />}
+          </svg>
+        </button>
+      )}
+      <button type="button" className="gv-ob" aria-pressed={muted} aria-label={muted ? 'Turn the sound on' : 'Mute'} title={muted ? 'Turn the sound on' : 'Mute'} onClick={() => setMuted(!muted)}>
+        <svg {...icon} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" />
+          {muted ? <path d="M16 9.5l5 5M21 9.5l-5 5" /> : <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" />}
+        </svg>
+      </button>
+    </div>
+  );
+}
+/**
+ * Who watched a video, for the team's coaches: a line of numbers, and the names for whoever asks.
+ * Nothing shows for someone who may not see it. The person whose video it is, is not counted.
+ */
+export function ViewerStats({ streamId }: { streamId: number }) {
+  const [views, setViews] = useState<{ peak: number; live: string[]; later: string[] } | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    setViews(null);
+    setOpen(false);
+    let gone = false;
+    api.streamViews(streamId).then((v) => !gone && setViews(v), () => {});
+    return () => {
+      gone = true;
+    };
+  }, [streamId]);
+  if (!views) return null;
+  const none = views.live.length === 0 && views.later.length === 0;
+  const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
+  return (
+    <div className="gv-views">
+      <p className="muted small">
+        {none ? 'Nobody has been counted watching this yet.' : [views.live.length > 0 && `${people(views.live.length)} watched live${views.peak > 1 ? `, ${views.peak} at once at most` : ''}`, `${views.later.length === 0 ? 'nobody' : people(views.later.length)} since`].filter(Boolean).join(' · ')}
+        {!none && (
+          <button type="button" className="gv-views-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? 'Hide names' : 'Who watched'}
+          </button>
+        )}
+      </p>
+      {open && (
+        <dl className="gv-views-who">
+          {views.live.length > 0 && (
+            <>
+              <dt>Live</dt>
+              <dd>{views.live.join(', ')}</dd>
+            </>
+          )}
+          {views.later.length > 0 && (
+            <>
+              <dt>Since</dt>
+              <dd>{views.later.join(', ')}</dd>
+            </>
+          )}
+        </dl>
+      )}
+    </div>
+  );
+}
 export function FullButton({ full, onClick }: { full: boolean; onClick: () => void }) {
   return (
     <button type="button" className="gv-full" onClick={onClick} aria-label={full ? 'Leave full screen' : 'Full screen'} title={full ? 'Leave full screen' : 'Full screen'}>
@@ -727,6 +818,8 @@ function JoinedVideo({ stream, onGone, onFail }: { stream: GameStream; onGone?: 
         // From just short of the newest: past the piece that would not play, with a few seconds already there to carry on with.
         return setStart({ from: Math.max(0, m.segments - 2), off: 0, follow: true });
       }
+      // The broadcaster turned the device: the video carries on from there in a player of its own, the right way up.
+      if (p.turned !== undefined) return setStart({ from: p.turned, off: 0, follow: start.follow });
       if (p.piece !== undefined) setAt(Math.min(p.piece, Math.max(0, metaRef.current.segments - 1)));
       if (p.at) setSecs(Math.floor((p.at.n + (p.through ?? Math.min(p.at.off / metaRef.current.segment_seconds, 0.999))) * metaRef.current.segment_seconds));
       if (p.waiting !== undefined) setWaiting(p.waiting);
@@ -770,6 +863,10 @@ function JoinedVideo({ stream, onGone, onFail }: { stream: GameStream; onGone?: 
     setPlaying(true);
     video.current?.play().catch(refused);
   };
+  const pause = () => {
+    setPlaying(false);
+    video.current?.pause();
+  };
   return (
     <div className="gv-player" ref={frame}>
       <div className={`gv-screen ${live ? 'live' : ''}`}>
@@ -782,6 +879,7 @@ function JoinedVideo({ stream, onGone, onFail }: { stream: GameStream; onGone?: 
         )}
         {waiting && playing && !over && <span className="gv-wait">Waiting for the next few seconds…</span>}
         {over && <span className="gv-wait">This broadcast has ended.</span>}
+        {!over && <PlayButtons video={video} playing={playing} onToggle={playing ? pause : play} />}
         <FullButton full={full} onClick={toggleFull} />
       </div>
       {!over && <SeekBar at={secs} ahead={ahead} meta={meta} behind={live && !start.follow && at < meta.segments - LIVE_BACK - 2} onSeek={seek} onLive={toLive} />}
@@ -929,6 +1027,10 @@ function PieceVideo({ stream, onGone, why }: { stream: GameStream; onGone?: () =
     setPlaying(true);
     video.current?.play().catch(refused);
   };
+  const pause = () => {
+    setPlaying(false);
+    video.current?.pause();
+  };
   return (
     <div className="gv-player" ref={frame}>
       <div className={`gv-screen ${live ? 'live' : ''}`}>
@@ -941,6 +1043,7 @@ function PieceVideo({ stream, onGone, why }: { stream: GameStream; onGone?: () =
         )}
         {waiting && playing && <span className="gv-wait">Waiting for the next few seconds…</span>}
         {over && <span className="gv-wait">This broadcast has ended.</span>}
+        {!over && <PlayButtons video={video} playing={playing} onToggle={playing ? pause : play} />}
         <FullButton full={full} onClick={toggleFull} />
       </div>
       {!over && <SeekBar at={at * meta.segment_seconds + off} meta={meta} behind={live && !follow && at < meta.segments - 3} onSeek={seek} onLive={toLive} />}
@@ -1306,6 +1409,7 @@ export default function GameVideo({ teamId, planId, title = '' }: { teamId: numb
           <p className="muted small">
             {day(watching.started_at)} · {span(watching.seconds)} · from {watching.by}
           </p>
+          <ViewerStats streamId={watching.id} />
         </Modal>
       )}
     </div>

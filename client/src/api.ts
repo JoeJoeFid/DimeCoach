@@ -1478,6 +1478,8 @@ export const api = {
   streams: (teamId: number) => req<StreamList>('GET', `/streams?team_id=${teamId}`),
   stream: (id: number) => req<GameStream>('GET', `/streams/${id}`),
   savedStreams: () => req<GameStream[]>('GET', '/streams/saved'),
+  /** Who watched a video, for its team's coaches: the most at once while live, and the names of who watched live and who watched afterwards. */
+  streamViews: (id: number) => req<{ peak: number; live: string[]; later: string[] }>('GET', `/streams/${id}/views`),
   /** `send` is how the server wants this broadcast's pieces sent: to itself, or by links it hands out. */
   startStream: (b: { team_id: number; plan_id?: number; title: string; mime: string; date: string; layout?: 'joined' | 'separate'; /** The groups to tell it has begun: any of coaches, parents, family, friends. Everyone when left out. */ tell?: string[]; /** A video file being brought in, not a camera: nobody is told, and it is a saved video once it is all there. */ upload?: boolean }) =>
     req<{ stream: GameStream; can_save: boolean; send: 'server' | 'links'; /** The biggest one piece may be. */ max_piece_bytes?: number }>('POST', '/streams', b),
@@ -1487,7 +1489,7 @@ export const api = {
     return { ...(await res.json().catch(() => ({}))), status: res.status };
   },
   /** Tells the server piece `n` is where the video is kept. */
-  sentPiece: async (id: number, n: number | 'init', signal?: AbortSignal): Promise<{ status: number; error?: string; segments?: number }> => {
+  sentPiece: async (id: number, n: number | 'init', signal?: AbortSignal): Promise<{ status: number; error?: string; segments?: number; /** How many people are watching now. */ watching?: number }> => {
     const res = await fetch(`/api/streams/${id}/pieces`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ n }), signal });
     return { ...(await res.json().catch(() => ({}))), status: res.status };
   },
@@ -1496,7 +1498,9 @@ export const api = {
   /** Sends one piece of video as it is, not as JSON. `init` marks the opening part of a joined video. */
   sendSegment: async (id: number, piece: Blob, init = false, signal?: AbortSignal) => {
     const res = await fetch(`/api/streams/${id}/segments${init ? '?init=1' : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: piece, signal });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Request failed (${res.status})`);
+    const said = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(said.error || `Request failed (${res.status})`);
+    return said as { segments?: number; watching?: number };
   },
   /** A small picture from the camera, to show the video by afterwards. */
   sendPoster: (id: number, picture: Blob) => fetch(`/api/streams/${id}/poster`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: picture }).then(() => {}, () => {}),

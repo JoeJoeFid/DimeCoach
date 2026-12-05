@@ -135,7 +135,7 @@ const sayTime = (t: string) => {
  * comes from the team's linked calendar. Picking one opens that game's video. A game from the calendar that
  * has not been opened before is given its page first, as it is when picked from the schedule.
  */
-function BroadcastPick({ team, plans, onClose }: { team: Team; plans: Plan[]; onClose: () => void }) {
+function useGames(team: Team, plans: Plan[]) {
   const navigate = useNavigate();
   const today = todayISO();
   const [events, setEvents] = useState<ScheduleEvent[]>([]);
@@ -167,6 +167,45 @@ function BroadcastPick({ team, plans, onClose }: { team: Team; plans: Plan[]; on
       setBusy('');
     }
   };
+  return { games, read, busy, error, pick, today };
+}
+const gameName = (g: ScheduleEntry) => g.title || (g.plan?.game?.opponent ? `vs. ${g.plan.game.opponent}` : 'Game');
+/**
+ * On the day of a game, the way to broadcast it, at the top of the page where it cannot be missed. Only
+ * for someone who may broadcast, and only while a game is on today's schedule: every game today has its
+ * own button.
+ */
+function GameToday({ team, plans }: { team: Team; plans: Plan[] }) {
+  const { games, busy, error, pick, today } = useGames(team, plans);
+  const now = games.filter((g) => g.date === today);
+  if (now.length === 0) return null;
+  return (
+    <section className="game-today" aria-label={now.length === 1 ? 'Game today' : 'Games today'}>
+      <span className="game-today-art" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3.5 7.5h11v9h-11ZM14.500 10.500l6-3v9l-6-3" />
+        </svg>
+      </span>
+      <ul>
+        {now.map((g) => (
+          <li key={g.key}>
+            <span className="game-today-text">
+              <span className="game-today-when">Game today{sayTime(g.time) ? ` · ${sayTime(g.time)}` : ''}</span>
+              <strong>{gameName(g)}</strong>
+              {g.location && <span className="muted small">{g.location}</span>}
+            </span>
+            <button type="button" className="btn primary" disabled={!!busy} onClick={() => pick(g)}>
+              {busy === g.key ? 'Opening…' : 'Broadcast game'}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error && <p className="error">{error}</p>}
+    </section>
+  );
+}
+function BroadcastPick({ team, plans, onClose }: { team: Team; plans: Plan[]; onClose: () => void }) {
+  const { games, read, busy, error, pick, today } = useGames(team, plans);
   return (
     <Modal title="Which game are you broadcasting?" onClose={onClose}>
       {error && <p className="error">{error}</p>}
@@ -185,7 +224,7 @@ function BroadcastPick({ team, plans, onClose }: { team: Team; plans: Plan[]; on
             <li key={g.key}>
               <button type="button" disabled={!!busy} onClick={() => pick(g)}>
                 <span className="bc-pick-text">
-                  <strong>{g.title || (g.plan?.game?.opponent ? `vs. ${g.plan.game.opponent}` : 'Game')}</strong>
+                  <strong>{gameName(g)}</strong>
                   <span className="muted small">{[g.date === today ? 'Today' : fmtDateShort(g.date), sayTime(g.time), g.location].filter(Boolean).join(' · ')}</span>
                 </span>
                 <span className="bc-pick-go" aria-hidden="true">
@@ -441,6 +480,7 @@ export default function Dashboard() {
           + Add a practice or game
         </Link>
       </div>
+      {mayBroadcast && team && <GameToday team={team} plans={plans || []} />}
       {/* Someone whose season is already in a team app can bring it in before planning anything. */}
       {linkFirst && (
         <section className="start-cal" aria-label="Bring in your schedule">
@@ -478,6 +518,7 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {mayBroadcast && team && <GameToday team={team} plans={plans || []} />}
       <LiveNow teamId={teamId} />
       <InviteAsks teamId={teamId} teamName={team?.name || 'the team'} />
 
