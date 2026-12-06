@@ -30715,3 +30715,50 @@ body {
     min-height: 50px;
   }
 }
+
+/* ---------- Chat: the lines always scroll under a finger, up and down ---------- */
+.chat-lines {
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  /* Where the lines sit when earlier ones go in above is set by the page itself, once. */
+  overflow-anchor: none;
+}
+.chat-lines > * {
+  flex-shrink: 0;
+}
+
+/* A player laid over the whole page, where the browser has no full screen to give (an iPhone). */
+:root.watch-fill,
+:root.watch-fill body {
+  overflow: hidden;
+}
+.watch-fill .bottom-nav,
+.watch-fill .bn-sheet,
+.watch-fill .bn-scrim,
+.watch-fill .ia-hint {
+  display: none !important;
+}
+.gv-player.fill {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  background: #000;
+}
+.gv-player.fill .gv-screen {
+  flex: 1;
+  min-height: 0;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+.gv-player.fill .gv-seek {
+  margin: 0;
+  padding: 10px 16px;
+  background: var(--bg);
+}
+.gv-player.fill .gv-why {
+  display: none;
+}

@@ -1761,6 +1761,8 @@ export const api = {
   setCalendar: (teamId: number, url: string) => req<{ count: number; team: Team }>('PUT', `/teams/${teamId}/calendar`, { url, tz: timeZone() }),
   syncCalendar: (teamId: number) => req<{ count: number; team: Team }>('POST', `/teams/${teamId}/calendar/sync`, { tz: timeZone() }),
   setEventKind: (teamId: number, eventId: number, kind: ScheduleEvent['kind']) => req<ScheduleEvent>('PUT', `/teams/${teamId}/events/${eventId}`, { kind }),
+  /** Takes a calendar event off the schedule here. It stays on the calendar it came from. */
+  deleteEvent: (teamId: number, eventId: number) => req<{ ok: boolean }>('DELETE', `/teams/${teamId}/events/${eventId}`),
   followEvent: (teamId: number, eventId: number) => req<{ ok: boolean }>('POST', `/teams/${teamId}/events/${eventId}/follow`, {}),
   events: (teamId: number, from: string) => req<ScheduleEvent[]>('GET', `/teams/${teamId}/events?from=${from}`),
 
@@ -1892,7 +1894,8 @@ export const api = {
   previewGameNotice: (planId: number) => req<{ title: string; body: string; to: Audience[] }>('POST', `/plans/${planId}/notify`, { preview: true }),
   savePlan: (p: Plan) =>
     req<Plan>('PUT', `/plans/${p.id}`, { ...p, items: p.items.map(({ key: _key, ...rest }: Item) => rest) }),
-  deletePlan: (id: number) => req('DELETE', `/plans/${id}`),
+  /** With `event`, the calendar event the plan was made for comes off the schedule with it. */
+  deletePlan: (id: number, event = false) => req('DELETE', `/plans/${id}${event ? '?event=1' : ''}`),
 };
 
 /** One day of outgoing email, for the system administrator. */

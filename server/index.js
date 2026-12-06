@@ -382,6 +382,16 @@ app.put('/api/teams/:id/events/:eventId', (req, res) => {
   });
   res.json(eventOut(get('SELECT * FROM events WHERE id=?', ev.id)));
 });
+// Deletes a calendar event from the schedule here. It stays on the calendar it came from, so the row is kept, out of
+// sight: taken away, the next reading of the calendar would only bring it back. A game set by the organization is not the team's to delete.
+app.delete('/api/teams/:id/events/:eventId', (req, res) => {
+  if (!ownTeam(req, req.params.id)) return notFound(res);
+  const ev = get('SELECT * FROM events WHERE id=? AND team_id=?', id(req.params.eventId), id(req.params.id));
+  if (!ev) return notFound(res);
+  if (String(ev.uid).startsWith('league-')) return res.status(400).json({ error: 'This game is set by your organization. It is changed or removed there.' });
+  run('UPDATE events SET hidden=1 WHERE id=?', ev.id);
+  res.json({ ok: true });
+});
 // Saves (or clears) the calendar link, then syncs it.
 app.put('/api/teams/:id/calendar', async (req, res) => {
   const team = ownTeam(req, req.params.id);
@@ -418,7 +428,7 @@ app.get('/api/teams/:id/events', (req, res) => {
   if (!ownTeam(req, req.params.id)) return notFound(res);
   const from = /^\d{4}-\d{2}-\d{2}$/.test(str(req.query.from)) ? str(req.query.from) : '0000-00-00';
   const opening = teamOpening(id(req.params.id));
-  res.json(all('SELECT * FROM events WHERE team_id=? AND date>=? ORDER BY date, start_time, id', id(req.params.id), from).map((ev) => eventOut(ev, opening)));
+  res.json(all('SELECT * FROM events WHERE team_id=? AND hidden=0 AND date>=? ORDER BY date, start_time, id', id(req.params.id), from).map((ev) => eventOut(ev, opening)));
 });
 
 // --- Players --------------------------------------------------------------
@@ -754,6 +764,15 @@ app.post('/api/plans/:id/notify', (req, res) => {
 });
 
 app.delete('/api/plans/:id', (req, res) => {
+  // With `event`, the calendar event the plan was made for comes off the schedule with it, or it would only show again as something not planned yet.
+  // The plan belongs to an event the way the schedule pairs them: same day and the same title, or for a practice anything that day that is not a game.
+  const plan = str(req.query.event) === '1' ? get("SELECT * FROM plans WHERE id=? AND owner_id=? AND is_template=0 AND kind='practice'", id(req.params.id), req.ownerId) : null;
+  if (plan?.team_id && plan.date) {
+    const opening = teamOpening(plan.team_id);
+    const rows = all("SELECT * FROM events WHERE team_id=? AND date=? AND hidden=0 AND uid NOT LIKE 'league-%' ORDER BY id", plan.team_id, plan.date);
+    const ev = rows.find((r) => r.title === plan.title || withoutOpening(r.title, opening) === plan.title) || (plan.is_game ? null : rows.find((r) => r.kind !== 'game'));
+    if (ev) run('UPDATE events SET hidden=1 WHERE id=?', ev.id);
+  }
   run('DELETE FROM plans WHERE id=? AND owner_id=?', id(req.params.id), req.ownerId);
   res.json({ ok: true });
 });

@@ -446,12 +446,15 @@ export default function PlanEditor() {
     }
   };
   const remove = async () => {
-    if (!(await confirmDialog({ title: `Delete this ${plan.is_template ? 'template' : isHomework ? 'homework sheet' : 'practice'}?`, body: 'This cannot be undone.', confirmLabel: 'Delete', danger: true }))) return;
+    const what = plan.is_template ? 'template' : isHomework ? 'homework sheet' : plan.is_game ? 'game' : 'practice';
+    // Something that came from the team calendar comes off the schedule along with its plan: left there, it would only show again as not planned yet.
+    const scheduled = !plan.is_template && !isHomework;
+    const body = scheduled && team?.calendar_url ? 'It comes off the schedule, with its plan. If it came from the team calendar it stays there, and is only removed here. After the few seconds given to undo it, this cannot be undone.' : 'This cannot be undone.';
+    if (!(await confirmDialog({ title: `Delete this ${what}?`, body, confirmLabel: 'Delete', danger: true }))) return;
     // Saved as it stands, so undoing the delete brings back exactly what was here.
     await flush();
     latest.current = null;
-    const what = plan.is_template ? 'template' : isHomework ? 'homework sheet' : 'practice';
-    deleteLater({ key: `plan:${plan.id}`, message: `Deleted the ${what}${plan.title ? ` "${plan.title}"` : ''}.`, run: () => api.deletePlan(plan.id) });
+    deleteLater({ key: `plan:${plan.id}`, message: `Deleted the ${what}${plan.title ? ` "${plan.title}"` : ''}.`, run: () => api.deletePlan(plan.id, scheduled) });
     navigate(listPath);
   };
   const openPrint = async () => {

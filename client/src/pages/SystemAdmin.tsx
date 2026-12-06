@@ -132,6 +132,7 @@ export default function SystemAdmin() {
   /** The person being given a new password. */
   const [passwordFor, setPasswordFor] = useState<SystemUser | null>(null);
   const [planFor, setPlanFor] = useState<SystemUser | null>(null);
+  const [storageFor, setStorageFor] = useState<SystemUser | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   /** Cap boxes being typed in, by user id. Absent means the box shows the saved value. */
@@ -604,6 +605,7 @@ export default function SystemAdmin() {
                             ...(u.status === 'invited' && canEmail ? [{ label: 'Send invitation again', onSelect: () => resendInvite(u) }] : []),
                             ...(u.id !== me.id && u.status !== 'invited' ? [{ label: 'Set password', onSelect: () => setPasswordFor(u) }] : []),
                             { label: 'Subscription and payments', onSelect: () => setPlanFor(u) },
+                            ...(u.follower ? [] : [{ label: 'Storage limit', onSelect: () => setStorageFor(u) }]),
                             ...(u.follower ? [] : [{ label: u.can_import ? 'Stop plan import' : 'Allow plan import', onSelect: () => setImport(u, !u.can_import) }]),
                             // The account named in the server's settings is always one, and nobody takes their own away.
                             ...(!u.follower && !u.is_system_owner && u.id !== me.id && u.status === 'active' ? [{ label: u.is_system_admin ? 'Stop being system admin' : 'Make system admin', onSelect: () => setSystemAdmin(u, !u.is_system_admin) }] : []),
@@ -795,6 +797,23 @@ export default function SystemAdmin() {
           }}
         />
       )}
+      {storageFor && state && (
+        <StorageModal
+          person={storageFor}
+          defaultMb={state.default_cap_mb}
+          maxMb={state.max_cap_mb}
+          onClose={() => setStorageFor(null)}
+          onSave={(value) => {
+            const u = storageFor;
+            setStorageFor(null);
+            if (value === u.upload_cap_mb) return;
+            run(
+              () => api.systemUpdateUser(u.id, { upload_cap_mb: value }),
+              value === null ? `${u.name} now has the default storage.` : value === 0 ? `Uploads are turned off for ${u.name}.` : `${u.name} can now upload up to ${fmtSpace(value * MB)}.`,
+            );
+          }}
+        />
+      )}
       {passwordFor && (
         <PasswordModal
           person={passwordFor}
@@ -842,6 +861,51 @@ function PasswordModal({ person, onClose, onSave }: { person: SystemUser; onClos
           </button>
           <button className="btn primary" disabled={password.length < 10}>
             Set password
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** One person's storage limit: the default everyone has, or one of their own, in gigabytes. */
+function StorageModal({ person, defaultMb, maxMb, onClose, onSave }: { person: SystemUser; defaultMb: number; maxMb: number; onClose: () => void; /** The limit in megabytes, or null for the default. */ onSave: (mb: number | null) => void }) {
+  const [own, setOwn] = useState(person.upload_cap_mb !== null);
+  const gb = (mb: number) => String(Math.round((mb / 1024) * 100) / 100);
+  const [typed, setTyped] = useState(gb(person.upload_cap_mb ?? defaultMb));
+  const n = Number(typed);
+  const good = typed.trim() !== '' && Number.isFinite(n) && n >= 0 && n * 1024 <= maxMb;
+  return (
+    <Modal title={`Storage limit for ${person.name}`} onClose={onClose}>
+      <form
+        className="fields stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSave(own ? Math.round(n * 1024) : null);
+        }}
+      >
+        <p className="muted small">
+          {fmtSpace(person.used_bytes)} used now, by uploads and saved game video. A limit below that removes nothing: it only stops more being added.
+        </p>
+        <label className="check">
+          <input type="radio" name="cap" checked={!own} onChange={() => setOwn(false)} />
+          The default, {fmtSpace(defaultMb * MB)}
+        </label>
+        <label className="check">
+          <input type="radio" name="cap" checked={own} onChange={() => setOwn(true)} />
+          A limit of their own
+        </label>
+        {own && (
+          <Field label="Limit in GB (0 turns uploads off)">
+            <input className="input" type="number" inputMode="decimal" min={0} max={maxMb / 1024} step="any" autoFocus={roomyScreen()} value={typed} onChange={(e) => setTyped(e.target.value)} />
+          </Field>
+        )}
+        <div className="modal-foot">
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn primary" disabled={own && !good}>
+            Save
           </button>
         </div>
       </form>

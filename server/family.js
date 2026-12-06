@@ -424,7 +424,7 @@ function scheduleOf(team, can) {
     plan: p.id, filled: p.items > 0 || (!!p.is_game && String(p.game_json || '').length > 2), event: false, alt: '', info: p.is_game ? gameInfo(p.game_json) : null,
   }));
   const filledFirst = [...list].sort((x, y) => Number(y.filled) - Number(x.filled));
-  for (const ev of all('SELECT * FROM events WHERE team_id=? AND gone=0 AND date>=? ORDER BY date, start_time, id', team.id, from)) {
+  for (const ev of all('SELECT * FROM events WHERE team_id=? AND gone=0 AND hidden=0 AND date>=? ORDER BY date, start_time, id', team.id, from)) {
     const short = withoutOpening(ev.title, opening);
     // A game only pairs with a plan made for it (same title), so a practice on game day stays separate.
     const planned =

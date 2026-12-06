@@ -581,18 +581,33 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
 export function StreamPlayer({ stream, onGone }: { stream: GameStream; onGone?: () => void }) {
   // Why it is being played piece by piece, when it could have been one unbroken video: said under the player, so the cause can be found.
   const [plain, setPlain] = useState('');
-  return stream.layout === 'joined' && !plain ? <JoinedVideo stream={stream} onGone={onGone} onFail={(why) => setPlain(why || 'it could not be played as one video')} /> : <PieceVideo stream={stream} onGone={onGone} why={plain} />;
+  // The frame is kept here, so filling the screen holds when one way of playing gives way to the other. So does having pressed play.
+  const frame = useRef<HTMLDivElement>(null);
+  const [full, toggleFull] = useFullScreen(frame);
+  const going = useRef(false);
+  return (
+    <div className="gv-player" ref={frame}>
+      {stream.layout === 'joined' && !plain ? (
+        <JoinedVideo stream={stream} onGone={onGone} full={full} toggleFull={toggleFull} onFail={(why, playing) => ((going.current = playing), setPlain(why || 'it could not be played as one video'))} />
+      ) : (
+        <PieceVideo stream={stream} onGone={onGone} why={plain} full={full} toggleFull={toggleFull} go={going.current} />
+      )}
+    </div>
+  );
 }
 
 type Fullable = HTMLElement & { webkitRequestFullscreen?: () => void };
 type FullDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void };
 /**
- * Filling the whole screen with a player, and coming back. The player goes full screen with what
- * is drawn over the picture and its slider. An iPhone will only do that for the video itself, so
- * there it is the video alone, with the phone's own controls.
+ * Filling the whole screen with a player, and coming back. Where the browser will fill the screen
+ * with part of a page, that is used. An iPhone will only do it for a video by itself, in a player
+ * of its own that is left whenever the video changes underneath and that shows a bar of its own.
+ * So there the player is laid over the whole page instead, and stays put whatever the video does.
  */
-export function useFullScreen(frame: RefObject<HTMLDivElement | null>, video: RefObject<HTMLVideoElement | null>): [boolean, () => void] {
+export function useFullScreen(frame: RefObject<HTMLDivElement | null>, _video?: RefObject<HTMLVideoElement | null>): [boolean, () => void] {
   const [full, setFull] = useState(false);
+  // Laid over the page, where the browser has no full screen to give.
+  const [fill, setFill] = useState(false);
   useEffect(() => {
     const d = document as FullDoc;
     const changed = () => setFull(!!frame.current && (d.fullscreenElement ?? d.webkitFullscreenElement ?? null) === frame.current);
@@ -603,15 +618,31 @@ export function useFullScreen(frame: RefObject<HTMLDivElement | null>, video: Re
       document.removeEventListener('webkitfullscreenchange', changed);
     };
   }, [frame]);
+  useEffect(() => {
+    const el = frame.current;
+    if (!fill || !el) return;
+    const root = document.documentElement;
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setFill(false);
+    root.classList.add('watch-fill');
+    el.classList.add('fill');
+    document.addEventListener('keydown', key);
+    return () => {
+      root.classList.remove('watch-fill');
+      el.classList.remove('fill');
+      document.removeEventListener('keydown', key);
+    };
+  }, [fill, frame]);
   const toggle = () => {
     const d = document as FullDoc;
     const el = frame.current as Fullable | null;
+    if (fill) return setFill(false);
     if (d.fullscreenElement ?? d.webkitFullscreenElement) return void (d.exitFullscreen ? d.exitFullscreen() : d.webkitExitFullscreen?.());
-    if (el?.requestFullscreen) return void el.requestFullscreen().catch(() => {});
+    // Refused (an iPhone that has the word for it but will not do it): laid over the page instead.
+    if (el?.requestFullscreen) return void el.requestFullscreen().catch(() => setFill(true));
     if (el?.webkitRequestFullscreen) return el.webkitRequestFullscreen();
-    (video.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null)?.webkitEnterFullscreen?.();
+    setFill(true);
   };
-  return [full, toggle];
+  return [full || fill, toggle];
 }
 /**
  * Play or pause, and sound on or off, on the picture of a video being watched. The sound is the
@@ -772,11 +803,9 @@ function SeekBar({ at, meta, behind, onSeek, onLive, ahead }: { at: number; meta
 }
 
 /** A video whose pieces join up, played as one. */
-function JoinedVideo({ stream, onGone, onFail }: { stream: GameStream; onGone?: () => void; onFail: (why: string) => void }) {
+function JoinedVideo({ stream, onGone, onFail, full, toggleFull }: { stream: GameStream; onGone?: () => void; /** Given up on: why, and whether it was playing. */ onFail: (why: string, playing: boolean) => void; full: boolean; toggleFull: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [meta, setMeta] = useState(stream);
-  const frame = useRef<HTMLDivElement>(null);
-  const [full, toggleFull] = useFullScreen(frame, video);
   // Where playing starts from: moving through the video starts it again from there. `follow` is
   // watching live, kept near the newest; going back through a live broadcast turns it off.
   const [start, setStart] = useState({ from: stream.status === 'live' ? Math.max(0, stream.segments - LIVE_BACK) : 0, off: 0, follow: stream.status === 'live' });
@@ -797,8 +826,9 @@ function JoinedVideo({ stream, onGone, onFail }: { stream: GameStream; onGone?: 
   const player = useRef<JoinedPlayer | null>(null);
   // Play was refused because nobody has pressed anything yet: the button comes back. Anything else (the video moved on while it was starting) is not a stop.
   const refused = (e: unknown) => (e as Error)?.name === 'NotAllowedError' && setPlaying(false);
-  // How many times the player has given up on a live broadcast and been started again.
+  // How many times lately the player has given up and been started again, when it last did, and at which piece.
   const fails = useRef(0);
+  const failedAt = useRef({ when: 0, n: -1 });
   // How far the stream has got, asked again while it is live.
   useEffect(() => {
     if (meta.status !== 'live') return;
@@ -812,11 +842,17 @@ function JoinedVideo({ stream, onGone, onFail }: { stream: GameStream; onGone?: 
     const made = joinedPlayer(el, metaRef.current, from, start.follow, (p) => {
       if (p.failed) {
         // One piece that will not play (the camera changed under it, say) is no reason to watch the rest piece by piece,
-        // with a stop at every join. Live, the player starts again from what comes next. Only when that keeps failing is it given up on.
+        // with a stop at every join. The player starts again from the piece it stopped at, which a fresh one can often play,
+        // and from the one after if that piece stops it twice. Only when it keeps failing in a short while is it given up on:
+        // a stumble now and then through a long game does not add up to that.
         const m = metaRef.current;
-        if (m.status !== 'live' || (fails.current += 1) > 4) return onFail(p.why || '');
-        // From just short of the newest: past the piece that would not play, with a few seconds already there to carry on with.
-        return setStart({ from: Math.max(0, m.segments - 2), off: 0, follow: true });
+        const last = failedAt.current;
+        if (Date.now() - last.when > 60_000) fails.current = 0;
+        if ((fails.current += 1) > 4) return onFail(p.why || '', playingRef.current);
+        const n = p.next ?? Math.max(0, m.segments - 2);
+        const to = Math.max(0, Math.min(n === last.n ? n + 1 : n, m.segments - 1));
+        failedAt.current = { when: Date.now(), n };
+        return setStart({ from: to, off: 0, follow: start.follow });
       }
       // The broadcaster turned the device: the video carries on from there in a player of its own, the right way up.
       if (p.turned !== undefined) return setStart({ from: p.turned, off: 0, follow: start.follow });
@@ -830,7 +866,7 @@ function JoinedVideo({ stream, onGone, onFail }: { stream: GameStream; onGone?: 
         setOver(!metaRef.current.saved);
       }
     }, { offset: start.off });
-    if (!made) return onFail(cannotJoin(metaRef.current));
+    if (!made) return onFail(cannotJoin(metaRef.current), playingRef.current);
     player.current = made;
     if (playingRef.current) el.play().catch(refused);
     return () => {
@@ -868,7 +904,7 @@ function JoinedVideo({ stream, onGone, onFail }: { stream: GameStream; onGone?: 
     video.current?.pause();
   };
   return (
-    <div className="gv-player" ref={frame}>
+    <>
       <div className={`gv-screen ${live ? 'live' : ''}`}>
         <video ref={video} playsInline data-n={at} data-joined="" onPlay={() => setPlaying(true)} onPause={() => video.current && !video.current.ended && setPlaying(false)} />
         {live && !over && <span className="gv-badge">LIVE</span>}
@@ -883,25 +919,23 @@ function JoinedVideo({ stream, onGone, onFail }: { stream: GameStream; onGone?: 
         <FullButton full={full} onClick={toggleFull} />
       </div>
       {!over && <SeekBar at={secs} ahead={ahead} meta={meta} behind={live && !start.follow && at < meta.segments - LIVE_BACK - 2} onSeek={seek} onLive={toLive} />}
-    </div>
+    </>
   );
 }
 
 /** A video played piece by piece, each a small video of its own. */
-function PieceVideo({ stream, onGone, why }: { stream: GameStream; onGone?: () => void; /** Why a video that could have been one is being played in pieces. */ why?: string }) {
+function PieceVideo({ stream, onGone, why, full, toggleFull, go }: { stream: GameStream; onGone?: () => void; /** Why a video that could have been one is being played in pieces. */ why?: string; full: boolean; toggleFull: () => void; /** It was already playing, another way: it carries on. */ go?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   // Where the piece showing begins on the player's own clock: a piece of a joined video keeps the time it had in the whole, so it does not begin at nought.
   const base = useRef(0);
   const refused = (e: unknown) => (e as Error)?.name === 'NotAllowedError' && setPlaying(false);
   const [meta, setMeta] = useState(stream);
-  const frame = useRef<HTMLDivElement>(null);
-  const [full, toggleFull] = useFullScreen(frame, video);
   const [at, setAt] = useState(stream.status === 'live' ? Math.max(0, stream.segments - 2) : 0);
   // How far into the piece showing, in whole seconds, and where a piece on its way is to start from.
   const [off, setOff] = useState(0);
   const startAt = useRef(0);
   const [waiting, setWaiting] = useState(false);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(!!go);
   const [over, setOver] = useState(false);
   const metaRef = useRef(meta);
   metaRef.current = meta;
@@ -1032,7 +1066,7 @@ function PieceVideo({ stream, onGone, why }: { stream: GameStream; onGone?: () =
     video.current?.pause();
   };
   return (
-    <div className="gv-player" ref={frame}>
+    <>
       <div className={`gv-screen ${live ? 'live' : ''}`}>
         <video ref={video} playsInline onEnded={next} onError={next} onTimeUpdate={onTime} onPlay={() => setPlaying(true)} onPause={() => video.current && !video.current.ended && setPlaying(false)} />
         {live && !over && <span className="gv-badge">LIVE</span>}
@@ -1048,7 +1082,7 @@ function PieceVideo({ stream, onGone, why }: { stream: GameStream; onGone?: () =
       </div>
       {!over && <SeekBar at={at * meta.segment_seconds + off} meta={meta} behind={live && !follow && at < meta.segments - 3} onSeek={seek} onLive={toLive} />}
       {why && <p className="muted small gv-why">Playing a few seconds at a time, with a short stop between, because {why}.</p>}
-    </div>
+    </>
   );
 }
 

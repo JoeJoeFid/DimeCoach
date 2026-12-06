@@ -34,6 +34,7 @@ const Icon = ({ d }: { d: string }) => (
   </svg>
 );
 const VIEW_KEY = 'pp.practicesView';
+const AFTER_UNDO = 'After the few seconds given to undo it, this cannot be undone.';
 const savedView = (): View => {
   try {
     return localStorage.getItem(VIEW_KEY) === 'calendar' ? 'calendar' : 'list';
@@ -172,7 +173,7 @@ export default function Plans({ kind }: { kind: PlanKind }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deletes]);
   // An empty plan that doubles up a filled-in one for the same day and time is left out, as on the dashboard.
-  const entries = useMemo(() => withoutDuplicateBlanks(buildSchedule((plans || []).filter((p) => !gone.has(`plan:${p.id}`)), events)), [plans, events, gone]);
+  const entries = useMemo(() => withoutDuplicateBlanks(buildSchedule((plans || []).filter((p) => !gone.has(`plan:${p.id}`)), events.filter((ev) => !gone.has(`event:${ev.id}`)))), [plans, events, gone]);
   const next = useMemo(() => nextEntry(entries, today), [entries, today]);
   const shownTemplates = templates.filter((t) => !gone.has(`plan:${t.id}`));
 
@@ -248,10 +249,19 @@ export default function Plans({ kind }: { kind: PlanKind }) {
       const copy = await api.createPlan({ team_id: teamId, from_plan_id: p.id, date: today });
       navigate(`/plans/${copy.id}`);
     });
-  const remove = (p: PlanSummary, what: string) =>
+  /** `onCalendar`: it came from the team calendar, and comes off the schedule here along with its plan. */
+  const remove = (p: PlanSummary, what: string, onCalendar = false) =>
     act(async () => {
-      if (!(await confirmDialog({ title: `Delete this ${what}?`, body: 'This cannot be undone.', confirmLabel: 'Delete', danger: true }))) return;
-      deleteLater({ key: `plan:${p.id}`, message: `Deleted the ${what}.`, run: () => api.deletePlan(p.id), done: load, failed: setError });
+      if (!(await confirmDialog({ title: `Delete this ${what}?`, body: onCalendar ? `It comes off the schedule here, with its plan. It stays on the team calendar it came from. ${AFTER_UNDO}` : 'This cannot be undone.', confirmLabel: 'Delete', danger: true }))) return;
+      deleteLater({ key: `plan:${p.id}`, message: `Deleted the ${what}.`, run: () => api.deletePlan(p.id, onCalendar), done: load, failed: setError });
+    });
+  /** Something on the team calendar with no plan yet: taken off the schedule here. */
+  const removeEvent = (e: ScheduleEntry) =>
+    act(async () => {
+      const ev = e.event!;
+      const what = e.kind === 'game' ? 'game' : e.kind === 'other' ? 'event' : 'practice';
+      if (!(await confirmDialog({ title: `Delete this ${what}?`, body: `${e.title} on ${fmtDateShort(e.date)} comes off the schedule here. It stays on the team calendar it came from. ${AFTER_UNDO}`, confirmLabel: 'Delete', danger: true }))) return;
+      deleteLater({ key: `event:${ev.id}`, message: `Deleted the ${what}.`, run: () => api.deleteEvent(teamId, ev.id), done: load, failed: setError });
     });
 
   /** Who a homework sheet is for, in words. */
@@ -289,10 +299,14 @@ export default function Plans({ kind }: { kind: PlanKind }) {
           { label: 'Share', onSelect: () => setSharing(p) },
           ...(kind === 'practice' && user.can_import ? [{ label: 'Import an old plan into it', onSelect: () => navigate(`/plans/${p.id}?import=1`) }] : []),
           { label: 'Duplicate', onSelect: () => duplicate(p) },
-          { label: 'Delete', onSelect: () => remove(p, noun), danger: true },
+          { label: 'Delete', onSelect: () => remove(p, e.kind === 'game' ? 'game' : noun, !!e.event && !e.event.official && !e.event.gone), danger: true },
         ]
       : // Nothing is written for it yet: opening it starts its plan.
-        [{ label: e.kind === 'game' ? 'Plan this game' : e.kind === 'other' ? 'Plan this event' : 'Plan this practice', onSelect: () => planEvent(e) }];
+        [
+          { label: e.kind === 'game' ? 'Plan this game' : e.kind === 'other' ? 'Plan this event' : 'Plan this practice', onSelect: () => planEvent(e) },
+          // A game set by the organization is not the team's to delete, and one the calendar dropped has its own way out, added below.
+          ...(e.event && !e.event.official && !e.event.gone ? [{ label: 'Delete', onSelect: () => removeEvent(e), danger: true }] : []),
+        ];
     // Kept as it is here because someone worked on it, while the team calendar moved on.
     const ev = e.event;
     const said = ev?.calendar_now;

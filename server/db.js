@@ -263,6 +263,8 @@ addColumn('teams', 'calendar_synced_at', "TEXT DEFAULT ''");
 addColumn('teams', 'time_zone', "TEXT DEFAULT ''");
 addColumn('events', 'touched', 'INTEGER DEFAULT 0');
 addColumn('events', 'gone', 'INTEGER DEFAULT 0');
+// Deleted from the schedule here by a coach. The row is kept so that reading the team calendar again does not bring it back.
+addColumn('events', 'hidden', 'INTEGER DEFAULT 0');
 addColumn('events', 'src_json', "TEXT DEFAULT ''");
 // A game-day plan. It is built like a practice but kept out of the dashboard's category totals.
 addColumn('plans', 'is_game', 'INTEGER DEFAULT 0');

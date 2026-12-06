@@ -805,6 +805,8 @@ export interface Playing {
   failed?: boolean;
   /** Why not, in a few words, for the page to say. */
   why?: string;
+  /** The piece it had got to when it failed: where a fresh player picks up. */
+  next?: number;
   /** How far through the piece now showing it is, from 0 to 1. */
   through?: number;
 }
@@ -899,7 +901,7 @@ export function joinedPlayer(el: HTMLVideoElement, stream: GameStream, from: num
   // An iPhone's player asks for this before it will take video fed to it.
   if (w.ManagedMediaSource) (el as HTMLVideoElement & { disableRemotePlayback: boolean }).disableRemotePlayback = true;
   el.src = url;
-  const fail = (why: string) => !st.closed && onChange({ failed: true, why });
+  const fail = (why: string) => !st.closed && onChange({ failed: true, why, next: st.next });
   /** Resolves when the player has taken what it was just given. */
   const settled = (sb: SourceBuffer) =>
     new Promise<void>((ok, no) => {

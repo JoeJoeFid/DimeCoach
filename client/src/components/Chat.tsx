@@ -396,7 +396,11 @@ function Thread({ id, me, onBack, onRead, onGone }: { id: number; me: User; onBa
     if (last?.user_id) setTyping((t) => (t[last.user_id!] ? Object.fromEntries(Object.entries(t).filter(([k]) => Number(k) !== last.user_id)) : t));
   }, [newest]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Earlier lines are being fetched: asked for once, however many times the top is reached meanwhile. */
+  const fetching = useRef(false);
   const earlier = async () => {
+    if (fetching.current) return;
+    fetching.current = true;
     const el = scroller.current;
     const before = el ? el.scrollHeight : 0;
     try {
@@ -404,9 +408,13 @@ function Thread({ id, me, onBack, onRead, onGone }: { id: number; me: User; onBa
       setMore(r.more);
       setLines((old) => [...r.messages.filter((m) => !old.some((o) => o.id === m.id)), ...old]);
       // What was being read stays where it was while the older lines go in above it.
-      requestAnimationFrame(() => el && (el.scrollTop = el.scrollHeight - before));
+      requestAnimationFrame(() => {
+        if (el) el.scrollTop = el.scrollHeight - before + el.scrollTop;
+        fetching.current = false;
+      });
     } catch (e) {
       setError((e as Error).message);
+      fetching.current = false;
     }
   };
   const grow = () => {
@@ -510,6 +518,8 @@ function Thread({ id, me, onBack, onRead, onGone }: { id: number; me: User; onBa
         onScroll={(e) => {
           const el = e.currentTarget;
           atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+          // Scrolled back near the top: the lines before these are fetched, so scrolling simply carries on into them.
+          if (more && el.scrollTop < 200) earlier();
         }}
       >
         {more && (
