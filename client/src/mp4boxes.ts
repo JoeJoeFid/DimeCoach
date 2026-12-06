@@ -96,6 +96,55 @@ export function shapeOf(init: Uint8Array): string {
   return '';
 }
 /**
+ * When a piece of a recording begins and ends, in seconds from the recording's start, read from the
+ * piece and the recording's opening part. `ends` is -1 when the piece does not say how long each of
+ * its pictures lasts, and both are when it does not say when it begins.
+ */
+export function spanOf(init: Uint8Array, fragment: Uint8Array): { begins: number; ends: number } {
+  const id = videoTrack(init);
+  let ticks = 0;
+  for (const [top, a, z] of boxesIn(init, 0, init.length)) {
+    if (top !== 'moov') continue;
+    for (const [name, ta, tz] of boxesIn(init, a, z)) {
+      if (name !== 'trak') continue;
+      let mine = false;
+      let scale = 0;
+      for (const [inner, ia, iz] of boxesIn(init, ta, tz)) {
+        if (inner === 'tkhd' && iz - ia >= 24) mine = sizeAt(init, ia + (init[ia] === 1 ? 20 : 12)) === id;
+        // How many ticks of this track's clock make a second, after two times that are twice as long in the newer form of the box.
+        if (inner === 'mdia') for (const [m, ma, mz] of boxesIn(init, ia, iz)) if (m === 'mdhd' && mz - ma >= 24) scale = sizeAt(init, ma + (init[ma] === 1 ? 20 : 12));
+      }
+      if (mine) ticks = scale;
+    }
+  }
+  const none = { begins: -1, ends: -1 };
+  if (!id || !ticks) return none;
+  for (const [top, a, z] of boxesIn(fragment, 0, fragment.length)) {
+    if (top !== 'moof') continue;
+    for (const [name, ta, tz] of boxesIn(fragment, a, z)) {
+      if (name !== 'traf') continue;
+      let track = 0;
+      let when = -1;
+      let lasts = 0;
+      let told = true;
+      for (const [inner, ia, iz] of boxesIn(fragment, ta, tz)) {
+        if (inner === 'tfhd' && iz - ia >= 8) track = sizeAt(fragment, ia + 4);
+        if (inner === 'tfdt' && iz - ia >= 8) when = fragment[ia] === 1 && iz - ia >= 12 ? sizeAt(fragment, ia + 4) * 0x100000000 + sizeAt(fragment, ia + 8) : sizeAt(fragment, ia + 4);
+        if (inner === 'trun' && iz - ia >= 8) {
+          // What is told for every picture is said by the flags: how long it lasts comes first when it is told at all.
+          const flags = sizeAt(fragment, ia) & 0xffffff;
+          if (!(flags & 0x100)) told = false;
+          const each = 4 * [0x100, 0x200, 0x400, 0x800].filter((f) => flags & f).length;
+          let at = ia + 8 + (flags & 1 ? 4 : 0) + (flags & 4 ? 4 : 0);
+          for (let k = sizeAt(fragment, ia + 4); told && k > 0 && at + 4 <= iz; k--, at += each) lasts += sizeAt(fragment, at);
+        }
+      }
+      if (track === id && when >= 0) return { begins: when / ticks, ends: told && lasts > 0 ? (when + lasts) / ticks : -1 };
+    }
+  }
+  return none;
+}
+/**
  * How many pictures one fragment of a recording holds, on the track given. A recorder that cannot
  * keep up leaves pictures out, so this falling short of what the camera gives is how a device
  * that is struggling shows.

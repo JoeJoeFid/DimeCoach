@@ -1105,6 +1105,8 @@ export interface GameStream {
   segments: number;
   segment_seconds: number;
   seconds: number;
+  /** Whether how long it runs has been taken from the video itself, not counted from its pieces. */
+  measured?: boolean;
   bytes: number;
   started_at: string;
   ended_at: string | null;
@@ -1504,7 +1506,10 @@ export const api = {
   },
   /** A small picture from the camera, to show the video by afterwards. */
   sendPoster: (id: number, picture: Blob) => fetch(`/api/streams/${id}/poster`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: picture }).then(() => {}, () => {}),
-  endStream: (id: number, keep: boolean) => req<{ ok: true; saved: boolean }>('POST', `/streams/${id}/end`, { keep }),
+  /** `seconds`: how long a video brought in from a file really runs. */
+  endStream: (id: number, keep: boolean, seconds?: number) => req<{ ok: true; saved: boolean }>('POST', `/streams/${id}/end`, { keep, seconds }),
+  /** Says how long a saved video really runs, for one saved before that was kept. */
+  streamLength: (id: number, seconds: number) => req<GameStream>('POST', `/streams/${id}/length`, { seconds }),
   deleteStream: (id: number) => req<{ ok: true }>('DELETE', `/streams/${id}`),
   streamPeople: (teamId: number) => req<{ save: boolean; people: StreamPerson[] }>('GET', `/streams/teams/${teamId}/people`),
   setStreamPerson: (teamId: number, contactId: number, b: { watch?: boolean; broadcast?: boolean }) => req<{ save: boolean; people: StreamPerson[] }>('PUT', `/streams/teams/${teamId}/people/${contactId}`, b),

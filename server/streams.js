@@ -79,6 +79,9 @@ addColumn('team_contacts', 'can_broadcast', 'INTEGER DEFAULT 0');
 addColumn('streams', 'store_key', 'TEXT');
 // How long people have spent watching a stream, a piece at a time.
 addColumn('streams', 'watch_seconds', 'INTEGER DEFAULT 0');
+// How long a piece of this video really runs, on average, in thousandths of a second: 0 until it is known. A broadcast's pieces are cut
+// by the clock, but a video brought in from a file is cut where it can be, which is often every eight seconds or so, not every four.
+addColumn('streams', 'piece_ms', 'INTEGER DEFAULT 0');
 // How the pieces are laid out, and how big the opening part of a joined one is: nothing until it has arrived.
 addColumn('streams', 'layout', "TEXT DEFAULT 'separate'");
 addColumn('streams', 'init_bytes', 'INTEGER DEFAULT 0');
@@ -306,6 +309,14 @@ function end(s, keep) {
     sweepSoon();
   }
 }
+/** Notes how long a video really runs, when what is said is believable: pieces of between one second and a minute each. */
+function setLength(s, seconds) {
+  const n = Number(seconds);
+  if (!Number.isFinite(n) || s.segments < 1) return;
+  const ms = Math.round((n * 1000) / s.segments);
+  if (ms < 1000 || ms > 60000) return;
+  run('UPDATE streams SET piece_ms=?, seconds=? WHERE id=?', ms, Math.round(n), s.id);
+}
 /** Streams whose camera went away without saying so are ended, keeping nothing. */
 function sweep(teamId) {
   for (const s of all("SELECT * FROM streams WHERE team_id=? AND status='live'", teamId)) if (Date.now() - new Date(s.last_at).getTime() > STALE_MS) end(s, false);
@@ -313,7 +324,7 @@ function sweep(teamId) {
 }
 export const streamOut = (s) => ({
   id: s.id, team_id: s.team_id, plan_id: s.plan_id, title: s.title, transport: s.transport, mime: s.mime, status: s.status, saved: !!s.saved,
-  segments: s.segments, segment_seconds: SEGMENT_SECONDS, seconds: s.seconds, bytes: s.bytes, started_at: s.started_at, ended_at: s.ended_at,
+  segments: s.segments, segment_seconds: s.piece_ms > 0 ? s.piece_ms / 1000 : SEGMENT_SECONDS, seconds: s.seconds, measured: s.piece_ms > 0, bytes: s.bytes, started_at: s.started_at, ended_at: s.ended_at,
   // How the app gets the pieces to play: from this server, or by asking it for links to where they are kept.
   watch: s.transport === 'r2' ? 'links' : 'server',
   layout: s.layout === 'joined' ? 'joined' : 'separate',
@@ -557,6 +568,8 @@ export function mountStreams(app) {
   app.post('/api/streams/:id/end', (req, res) => {
     const s = own(req, res);
     if (!s) return;
+    // A video brought in from a file says how long it really is, which the count of its pieces does not.
+    if (s.status === 'uploading') setLength(s, req.body?.seconds);
     end(s, req.body?.keep === true);
     watchers.delete(s.id);
     peaks.delete(s.id);
@@ -581,6 +594,13 @@ export function mountStreams(app) {
     return s;
   };
   const mayHave = (req, n) => !req.pieces || req.pieces.some(([from, to]) => n >= from && n <= to);
+  // How long a saved video really runs, worked out by a coach's browser from the video itself, for one saved before that was kept. Said once.
+  app.post('/api/streams/:id/length', (req, res) => {
+    const s = get("SELECT * FROM streams WHERE id=? AND status='ended' AND saved=1", Number(req.params.id));
+    if (!s || !videoRole(req.user, s.team_id)?.coach) return res.status(404).json({ error: 'This video is not available.' });
+    if (!s.piece_ms) setLength(s, req.body?.seconds);
+    res.json(streamOut(get('SELECT * FROM streams WHERE id=?', s.id)));
+  });
   app.get('/api/streams/:id', (req, res) => {
     const s = watchable(req, res);
     if (!s) return;

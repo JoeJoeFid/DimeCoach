@@ -18,7 +18,7 @@
 // and hear how it is getting on. Another way of broadcasting later would be another `Broadcaster`.
 import { api, type GameStream } from './api';
 import { QUALITIES, type Quality } from './castQuality';
-import { cutter, framesIn, shapeOf, videoTrack } from './mp4boxes';
+import { spanOf, cutter, framesIn, shapeOf, videoTrack } from './mp4boxes';
 import { Unfit, fileSource, prepareVideo } from './mp4file';
 
 /** How a broadcast is getting on: pieces that have gone out, and pieces still waiting to. */
@@ -296,7 +296,8 @@ export async function bringInVideo(
     );
     onChange({ sent: n + 1, of: video.pieces });
   }
-  return stream;
+  // How long it really runs: the pieces of a file are cut where it can be cut, and are not all a few seconds.
+  return { ...stream, seconds: video.seconds };
 }
 
 // ---------- Broadcasting ----------
@@ -706,6 +707,32 @@ export function uploadSpeed(bytes = 1_500_000, mostMs = 2000): Promise<number> {
 }
 
 // ---------- Watching ----------
+
+/**
+ * Works out how long saved videos really run, for those saved before that was kept, and tells the
+ * site. A video that is one recording from end to end says in its last piece when that piece
+ * begins, and the rest follows from how many pieces there are. Says whether any was found out, so
+ * the list can be read again. One piece of each such video is fetched, once ever.
+ */
+export async function measureStreams(streams: GameStream[]): Promise<boolean> {
+  let any = false;
+  for (const s of streams) {
+    if (s.measured || s.status !== 'ended' || s.layout !== 'joined' || (s.inits?.length ?? 0) > 1 || s.segments < 3) continue;
+    try {
+      const get = pieceFetcher(s);
+      const [init, last] = await Promise.all([get.init(0), get.piece(s.segments - 1)]);
+      if (!init || !last) continue;
+      const at = spanOf(new Uint8Array(await init.arrayBuffer()), new Uint8Array(await last.arrayBuffer()));
+      if (at.begins <= 0) continue;
+      // Where the last piece ends is how long the video runs. One that does not say is taken to run as long as the others do.
+      await api.streamLength(s.id, at.ends > at.begins ? at.ends : (at.begins * s.segments) / (s.segments - 1));
+      any = true;
+    } catch {
+      // Left as it is: asked again another time.
+    }
+  }
+  return any;
+}
 
 /** Fetches a stream's pieces to be played. Each gives null for what cannot be had, which the player steps over. */
 export interface Pieces {

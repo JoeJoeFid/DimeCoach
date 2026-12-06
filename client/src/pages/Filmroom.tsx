@@ -1,6 +1,7 @@
 // The Filmroom: a team's saved game video, the clips cut from it, and the cuts put together
 // out of clips. One list at a time; a game video opens in the editor, where clips are made.
 import { Done } from '../components/toasts';
+import { measureStreams } from '../video';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, type Film, type FilmClip, type FilmLink, type FilmPeople, type FilmReel, type FilmShare, type GameStream } from '../api';
@@ -53,7 +54,12 @@ export default function Filmroom() {
   };
   const failed = (e: unknown) => setError((e as Error).message);
   const load = useCallback(() => {
-    if (team) api.film(team.id).then(setFilm, failed);
+    if (team)
+      api.film(team.id).then((f) => {
+        setFilm(f);
+        // A video saved before its true length was kept has it worked out now, and the list is read again with it.
+        measureStreams(f.videos).then((any) => void (any && api.film(team.id).then(setFilm, () => {})));
+      }, failed);
   }, [team]);
   useEffect(() => {
     setFilm(null);

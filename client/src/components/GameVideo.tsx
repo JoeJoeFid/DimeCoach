@@ -6,7 +6,7 @@
 // server/streams.js.
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { api, type GameStream, type StreamList, type StreamPerson } from '../api';
-import { uploadSpeed, LIVE_BACK, PICKS, QUALITIES, RUNGS, STRAIN_PIECES, TEST_BYTES, TEST_MS, Stopped, strained, cannotJoin, autoStart, autoStep, autoTested, startAt, testFor, wantsTest, bringInVideo, cameraSize, joinedPlayer, openBroadcast, pieceBroadcaster, pieceFetcher, type Auto, type Bringing, type Broadcaster, type JoinedPlayer, type Quality } from '../video';
+import { measureStreams, uploadSpeed, LIVE_BACK, PICKS, QUALITIES, RUNGS, STRAIN_PIECES, TEST_BYTES, TEST_MS, Stopped, strained, cannotJoin, autoStart, autoStep, autoTested, startAt, testFor, wantsTest, bringInVideo, cameraSize, joinedPlayer, openBroadcast, pieceBroadcaster, pieceFetcher, type Auto, type Bringing, type Broadcaster, type JoinedPlayer, type Quality } from '../video';
 import { BinIcon, Modal, PlayIcon } from './bits';
 import { confirmDialog } from './dialogs';
 import { BroadcastArt, BroadcastHead } from './cx';
@@ -1220,7 +1220,7 @@ function BringIn({ teamId, planId, title, onDone }: { teamId: number; planId?: n
       );
       const shot = await picture;
       if (shot) await api.sendPoster(stream.id, shot);
-      const r = await api.endStream(stream.id, true);
+      const r = await api.endStream(stream.id, true, stream.seconds);
       j.id = 0;
       job.current = null;
       setGoing(null);
@@ -1329,7 +1329,18 @@ export default function GameVideo({ teamId, planId, title = '' }: { teamId: numb
     if (!(await confirmDialog({ title: 'Delete this video?', body: `${v.title || 'Game video'}, ${day(v.started_at)}. It is gone for good, and its ${mb(v.bytes)} is freed.`, confirmLabel: 'Delete', danger: true }))) return;
     api.deleteStream(v.id).then(load, () => {});
   };
-  const load = useCallback(() => api.streams(teamId).then(setList, (e) => setError((e as Error).message)), [teamId]);
+  const load = useCallback(
+    () =>
+      api.streams(teamId).then(
+        (l) => {
+          setList(l);
+          // A video saved before its true length was kept has it worked out now, and the list is read again with it.
+          measureStreams(l.saved).then((any) => void (any && api.streams(teamId).then(setList, () => {})));
+        },
+        (e) => setError((e as Error).message),
+      ),
+    [teamId],
+  );
   useEffect(() => {
     load();
     // Someone going live, or stopping, shows at once.
