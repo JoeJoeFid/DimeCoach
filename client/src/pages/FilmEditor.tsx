@@ -10,7 +10,7 @@ import { Field, MoreMenu } from '../components/bits';
 import { confirmDialog } from '../components/dialogs';
 import { ViewerStats } from '../components/GameVideo';
 import { CutIcon, FilmPlayer, FilmRow, ReelPlayer, Strip, TheaterButton, canClip, clock, markSeconds, scenes, stripItem, stripSeconds, useTheater, type FilmHandle, type StripItem } from '../components/Film';
-import { ClipForm } from './Filmroom';
+import { ClipForm, PlayerTags } from './Filmroom';
 
 export default function FilmEditor() {
   const { team } = useApp();
@@ -27,12 +27,16 @@ export default function FilmEditor() {
   const [draft, setDraft] = useState<{ start: FilmMark; end: FilmMark; seconds: number } | null>(null);
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
+  // The players the clip being named shows.
+  const [tagged, setTagged] = useState<number[]>([]);
   const [editing, setEditing] = useState<FilmClip | null>(null);
   // The cut being put together from this game's clips.
   const [strip, setStrip] = useState<StripItem[]>([]);
   const [stripAt, setStripAt] = useState(-1);
   const [reelTitle, setReelTitle] = useState('');
   const [saving, setSaving] = useState(false);
+  // The video is filling the screen: what a clip is called is then asked over the picture, not under it.
+  const [full, setFull] = useState(false);
   const failed = (e: unknown) => setError((e as Error).message);
   const load = useCallback(() => {
     if (team) api.film(team.id).then(setFilm, failed);
@@ -65,19 +69,18 @@ export default function FilmEditor() {
     const end = p.mark();
     if (end.n < from.mark.n || (end.n === from.mark.n && end.off <= from.mark.off + 0.2)) return setError('The clip has to end after it starts. Play on a little, then press End clip.');
     p.pause();
-    // The clip is named under the video, which a video filling the screen would hide.
-    p.leaveFull();
     // Played straight through from start to end, the player's own clock says how long. Moved in between, the marks say about how long.
     const seconds = p.moves() === from.moves ? p.time() - from.time : markSeconds(end, video) - markSeconds(from.mark, video);
     setDraft({ start: from.mark, end, seconds: Math.max(0.2, seconds) });
     setTitle(`Clip ${clips.length + 1}`);
     setNotes('');
+    setTagged([]);
     setError('');
   };
   const saveClip = async () => {
     if (!draft) return;
     try {
-      const next = await api.addClip({ stream_id: video.id, title, notes, start: draft.start, end: draft.end, seconds: draft.seconds });
+      const next = await api.addClip({ stream_id: video.id, title, notes, start: draft.start, end: draft.end, seconds: draft.seconds, player_ids: tagged });
       // The newest clip is the one just made: it goes on the end of the timeline.
       const made = next.clips.reduce((a, c) => (c.id > a.id ? c : a), next.clips[0]);
       setFilm(next);
@@ -88,6 +91,39 @@ export default function FilmEditor() {
       failed(e);
     }
   };
+  /** The title and notes of the clip just marked, to save it. `over`: laid over the picture. */
+  const clipForm = (over: boolean) =>
+    draft && (
+                <form
+                  className={`card film-form ${over ? 'film-pop-card' : ''}`}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    saveClip();
+                  }}
+                >
+                  <h2>
+                    New clip <span className="muted small">{clock(markSeconds(draft.start, video))} to {clock(markSeconds(draft.end, video))} · {clock(draft.seconds)} long</span>
+                  </h2>
+                  <Field label="Title">
+                    <input className="input" value={title} maxLength={120} autoFocus onFocus={(e) => e.target.select()} onChange={(e) => setTitle(e.target.value)} />
+                  </Field>
+                  <Field label="Notes">
+                    <textarea className="input" rows={3} value={notes} maxLength={2000} placeholder="What to look for. These can be shown over the clip in a cut." onChange={(e) => setNotes(e.target.value)} />
+                  </Field>
+                  <PlayerTags teamId={team.id} value={tagged} onChange={setTagged} />
+                  <div className="gv-actions">
+                    <button type="submit" className="btn primary" disabled={!title.trim()}>
+                      Save clip
+                    </button>
+                    <button type="button" className="btn" onClick={() => player.current?.play(draft.start, draft.end)}>
+                      Play it
+                    </button>
+                    <button type="button" className="btn" onClick={() => (setDraft(null), setFrom(null))}>
+                      Discard
+                    </button>
+                  </div>
+                </form>
+    );
   const removeClip = async (c: FilmClip) => {
     if (!(await confirmDialog({ title: `Delete the clip "${c.title}"?`, body: `It was cut from ${video.title || 'this game video'}, which is not touched.`, confirmLabel: 'Delete clip', danger: true }))) return;
     if (now === c.id) setNow('video');
@@ -163,8 +199,10 @@ export default function FilmEditor() {
                 <FilmPlayer
                   ref={player}
                   stream={video}
+                  onFull={setFull}
                   overlay={
                     <>
+                      {draft && full && <div className="film-pop">{clipForm(true)}</div>}
                       {from && !draft && (
                         <>
                           <span className="film-clip-edge" aria-hidden="true" />
@@ -200,34 +238,8 @@ export default function FilmEditor() {
               {!cuttable ? (
                 <p className="muted small">This video was recorded in separate pieces, the older way, so it can be watched here but not cut into clips. Video broadcast from now on can be.</p>
               ) : draft ? (
-                <form
-                  className="card film-form"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    saveClip();
-                  }}
-                >
-                  <h2>
-                    New clip <span className="muted small">{clock(markSeconds(draft.start, video))} to {clock(markSeconds(draft.end, video))} · {clock(draft.seconds)} long</span>
-                  </h2>
-                  <Field label="Title">
-                    <input className="input" value={title} maxLength={120} autoFocus onFocus={(e) => e.target.select()} onChange={(e) => setTitle(e.target.value)} />
-                  </Field>
-                  <Field label="Notes">
-                    <textarea className="input" rows={3} value={notes} maxLength={2000} placeholder="What to look for. These can be shown over the clip in a cut." onChange={(e) => setNotes(e.target.value)} />
-                  </Field>
-                  <div className="gv-actions">
-                    <button type="submit" className="btn primary" disabled={!title.trim()}>
-                      Save clip
-                    </button>
-                    <button type="button" className="btn" onClick={() => player.current?.play(draft.start, draft.end)}>
-                      Play it
-                    </button>
-                    <button type="button" className="btn" onClick={() => (setDraft(null), setFrom(null))}>
-                      Discard
-                    </button>
-                  </div>
-                </form>
+                // With the video filling the screen it is asked over the picture, and here otherwise.
+                !full && clipForm(false)
               ) : (
                 <div className="gv-actions film-cut">
                   <button type="button" className="btn" onClick={() => player.current?.nudge(-5)} aria-label="Back 5 seconds">

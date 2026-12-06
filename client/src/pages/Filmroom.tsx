@@ -473,7 +473,40 @@ function ShareLinks({ teamId, what, onCameIn }: { teamId: number; what: Shared; 
 }
 
 /** A clip's title and notes, to change. */
+/**
+ * The players a clip shows, chosen by name. A clip tagged to a player is on that player's page. Nothing
+ * shows for a team with no players listed.
+ */
+export function PlayerTags({ teamId, value, onChange }: { teamId: number; value: number[]; onChange: (ids: number[]) => void }) {
+  const [players, setPlayers] = useState<{ id: number; name: string; number?: string }[]>([]);
+  useEffect(() => {
+    let gone = false;
+    api.players(teamId).then((list) => !gone && setPlayers(list), () => {});
+    return () => {
+      gone = true;
+    };
+  }, [teamId]);
+  if (players.length === 0) return null;
+  return (
+    <div className="field film-tags" role="group" aria-label="Players in this clip">
+      <span className="field-label">Players in this clip</span>
+      <div className="film-tags-list">
+        {players.map((p) => {
+          const on = value.includes(p.id);
+          return (
+            <button key={p.id} type="button" className={on ? 'on' : ''} aria-pressed={on} onClick={() => onChange(on ? value.filter((id) => id !== p.id) : [...value, p.id])}>
+              {p.number ? `#${p.number} ` : ''}
+              {p.name}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 export function ClipForm({ clip, onClose, onSaved }: { clip: FilmClip; onClose: () => void; onSaved: (film: Film) => void }) {
+  const { team } = useApp();
+  const [tagged, setTagged] = useState<number[]>(clip.player_ids ?? []);
   const [title, setTitle] = useState(clip.title);
   const [notes, setNotes] = useState(clip.notes);
   const [error, setError] = useState('');
@@ -482,7 +515,7 @@ export function ClipForm({ clip, onClose, onSaved }: { clip: FilmClip; onClose: 
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          api.saveClip(clip.id, { title, notes }).then(onSaved, (err) => setError((err as Error).message));
+          api.saveClip(clip.id, { title, notes, player_ids: tagged }).then(onSaved, (err) => setError((err as Error).message));
         }}
       >
         <Field label="Title">
@@ -491,6 +524,7 @@ export function ClipForm({ clip, onClose, onSaved }: { clip: FilmClip; onClose: 
         <Field label="Notes">
           <textarea className="input" rows={4} value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />
         </Field>
+        {team && <PlayerTags teamId={team.id} value={tagged} onChange={setTagged} />}
         {error && <p className="error">{error}</p>}
         <div className="modal-actions">
           <button type="button" className="btn" onClick={onClose}>

@@ -653,6 +653,39 @@ export function PlayButtons({ video, playing, onToggle }: { video: RefObject<HTM
   useEffect(() => {
     if (video.current) video.current.muted = muted;
   }, [muted, video]);
+  // The space bar plays and pauses, as it does everywhere video is watched: with the player in hand (anything in it pressed last),
+  // or with nothing on the page in hand at all. Not while typing, and not while a question is being asked over the page.
+  const toggle = useRef(onToggle);
+  toggle.current = onToggle;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== ' ' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !toggle.current) return;
+      const el = video.current;
+      const frame = el?.closest('.gv-player');
+      const on = e.target as HTMLElement | null;
+      if (!el || !frame || !on) return;
+      const mine = frame.contains(on);
+      // With nothing in hand it goes to the first player on the page, so two never answer at once.
+      const loose = (on === document.body || on === document.documentElement) && document.querySelector('.gv-player video') === el;
+      if (!mine && !loose) return;
+      if (on.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(on.tagName) && (on as HTMLInputElement).type !== 'range') return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]') && !frame.closest('[role="dialog"], [role="alertdialog"]')) return;
+      // A button in the player that has just been pressed would otherwise be pressed again by the space bar.
+      e.preventDefault();
+      toggle.current();
+    };
+    const up = (e: KeyboardEvent) => {
+      // A button acts when the space bar is let go: stopped here, for one inside the player, so it is not pressed as well.
+      const on = e.target as HTMLElement | null;
+      if (e.key === ' ' && on?.tagName === 'BUTTON' && video.current?.closest('.gv-player')?.contains(on)) e.preventDefault();
+    };
+    document.addEventListener('keydown', key);
+    document.addEventListener('keyup', up);
+    return () => {
+      document.removeEventListener('keydown', key);
+      document.removeEventListener('keyup', up);
+    };
+  }, [video]);
   const icon = { viewBox: '0 0 24 24', width: 20, height: 20, 'aria-hidden': true } as const;
   return (
     <div className="gv-over">
@@ -731,9 +764,13 @@ export function FullButton({ full, onClick }: { full: boolean; onClick: () => vo
 }
 
 /**
- * The slider of a bar for moving through a video, a second to a step, with the time it is at
- * before it. While it is being dragged it shows where it is held, and the video is only moved
- * once the hand rests: moving it at every step would fetch video nobody watches.
+ * The slider of a bar for moving through a video, with the time it is at before it. While it is
+ * being dragged it shows where it is held, and the video is only moved once the hand rests: moving
+ * it at every step would fetch video nobody watches.
+ *
+ * A long video on a short bar is many seconds to the width of a finger, so the bar alone cannot be
+ * exact. Once it is held, sliding away from it, up or down, makes the same sideways movement count
+ * for less: a quarter, then a twentieth. With the keys, an arrow is a second and Shift with it a tenth.
  */
 export function SeekInput({ value, max, label, say, onSeek, loaded }: { value: number; max: number; label: string; say: (seconds: number) => string; onSeek: (seconds: number) => void; /** How far the video is loaded and ready, in seconds from its start: shown fainter on the bar, past where it is. */ loaded?: number }) {
   const [held, setHeld] = useState<number | null>(null);
@@ -751,20 +788,69 @@ export function SeekInput({ value, max, label, say, onSeek, loaded }: { value: n
   };
   const shown = held ?? Math.min(value, max);
   const share = (n: number) => `${max > 0 ? Math.max(0, Math.min(100, (n / max) * 100)) : 0}%`;
+  const within = (v: number) => Math.round(Math.max(0, Math.min(v, max)) * 10) / 10;
+  const input = useRef<HTMLInputElement>(null);
+  // Held: where the hand was last, where the bar is, and how much sideways movement counts for just now.
+  const hold = useRef<{ x: number; mid: number; width: number; v: number } | null>(null);
+  const [rate, setRate] = useState<number | null>(null);
+  const down = (e: React.PointerEvent<HTMLSpanElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    if (r.width <= 0 || max <= 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    input.current?.focus({ preventScroll: true });
+    const v = within(((e.clientX - r.left) / r.width) * max);
+    hold.current = { x: e.clientX, mid: r.top + r.height / 2, width: r.width, v };
+    setRate(1);
+    change(v);
+  };
+  const move = (e: React.PointerEvent<HTMLSpanElement>) => {
+    const h = hold.current;
+    if (!h) return;
+    const away = Math.abs(e.clientY - h.mid);
+    const now = away < 50 ? 1 : away < 120 ? 0.25 : 0.05;
+    // Kept in full, and rounded only to show: a slow drag is many movements too small to count one at a time.
+    h.v = Math.max(0, Math.min(h.v + (e.clientX - h.x) * (max / h.width) * now, max));
+    h.x = e.clientX;
+    setRate(now);
+    change(within(h.v));
+  };
+  const up = () => {
+    hold.current = null;
+    setRate(null);
+  };
+  const keys = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    const by = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0;
+    if (!by) return;
+    e.preventDefault();
+    change(within(shown + by * (e.shiftKey ? 0.1 : 1)));
+  };
   return (
     <>
       <span className="muted small">{say(shown)}</span>
-      <input
-        type="range"
-        className="gv-range"
-        min={0}
-        max={max}
-        step={1}
-        value={shown}
-        aria-label={label}
-        style={{ '--played': share(shown), '--loaded': share(Math.max(shown, held === null ? (loaded ?? 0) : 0)) } as React.CSSProperties}
-        onChange={(e) => change(Number(e.target.value))}
-      />
+      <span className="gv-scrub">
+        <input
+          ref={input}
+          type="range"
+          className="gv-range"
+          min={0}
+          max={max}
+          step={0.1}
+          value={shown}
+          aria-label={label}
+          style={{ '--played': share(shown), '--loaded': share(Math.max(shown, held === null ? (loaded ?? 0) : 0)) } as React.CSSProperties}
+          onChange={(e) => change(Number(e.target.value))}
+          onKeyDown={keys}
+        />
+        {/* What the hand holds: laid over the bar, and taller than it, so it is easy to take hold of. */}
+        <span className="gv-scrub-pad" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
+        {rate !== null && (
+          <span className="gv-scrub-tip" aria-hidden="true">
+            {rate === 1 ? 'Slide up or down for finer control' : rate === 0.25 ? 'Fine · quarter speed' : 'Very fine · 1/20 speed'}
+          </span>
+        )}
+      </span>
     </>
   );
 }

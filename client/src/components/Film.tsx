@@ -75,6 +75,8 @@ interface FilmPlayerProps {
   autoPlay?: boolean;
   /** Shown over the picture. */
   overlay?: ReactNode;
+  /** Told when it starts and stops filling the screen. */
+  onFull?: (full: boolean) => void;
   onAt?: (at: FilmMark) => void;
   /** It has been set playing, by a press or by itself. */
   onPlay?: () => void;
@@ -85,10 +87,11 @@ interface FilmPlayerProps {
  * way, in separate pieces, or a browser that cannot play joined video as one, gets the ordinary
  * player: it can be watched, but not started and stopped at exact moments.
  */
-export const FilmPlayer = forwardRef<FilmHandle, FilmPlayerProps>(function FilmPlayer({ stream, start, end, autoPlay, overlay, onAt, onPlay, onEnded }, ref) {
+export const FilmPlayer = forwardRef<FilmHandle, FilmPlayerProps>(function FilmPlayer({ stream, start, end, autoPlay, overlay, onFull, onAt, onPlay, onEnded }, ref) {
   const video = useRef<HTMLVideoElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const [full, toggleFull] = useFullScreen(frame, video);
+  useEffect(() => onFull?.(full), [full]); // eslint-disable-line react-hooks/exhaustive-deps
   // What is being played: from a mark, to a mark when it is a clip.
   const [range, setRange] = useState<{ from: FilmMark; end?: FilmMark }>({ from: start ?? { n: 0, off: 0 }, end });
   const [at, setAt] = useState<FilmMark>(range.from);

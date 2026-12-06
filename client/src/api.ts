@@ -1134,6 +1134,8 @@ export interface FilmClip {
   start: FilmMark;
   end: FilmMark;
   seconds: number;
+  /** The players it is tagged to: it shows on each one's page. */
+  player_ids?: number[];
   created_at: string;
   by: string;
 }
@@ -1471,8 +1473,8 @@ export const api = {
   /** What has been shared with the person signed in, from one team. */
   sharedFilm: (teamId: number) => req<SharedFilm[]>('GET', `/family/film?team_id=${teamId}`),
   watchedShare: (id: number) => req<{ ok: true }>('POST', `/family/film/${id}/watched`),
-  addClip: (b: { stream_id: number; title: string; notes: string; start: FilmMark; end: FilmMark; seconds: number }) => req<Film>('POST', '/film/clips', b),
-  saveClip: (id: number, b: { title: string; notes: string }) => req<Film>('PUT', `/film/clips/${id}`, b),
+  addClip: (b: { stream_id: number; title: string; notes: string; start: FilmMark; end: FilmMark; seconds: number; player_ids?: number[] }) => req<Film>('POST', '/film/clips', b),
+  saveClip: (id: number, b: { title: string; notes: string; player_ids?: number[] }) => req<Film>('PUT', `/film/clips/${id}`, b),
   deleteClip: (id: number) => req<Film>('DELETE', `/film/clips/${id}`),
   addReel: (b: { team_id: number; title: string; notes: string; items: FilmItem[]; pause_seconds?: number; pause_notes?: boolean }) => req<Film & { id: number }>('POST', '/film/reels', b),
   saveReel: (id: number, b: { title: string; notes: string; items: FilmItem[]; pause_seconds?: number; pause_notes?: boolean }) => req<Film & { id: number }>('PUT', `/film/reels/${id}`, b),

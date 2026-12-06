@@ -30837,3 +30837,80 @@ body {
 .film-player.fill .film-full-cut {
   display: flex;
 }
+
+/* Naming a clip over the picture, while the video fills the screen. */
+.film-pop {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 0.55);
+  overflow: auto;
+}
+.film-pop .film-pop-card {
+  width: min(480px, 100%);
+  margin: 0;
+  text-align: left;
+}
+
+/* ---------- The bar under a video: held, and moved finely ---------- */
+.gv-scrub {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.gv-scrub .gv-range {
+  width: 100%;
+}
+/* Taller than the bar it lies over. The page is not scrolled by a finger on it, in any direction, or sliding away for finer control would scroll it. */
+.gv-scrub-pad {
+  position: absolute;
+  inset: -12px 0;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.gv-scrub-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 14px);
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.78);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 650;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ---------- Filmroom: the players a clip shows ---------- */
+.film-tags-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 132px;
+  overflow: auto;
+}
+.film-tags-list button {
+  min-height: 34px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+.film-tags-list button.on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 650;
+}

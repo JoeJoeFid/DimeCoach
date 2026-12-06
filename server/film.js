@@ -100,8 +100,20 @@ const whole = (v) => (Number.isInteger(Number(v)) && Number(v) >= 0 ? Number(v) 
 const part = (v) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.round(Number(v) * 1000) / 1000 : 0);
 /** A team's saved game videos, newest first. */
 const videosOf = (teamId) => all("SELECT * FROM streams WHERE team_id=? AND status='ended' AND saved=1 ORDER BY id DESC", teamId);
+/**
+ * Says which players a clip shows. It is the same tag made from a player's own page (player_videos, in profiles.js), so a
+ * clip tagged here shows on that player's page, and one tagged there shows here. Only players of the clip's team count.
+ */
+function tagClip(teamId, clipId, userId, ids) {
+  if (!Array.isArray(ids)) return;
+  const roster = new Set(all('SELECT id FROM players WHERE team_id=?', teamId).map((p) => p.id));
+  const want = new Set(ids.map(Number).filter((n) => roster.has(n)));
+  for (const row of all("SELECT id, player_id FROM player_videos WHERE team_id=? AND kind='clip' AND ref=?", teamId, String(clipId))) if (!want.has(row.player_id)) run('DELETE FROM player_videos WHERE id=?', row.id);
+  for (const pid of want) run("INSERT OR IGNORE INTO player_videos (team_id, player_id, user_id, kind, ref, created_at) VALUES (?,?,?,'clip',?,?)", teamId, pid, userId, String(clipId), nowIso());
+}
 const clipOut = (c) => ({
   id: c.id, stream_id: c.stream_id, title: c.title, notes: c.notes,
+  player_ids: all("SELECT player_id FROM player_videos WHERE team_id=? AND kind='clip' AND ref=? ORDER BY player_id", c.team_id, String(c.id)).map((r) => r.player_id),
   start: { n: c.start_n, off: c.start_off }, end: { n: c.end_n, off: c.end_off }, seconds: c.seconds,
   created_at: c.created_at, by: get('SELECT name FROM users WHERE id=?', c.user_id)?.name || '',
 });
@@ -367,10 +379,11 @@ export function mountFilm(app) {
     if (sn === null || en === null || en >= s.segments || en < sn || (en === sn && eo <= so)) return res.status(400).json({ error: 'A clip ends after it starts, inside the video.' });
     const title = str(req.body.title, 120).trim();
     if (!title) return res.status(400).json({ error: 'Give the clip a title.' });
-    run(
+    const made = run(
       'INSERT INTO film_clips (team_id, stream_id, user_id, title, notes, start_n, start_off, end_n, end_off, seconds, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
       team.id, s.id, req.user.id, title, str(req.body.notes, 2000).trim(), sn, so, en, eo, Math.max(0, Math.min(part(req.body.seconds), s.seconds + 60)), nowIso(),
     );
+    tagClip(team.id, Number(made.lastInsertRowid), req.user.id, req.body.player_ids);
     res.json(filmOf(team.id));
   });
   const clipOf = (req, res) => {
@@ -383,12 +396,15 @@ export function mountFilm(app) {
     const title = str(req.body.title, 120).trim();
     if (!title) return res.status(400).json({ error: 'Give the clip a title.' });
     run('UPDATE film_clips SET title=?, notes=? WHERE id=?', title, str(req.body.notes, 2000).trim(), c.id);
+    // Left as they are when a save does not say.
+    tagClip(c.team_id, c.id, req.user.id, req.body.player_ids);
     res.json(filmOf(c.team_id));
   });
   app.delete('/api/film/clips/:id', (req, res) => {
     const c = clipOf(req, res);
     if (!c) return;
     run('DELETE FROM film_clips WHERE id=?', c.id);
+    run("DELETE FROM player_videos WHERE team_id=? AND kind='clip' AND ref=?", c.team_id, String(c.id));
     res.json(filmOf(c.team_id));
   });
 
