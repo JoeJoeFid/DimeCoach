@@ -64,6 +64,8 @@ export interface FilmHandle {
   pause: () => void;
   /** Back or forward a few seconds, as far as what is loaded allows. */
   nudge: (seconds: number) => void;
+  /** Comes back from filling the screen, if it is. */
+  leaveFull: () => void;
 }
 interface FilmPlayerProps {
   stream: GameStream;
@@ -154,6 +156,7 @@ export const FilmPlayer = forwardRef<FilmHandle, FilmPlayerProps>(function FilmP
       if (!el || el.buffered.length === 0) return;
       el.currentTime = Math.min(Math.max(el.currentTime + seconds, el.buffered.start(0)), el.buffered.end(el.buffered.length - 1) - 0.05);
     },
+    leaveFull: () => full && toggleFull(),
   }));
   if (plain) return <StreamPlayer stream={stream} />;
   const toggle = () => {

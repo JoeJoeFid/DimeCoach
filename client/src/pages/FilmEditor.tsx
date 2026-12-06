@@ -65,6 +65,8 @@ export default function FilmEditor() {
     const end = p.mark();
     if (end.n < from.mark.n || (end.n === from.mark.n && end.off <= from.mark.off + 0.2)) return setError('The clip has to end after it starts. Play on a little, then press End clip.');
     p.pause();
+    // The clip is named under the video, which a video filling the screen would hide.
+    p.leaveFull();
     // Played straight through from start to end, the player's own clock says how long. Moved in between, the marks say about how long.
     const seconds = p.moves() === from.moves ? p.time() - from.time : markSeconds(end, video) - markSeconds(from.mark, video);
     setDraft({ start: from.mark, end, seconds: Math.max(0.2, seconds) });
@@ -157,13 +159,43 @@ export default function FilmEditor() {
             <>
               {/* While a clip is being made the video is outlined and says so, until the clip is ended or given up. */}
               <div className={`film-stage ${from && !draft ? 'clipping' : ''}`}>
-                {from && !draft && (
-                  <span className="film-clipping" role="status">
-                    <span className="film-clipping-dot" aria-hidden="true" />
-                    Clipping · from {clock(markSeconds(from.mark, video))}
-                  </span>
-                )}
-                <FilmPlayer ref={player} stream={video} />
+                {/* All of it is drawn on the picture itself, so it is still there when the video fills the screen: the edge and the words while a clip is being made, and the buttons that start and end one. */}
+                <FilmPlayer
+                  ref={player}
+                  stream={video}
+                  overlay={
+                    <>
+                      {from && !draft && (
+                        <>
+                          <span className="film-clip-edge" aria-hidden="true" />
+                          <span className="film-clipping" role="status">
+                            <span className="film-clipping-dot" aria-hidden="true" />
+                            Clipping · from {clock(markSeconds(from.mark, video))}
+                          </span>
+                        </>
+                      )}
+                      {cuttable && !draft && (
+                        <span className="film-full-cut">
+                          {error && <span className="film-full-note">{error}</span>}
+                          {from ? (
+                            <>
+                              <button type="button" className="gv-ob text film-full-go" onClick={endClip}>
+                                End clip
+                              </button>
+                              <button type="button" className="gv-ob text" onClick={() => setFrom(null)}>
+                                Cancel
+                              </button>
+                            </>
+                          ) : (
+                            <button type="button" className="gv-ob text film-full-go" onClick={startClip}>
+                              Start clip
+                            </button>
+                          )}
+                        </span>
+                      )}
+                    </>
+                  }
+                />
               </div>
               {!cuttable ? (
                 <p className="muted small">This video was recorded in separate pieces, the older way, so it can be watched here but not cut into clips. Video broadcast from now on can be.</p>

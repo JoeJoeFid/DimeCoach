@@ -30775,3 +30775,65 @@ body {
 .ps-meta .ps-video:hover {
   text-decoration: underline;
 }
+
+/* ---------- Filmroom: cutting a clip while the video fills the screen ---------- */
+/* The edge of the picture while a clip is being made, drawn on the picture so it is there full screen too. */
+.film-clip-edge {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border: 4px solid var(--accent);
+  border-radius: inherit;
+  pointer-events: none;
+  animation: film-clip-edge 1.4s ease-in-out infinite;
+}
+@keyframes film-clip-edge {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .film-clip-edge {
+    animation: none;
+  }
+}
+/* The edge is on the picture now, so the line that went around the outside is not drawn as well. */
+.film-stage.clipping {
+  outline: none;
+}
+/* Start and End clip on the picture: only while it fills the screen, since they sit under the video otherwise. */
+.film-full-cut {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  z-index: 3;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 200px);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.film-full-go {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.film-full-note {
+  flex-basis: 100%;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.7);
+  color: #fff;
+  font-size: 0.82rem;
+  text-align: center;
+}
+.film-player:fullscreen .film-full-cut {
+  display: flex;
+}
+.film-player:-webkit-full-screen .film-full-cut {
+  display: flex;
+}
+.film-player.fill .film-full-cut {
+  display: flex;
+}
