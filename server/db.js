@@ -268,6 +268,8 @@ addColumn('events', 'hidden', 'INTEGER DEFAULT 0');
 addColumn('events', 'src_json', "TEXT DEFAULT ''");
 // A game-day plan. It is built like a practice but kept out of the dashboard's category totals.
 addColumn('plans', 'is_game', 'INTEGER DEFAULT 0');
+// The calendar event a plan was made for, by the event's own name on its calendar. It holds whatever the plan's title or day is changed to.
+addColumn('plans', 'event_uid', "TEXT DEFAULT ''");
 // The coach's own jottings for a plan, and whether they go on the printed sheet.
 addColumn('plans', 'notes', "TEXT DEFAULT ''");
 addColumn('plans', 'print_notes', 'INTEGER DEFAULT 1');

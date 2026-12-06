@@ -29,9 +29,11 @@ export function buildSchedule(plans: Plan[], events: ScheduleEvent[]): ScheduleE
   const filledFirst = [...list].sort((a, b) => Number(planFilled(b.plan!)) - Number(planFilled(a.plan!)));
   for (const ev of events) {
     // A game only pairs with a plan made for it (same title), so a practice on game day stays separate.
+    // A plan made for this event is its plan, whatever it has since been renamed or moved to. One made before plans remembered their event goes by day and title.
     const planned =
-      filledFirst.find((e) => e.plan && e.date === ev.date && !e.event && (e.title === ev.title || e.title === ev.full_title)) ||
-      (ev.kind !== 'game' ? filledFirst.find((e) => e.plan && e.date === ev.date && !e.event) : undefined);
+      (ev.uid ? list.find((e) => e.plan?.event_uid === ev.uid && !e.event) : undefined) ||
+      filledFirst.find((e) => e.plan && !e.plan.event_uid && e.date === ev.date && !e.event && (e.title === ev.title || e.title === ev.full_title)) ||
+      (ev.kind !== 'game' ? filledFirst.find((e) => e.plan && !e.plan.event_uid && e.date === ev.date && !e.event) : undefined);
     if (planned) planned.event = ev;
     else list.push({ key: `e${ev.id}`, date: ev.date, time: ev.start_time, kind: ev.kind, title: ev.title, location: ev.location, event: ev });
   }
@@ -49,7 +51,8 @@ export const isStrayBlank = (e: ScheduleEntry, today: string) => !!e.plan && !pl
  * time, so one practice never shows as two cards.
  */
 export function withoutDuplicateBlanks(entries: ScheduleEntry[]): ScheduleEntry[] {
-  const twin = (a: ScheduleEntry, b: ScheduleEntry) => a !== b && !!b.plan && a.date === b.date && a.kind === b.kind && a.time === b.time;
+  // Two that each have a calendar event of their own are two things on the calendar, not one shown twice.
+  const twin = (a: ScheduleEntry, b: ScheduleEntry) => a !== b && !!b.plan && a.date === b.date && a.kind === b.kind && a.time === b.time && !(a.event && b.event);
   return entries.filter((e, i) => {
     if (!e.plan || planFilled(e.plan)) return true;
     // Keep one of several blanks: the one linked to the calendar, else the first.

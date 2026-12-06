@@ -416,20 +416,22 @@ function scheduleOf(team, can) {
   // parent is told the same day, time and place the coach sees. A calendar event that has a practice
   // written for it shows once, as that practice, with the practice's time.
   const list = all(
-    "SELECT p.id, p.title, p.date, p.start_time, p.location, p.is_game, p.game_json, (SELECT COUNT(*) FROM plan_items WHERE plan_id=p.id) AS items FROM plans p WHERE p.team_id=? AND p.kind='practice' AND p.is_template=0 AND p.date>=? AND p.date<>''",
+    "SELECT p.id, p.title, p.date, p.start_time, p.location, p.is_game, p.game_json, p.event_uid, (SELECT COUNT(*) FROM plan_items WHERE plan_id=p.id) AS items FROM plans p WHERE p.team_id=? AND p.kind='practice' AND p.is_template=0 AND p.date>=? AND p.date<>''",
     team.id, from,
   ).map((p) => ({
     // A practice the coach has planned ends when its last part does, as the coach's own schedule shows it.
     key: `p${p.id}`, kind: p.is_game ? 'game' : 'practice', title: p.title || 'Practice', date: p.date, start_time: p.start_time || '', end_time: !p.is_game && p.items > 0 && planLength(p.id) > 0 ? clockAfter(p.start_time, planLength(p.id)) : '', location: p.location || '',
-    plan: p.id, filled: p.items > 0 || (!!p.is_game && String(p.game_json || '').length > 2), event: false, alt: '', info: p.is_game ? gameInfo(p.game_json) : null,
+    plan: p.id, uid: p.event_uid || '', filled: p.items > 0 || (!!p.is_game && String(p.game_json || '').length > 2), event: false, alt: '', info: p.is_game ? gameInfo(p.game_json) : null,
   }));
   const filledFirst = [...list].sort((x, y) => Number(y.filled) - Number(x.filled));
   for (const ev of all('SELECT * FROM events WHERE team_id=? AND gone=0 AND hidden=0 AND date>=? ORDER BY date, start_time, id', team.id, from)) {
     const short = withoutOpening(ev.title, opening);
     // A game only pairs with a plan made for it (same title), so a practice on game day stays separate.
+    // A plan made for this event is its plan, whatever it has been renamed or moved to. One made before plans remembered that goes by day and title.
     const planned =
-      filledFirst.find((e) => e.date === ev.date && !e.event && (e.title === short || e.title === ev.title)) ||
-      (ev.kind !== 'game' ? filledFirst.find((e) => e.date === ev.date && !e.event) : undefined);
+      list.find((e) => e.uid && e.uid === ev.uid && !e.event) ||
+      filledFirst.find((e) => !e.uid && e.date === ev.date && !e.event && (e.title === short || e.title === ev.title)) ||
+      (ev.kind !== 'game' ? filledFirst.find((e) => !e.uid && e.date === ev.date && !e.event) : undefined);
     if (planned) {
       planned.event = true;
       planned.alt = `e${ev.id}`;
@@ -447,7 +449,7 @@ function scheduleOf(team, can) {
     // A blank practice for today or earlier that is not on the calendar was started and left. It is not a real practice.
     .filter((e) => e.filled || e.event || e.date > today)
     .sort((x, y) => x.date.localeCompare(y.date) || x.start_time.localeCompare(y.start_time))
-    .map(({ plan, filled: _filled, event: _event, ...d }) => ({ ...d, plan }))
+    .map(({ plan, filled: _filled, event: _event, uid: _uid, ...d }) => ({ ...d, plan }))
     .map((d) => {
       // Without the details, a game is only a game on its day.
       if (d.kind === 'game' && !can.games) return { key: d.key, alt: d.alt, kind: d.kind, title: 'Game', date: d.date, start_time: '', end_time: '', location: '', summary: null, info: null };

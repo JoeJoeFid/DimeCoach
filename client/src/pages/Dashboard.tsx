@@ -160,7 +160,7 @@ function useGames(team: Team, plans: Plan[]) {
     setBusy(e.key);
     setError('');
     try {
-      const p = await api.createPlan({ team_id: team.id, kind: 'practice', title: e.title, is_game: true, date: e.date, start_time: e.time || undefined, location: e.location });
+      const p = await api.createPlan({ team_id: team.id, kind: 'practice', title: e.title, is_game: true, date: e.date, start_time: e.time || undefined, location: e.location, event_id: e.event?.id });
       navigate(`/plans/${p.id}?view=video`);
     } catch (err) {
       setError((err as Error).message);

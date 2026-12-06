@@ -271,6 +271,7 @@ const calendarFail = (res, e) => {
  */
 const eventTouched = (ev, opening = '') =>
   !!ev.touched ||
+  !!get("SELECT 1 FROM plans WHERE team_id=? AND event_uid=? AND is_template=0 LIMIT 1", ev.team_id, ev.uid) ||
   !!get(
     "SELECT 1 FROM plans WHERE team_id=? AND date=? AND is_template=0 AND kind='practice' AND (title=? OR title=? OR ?<>'game') LIMIT 1",
     ev.team_id, ev.date, ev.title, withoutOpening(ev.title, opening), ev.kind,
@@ -333,6 +334,22 @@ async function syncCalendar(team) {
   });
   return events.length;
 }
+// Done once: plans made before a plan remembered its calendar event are tied to the one the schedule showed them with,
+// the same day and the same title, or for a practice the only plan that day. After this a plan keeps its event however it is edited.
+if (!get("SELECT 1 AS ok FROM system_settings WHERE key='plans_tied_to_events'")) {
+  tx(() => {
+    const openings = new Map();
+    for (const ev of all('SELECT * FROM events WHERE hidden=0 ORDER BY team_id, date, start_time, id')) {
+      if (get("SELECT 1 FROM plans WHERE team_id=? AND event_uid=? LIMIT 1", ev.team_id, ev.uid)) continue;
+      if (!openings.has(ev.team_id)) openings.set(ev.team_id, teamOpening(ev.team_id));
+      const free = all("SELECT id, title, is_game FROM plans WHERE team_id=? AND date=? AND is_template=0 AND kind='practice' AND COALESCE(event_uid, '')='' ORDER BY id", ev.team_id, ev.date);
+      const loose = free.filter((p) => !p.is_game);
+      const plan = free.find((p) => p.title === ev.title || p.title === withoutOpening(ev.title, openings.get(ev.team_id))) || (ev.kind !== 'game' && loose.length === 1 ? loose[0] : null);
+      if (plan) run('UPDATE plans SET event_uid=? WHERE id=?', ev.uid, plan.id);
+    }
+    run("INSERT INTO system_settings (key, value) VALUES ('plans_tied_to_events', '1')");
+  });
+}
 /** An event as the schedule shows it, with what the team calendar now says when that differs from what is kept here. */
 function eventOut(ev, opening = teamOpening(ev.team_id)) {
   let now = null;
@@ -344,7 +361,7 @@ function eventOut(ev, opening = teamOpening(ev.team_id)) {
   }
   return {
     // The title is shown without the team's name in front. The full one is kept for matching plans made before.
-    id: ev.id, kind: ev.kind, title: withoutOpening(ev.title, opening), full_title: ev.title, date: ev.date, start_time: ev.start_time, end_time: ev.end_time, location: ev.location, notes: ev.notes,
+    id: ev.id, uid: ev.uid, kind: ev.kind, title: withoutOpening(ev.title, opening), full_title: ev.title, date: ev.date, start_time: ev.start_time, end_time: ev.end_time, location: ev.location, notes: ev.notes,
     official: String(ev.uid).startsWith('league-') ? 1 : 0, gone: !!ev.gone, calendar_now: now,
     // A game set by the team's organization: its score so far, and whether this team's coaches can submit one.
     league: String(ev.uid).startsWith('league-') ? leagueGameFor(Number(String(ev.uid).slice(7)), ev.team_id) : null,
@@ -599,7 +616,7 @@ const itemOut = (it) => ({
 });
 const planOut = (p, withItems = true) => ({
   id: p.id, team_id: p.team_id, kind: p.kind, title: p.title, date: p.date, start_time: p.start_time,
-  location: p.location, intro_html: p.intro_html, is_template: !!p.is_template, is_game: !!p.is_game,
+  location: p.location, intro_html: p.intro_html, is_template: !!p.is_template, is_game: !!p.is_game, event_uid: p.event_uid || '',
   notes: p.notes ?? '', print_notes: p.print_notes !== 0, due_date: p.due_date ?? '',
   game: parse(p.game_json, {}) || {},
   assigned: parse(p.assigned_json, []), updated_at: p.updated_at,
@@ -662,12 +679,19 @@ app.post('/api/plans', (req, res) => {
   if (b.from_plan_id && !src) return res.status(400).json({ error: 'Unknown source plan' });
   // Asking for a practice on a day that already has a blank one uses that one, so a double click,
   // a second "Plan this practice", or starting from a template never leaves two for the same day.
+  // The calendar event it is being made for, when it is: the two stay together from here on, whatever the plan is renamed or moved to.
+  const forEvent = b.event_id && !b.is_template ? get('SELECT uid FROM events WHERE id=? AND team_id=?', id(b.event_id), id(b.team_id)) : null;
+  const uid = forEvent?.uid || '';
   if (!b.is_template && str(b.date ?? '')) {
+    // A blank one made for another event is not this one's: two games on one day each get their own.
     const blank = get(
       `SELECT * FROM plans p WHERE owner_id=? AND team_id=? AND kind=? AND date=? AND is_game=? AND is_template=0
-         AND COALESCE(p.game_json, '{}') IN ('{}', '') AND NOT EXISTS (SELECT 1 FROM plan_items i WHERE i.plan_id=p.id) ORDER BY id LIMIT 1`,
-      req.ownerId, id(b.team_id), b.kind ?? src?.kind ?? 'practice', str(b.date), (b.is_game ?? src?.is_game) ? 1 : 0,
+         AND COALESCE(p.game_json, '{}') IN ('{}', '') AND NOT EXISTS (SELECT 1 FROM plan_items i WHERE i.plan_id=p.id)
+         AND (COALESCE(p.event_uid, '')=? OR (COALESCE(p.event_uid, '')='' AND (?='' OR p.is_game=0 OR p.title=?)) OR (?='' AND p.is_game=0))
+       ORDER BY (COALESCE(p.event_uid, '')=?) DESC, id LIMIT 1`,
+      req.ownerId, id(b.team_id), b.kind ?? src?.kind ?? 'practice', str(b.date), (b.is_game ?? src?.is_game) ? 1 : 0, uid, uid, str(b.title), uid, uid,
     );
+    if (blank && uid && !blank.event_uid) run('UPDATE plans SET event_uid=? WHERE id=?', uid, blank.id);
     if (blank && !src) return res.json(planOut(blank));
     if (blank && src.id !== blank.id) {
       // Started from a template or an earlier practice: its items go into the blank one already there.
@@ -682,12 +706,12 @@ app.post('/api/plans', (req, res) => {
   }
   const newId = tx(() => {
     const r = run(
-      `INSERT INTO plans (owner_id, team_id, kind, title, date, start_time, location, intro_html, is_template, assigned_json, is_game, notes, print_notes)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO plans (owner_id, team_id, kind, title, date, start_time, location, intro_html, is_template, assigned_json, is_game, notes, print_notes, event_uid)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       req.ownerId, id(b.team_id), b.kind ?? src?.kind ?? 'practice', str(b.title ?? src?.title),
       str(b.date ?? ''), str(b.start_time ?? src?.start_time ?? '17:30'), str(b.location ?? src?.location),
       str(src?.intro_html), b.is_template ? 1 : 0, '[]', (b.is_game ?? src?.is_game) ? 1 : 0,
-      str(src?.notes), src?.print_notes === 0 ? 0 : 1,
+      str(src?.notes), src?.print_notes === 0 ? 0 : 1, uid,
     );
     const planId = Number(r.lastInsertRowid);
     if (src) {
@@ -727,8 +751,9 @@ app.put('/api/plans/:id', (req, res) => {
     if (!p.is_template && str(b.date) && Array.isArray(b.items) && b.items.length > 0)
       run(
         `DELETE FROM plans WHERE owner_id=? AND team_id=? AND kind=? AND date=? AND start_time=? AND is_game=? AND is_template=0 AND id<>?
-           AND COALESCE(notes, '')='' AND COALESCE(game_json, '{}') IN ('{}', '') AND NOT EXISTS (SELECT 1 FROM plan_items i WHERE i.plan_id=plans.id)`,
-        req.ownerId, p.team_id, p.kind, str(b.date), str(b.start_time, '17:30'), b.is_game ? 1 : 0, p.id,
+           AND COALESCE(notes, '')='' AND COALESCE(game_json, '{}') IN ('{}', '') AND NOT EXISTS (SELECT 1 FROM plan_items i WHERE i.plan_id=plans.id)
+           AND COALESCE(event_uid, '') IN ('', ?)`,
+        req.ownerId, p.team_id, p.kind, str(b.date), str(b.start_time, '17:30'), b.is_game ? 1 : 0, p.id, p.event_uid || '',
       );
   });
   res.json(planOut(get('SELECT * FROM plans WHERE id=?', p.id)));
@@ -770,7 +795,9 @@ app.delete('/api/plans/:id', (req, res) => {
   if (plan?.team_id && plan.date) {
     const opening = teamOpening(plan.team_id);
     const rows = all("SELECT * FROM events WHERE team_id=? AND date=? AND hidden=0 AND uid NOT LIKE 'league-%' ORDER BY id", plan.team_id, plan.date);
-    const ev = rows.find((r) => r.title === plan.title || withoutOpening(r.title, opening) === plan.title) || (plan.is_game ? null : rows.find((r) => r.kind !== 'game'));
+    const ev = plan.event_uid
+      ? get("SELECT * FROM events WHERE team_id=? AND uid=? AND uid NOT LIKE 'league-%'", plan.team_id, plan.event_uid)
+      : rows.find((r) => r.title === plan.title || withoutOpening(r.title, opening) === plan.title) || (plan.is_game ? null : rows.find((r) => r.kind !== 'game'));
     if (ev) run('UPDATE events SET hidden=1 WHERE id=?', ev.id);
   }
   run('DELETE FROM plans WHERE id=? AND owner_id=?', id(req.params.id), req.ownerId);

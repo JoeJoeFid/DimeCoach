@@ -205,6 +205,7 @@ export default function Plans({ kind }: { kind: PlanKind }) {
         start_time: fromPlanId ? undefined : open?.time || last?.start_time,
         location: fromPlanId ? undefined : open?.location || last?.location,
         from_plan_id: fromPlanId,
+        event_id: open?.event?.id,
       });
       // Started blank, it is not kept unless something about it is changed (PlanEditor).
       navigate(`/plans/${p.id}`, { replace, state: fromPlanId ? null : { fresh: true } });
@@ -229,6 +230,7 @@ export default function Plans({ kind }: { kind: PlanKind }) {
         date: e.date,
         start_time: e.time || undefined,
         location: e.location,
+        event_id: e.event?.id,
       });
       navigate(`/plans/${p.id}`, { state: { fresh: true } });
     });

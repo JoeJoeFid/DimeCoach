@@ -1888,6 +1888,8 @@ export const api = {
     is_template?: boolean;
     is_game?: boolean;
     from_plan_id?: number;
+    /** The calendar event it is for: the two stay together however the plan is edited. */
+    event_id?: number;
   }) => req<Plan>('POST', '/plans', p),
   notifyGame: (planId: number) => req<{ ok: true }>('POST', `/plans/${planId}/notify`, {}),
   /** The message telling the team about a game, as it would go out, and the groups it would go to. Nothing is sent. */

@@ -30,6 +30,8 @@ export interface Team {
 /** A game, practice or other event read from the team's linked calendar. */
 export interface ScheduleEvent {
   id: number;
+  /** Its own name on the calendar it came from: what a plan made for it remembers it by. */
+  uid?: string;
   kind: 'practice' | 'game' | 'other';
   /** As shown: without the team's name that team apps put in front of every event. */
   title: string;
@@ -241,6 +243,8 @@ export interface Item extends ItemContent {
 export type PlanKind = 'practice' | 'homework';
 export interface Plan {
   id: number;
+  /** The calendar event it was made for, if any, by that event's own name. */
+  event_uid?: string;
   team_id: number;
   kind: PlanKind;
   title: string;

@@ -76,7 +76,7 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
 
   const planEvent = async (e: Entry) => {
     try {
-      const p = await api.createPlan({ team_id: team.id, kind: 'practice', title: e.kind === 'game' ? e.title : 'Practice', is_game: e.kind === 'game', date: e.date, start_time: e.time || undefined, location: e.location });
+      const p = await api.createPlan({ team_id: team.id, kind: 'practice', title: e.kind === 'game' ? e.title : 'Practice', is_game: e.kind === 'game', date: e.date, start_time: e.time || undefined, location: e.location, event_id: e.event?.id });
       navigate(`/plans/${p.id}`, { state: { fresh: true } });
     } catch (err) {
       setError((err as Error).message);
