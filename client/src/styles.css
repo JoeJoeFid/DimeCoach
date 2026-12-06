@@ -30762,3 +30762,16 @@ body {
 .gv-player.fill .gv-why {
   display: none;
 }
+
+/* A game with saved video, on its line of the schedule: opens the video. */
+.ps-meta .ps-video {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: inherit;
+  font-weight: 650;
+  text-decoration: none;
+}
+.ps-meta .ps-video:hover {
+  text-decoration: underline;
+}

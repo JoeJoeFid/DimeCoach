@@ -27,6 +27,7 @@ const icons = {
   trophy: 'M8 4h8v5a4 4 0 0 1-8 0zM8 5.500H5.500v1.500A2.500 2.500 0 0 0 8 9.500M16 5.500h2.500v1.500a2.500 2.500 0 0 1-2.500 2.500M12 13v4M8.500 20h7M9.500 17h5',
   flag: 'M6 3v18M6 4.500h12l-3 3.500 3 3.500H6',
   chevron: 'M6 9.500l6 6 6-6',
+  video: 'M4.500 7h9a1.500 1.500 0 0 1 1.500 1.500v7a1.500 1.500 0 0 1-1.500 1.500h-9A1.500 1.500 0 0 1 3 15.500v-7A1.500 1.500 0 0 1 4.500 7ZM15 10.500l5-2.500v8l-5-2.500',
 };
 const Icon = ({ d }: { d: string }) => (
   <svg className="ps-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -110,8 +111,11 @@ export default function Plans({ kind }: { kind: PlanKind }) {
   }, [teamId, kind]);
   // The games scored to the end, by their plan: how each went is put on its line.
   const [results, setResults] = useState<Map<number, RecordGame>>(new Map());
+  // The games that have saved video, by their plan: marked on their line.
+  const [filmed, setFilmed] = useState<Set<number>>(new Set());
   const load = useCallback(async () => {
     api.teamRecord(teamId).then((r) => setResults(new Map(r.games.map((g) => [g.plan_id, g]))), () => {});
+    if (kind === 'practice') api.streams(teamId).then((r) => setFilmed(new Set(r.saved.map((s) => s.plan_id).filter((n): n is number => !!n))), () => setFilmed(new Set()));
     try {
       const [p, t, ev] = await Promise.all([
         api.plansFull(teamId, kind),
@@ -385,6 +389,12 @@ export default function Plans({ kind }: { kind: PlanKind }) {
               <span className="ps-dot">
                 {count} item{count === 1 ? '' : 's'}
               </span>
+            )}
+            {p && filmed.has(p.id) && (
+              <Link to={`/plans/${p.id}?view=video`} className="ps-video" title="This game has video. Open it.">
+                <Icon d={icons.video} />
+                Video
+              </Link>
             )}
           </span>
         </span>
