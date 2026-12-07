@@ -511,10 +511,6 @@ export default function PlanEditor() {
         </Field>
       )}
       <div className="notes-foot">
-        <label className="check small">
-          <input type="checkbox" checked={plan.print_notes} onChange={(e) => update({ print_notes: e.target.checked })} />
-          Show these notes on the printed {gameMode ? 'game sheet' : sheet}
-        </label>
         <button type="button" className="btn small notes-expand" onClick={() => setBigNotes(true)} title="Write these notes in a bigger editor, with bold, lists and more room">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />

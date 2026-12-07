@@ -1120,6 +1120,12 @@ export interface StreamList {
   saved: GameStream[];
   free_bytes?: number;
 }
+export type FolderKind = 'drill' | 'play' | 'resource' | 'film';
+/** The folders of one list, and which folder each filed thing is in. */
+export interface FolderList {
+  folders: { id: number; name: string }[];
+  items: Record<string, number>;
+}
 /** A moment in a video: a piece of it, and how far into that piece in seconds. */
 export interface FilmMark {
   n: number;
@@ -1455,6 +1461,12 @@ export const api = {
   /** Each game's field goal attempts by player. Refused unless the chart is turned on for the team. */
   shotEfficiency: (teamId: number) => req<{ games: ({ plan_id: number } & GameShots)[] }>('GET', `/teams/${teamId}/shot-efficiency`),
   film: (teamId: number) => req<Film>('GET', `/film?team_id=${teamId}`),
+  // Folders for drills, plays, resources and film. `scope` is a sport's id, a team's id, or 0 for resources.
+  folders: (kind: FolderKind, scope: number) => req<FolderList>('GET', `/folders?kind=${kind}&scope=${scope}`),
+  addFolder: (kind: FolderKind, scope: number, name: string) => req<FolderList & { made: number }>('POST', '/folders', { kind, scope, name }),
+  renameFolder: (id: number, name: string) => req<FolderList>('PUT', `/folders/${id}`, { name }),
+  deleteFolder: (id: number) => req<FolderList>('DELETE', `/folders/${id}`),
+  placeInFolder: (kind: FolderKind, scope: number, ref: string, folder_id: number) => req<FolderList>('PUT', '/folders/place', { kind, scope, ref, folder_id }),
   filmPeople: (teamId: number) => req<FilmPeople>('GET', `/film/people?team_id=${teamId}`),
   /** Shares one thing with people on the team's list (`contact_ids`) and with new people by email, who join it as guests. */
   shareFilm: (b: { team_id: number; kind: FilmShare['kind']; ref_id: number; contact_ids: number[]; people: { name: string; email: string }[]; note: string }) => req<Film & { warning: string }>('POST', '/film/shares', b),
@@ -1901,6 +1913,8 @@ export const api = {
   notifyGame: (planId: number) => req<{ ok: true }>('POST', `/plans/${planId}/notify`, {}),
   /** The message telling the team about a game, as it would go out, and the groups it would go to. Nothing is sent. */
   previewGameNotice: (planId: number) => req<{ title: string; body: string; to: Audience[] }>('POST', `/plans/${planId}/notify`, { preview: true }),
+  /** Whether a plan's notes go on its printed sheet. */
+  printNotes: (id: number, on: boolean) => req<{ ok: true }>('PUT', `/plans/${id}/print-notes`, { on }),
   savePlan: (p: Plan) =>
     req<Plan>('PUT', `/plans/${p.id}`, { ...p, items: p.items.map(({ key: _key, ...rest }: Item) => rest) }),
   /** With `event`, the calendar event the plan was made for comes off the schedule with it. */

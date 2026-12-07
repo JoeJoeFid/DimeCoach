@@ -11,6 +11,7 @@ import Hit from './Hit';
 import { MoreMenu, PlayIcon, ShareIcon, type MenuItem } from './bits';
 import { CategoryDots, LayoutToggle, SideChoices, useCompact } from './cx';
 import { SharedWithLine } from './ShareItem';
+import { FileButton, FolderHits, FolderSide, type FolderKit } from './Folders';
 import { fmtDateShort, hasTerms, htmlPreview, htmlText, searchSnippet, searchTerms } from '../util';
 
 /** A category as it is shown: its name and its color. */
@@ -72,6 +73,7 @@ export function ResourceBrowser<R extends BrowseResource>({
   onView,
   sharedWith,
   actions,
+  folders,
   empty,
 }: {
   /** Null while they are being read. */
@@ -84,6 +86,8 @@ export function ResourceBrowser<R extends BrowseResource>({
   onView: (r: R) => void;
   sharedWith?: (r: R) => string[];
   actions?: { rename: (r: R, title: string) => void; tag: (r: R) => void; /** Choosing the teams it belongs to, where the account has more than one. */ teams?: (r: R) => void; share: (r: R) => void; remove: (r: R) => void; /** Filing several at once. With it, the list can be put into a mode for ticking resources. */ tagMany?: (rs: R[]) => void };
+  /** With it, resources can be filed in folders. A coach's only. */
+  folders?: FolderKit;
   empty: ReactNode;
 }) {
   const [q, setQ] = useState('');
@@ -92,7 +96,8 @@ export function ResourceBrowser<R extends BrowseResource>({
   const [compact, setCompact] = useCompact(compactKey);
   const all = resources ?? [];
   const term = q.trim().toLowerCase();
-  const found = all.filter((r) => !term || r.text.includes(term));
+  // A search looks through everything, whichever folder is open.
+  const found = all.filter((r) => (term ? r.text.includes(term) : !folders?.open || folders.of(r.key) === folders.open));
   // What the search and the kind leave, before a category narrows it: the categories are counted from these.
   const inKind = found.filter((r) => kind === 'all' || r.kind === kind);
   const cats = categories ?? [...new Map(all.flatMap((r) => r.tags).map((t) => [t.name, t])).values()].sort((x, y) => x.name.localeCompare(y.name));
@@ -112,6 +117,7 @@ export function ResourceBrowser<R extends BrowseResource>({
   return (
     <div className="ps-layout">
       <SideBox search="Search resources" q={q} onQ={setQ} compact={compact} onCompact={setCompact}>
+        {folders && <FolderSide kit={folders} refs={all.map((r) => r.key)} />}
         <SideChoices<'all' | BrowseResource['kind']> title="Kind" all="all" total={found.length} value={kind} onChange={setKind} items={RES_KINDS.map(([id, label]) => ({ id, label, count: found.filter((r) => r.kind === id).length }))} />
         <SideChoices
           title="Category"
@@ -133,6 +139,8 @@ export function ResourceBrowser<R extends BrowseResource>({
           empty
         ) : (
           <>
+            {folders?.dialog}
+            {folders && <FolderHits kit={folders} q={q} refs={all.map((r) => r.key)} onOpen={() => setQ('')} />}
             {actions?.tagMany && (
               <div className="res-bar">
                 {picking ? (
@@ -163,11 +171,11 @@ export function ResourceBrowser<R extends BrowseResource>({
               </div>
             )}
             {shown.length === 0 ? (
-              <p className="muted">Nothing matches.</p>
+              <p className="muted">{!term && folders?.open ? 'Nothing of this kind is in this folder. Use "Move to folder" under the three dots on a resource to move it here.' : 'Nothing matches.'}</p>
             ) : (
               <div className={`res-grid res-links ${compact ? 'compact' : ''}`}>
                 {shown.map((r) => (
-                  <ResourceCard key={r.key} r={r} thumb={thumb(r)} onView={() => onView(r)} sharedWith={sharedWith?.(r) ?? []} actions={actions} picked={picking ? picked.has(r.key) : undefined} onPick={(on) => pick(r.key, on)} />
+                  <ResourceCard key={r.key} r={r} thumb={thumb(r)} onView={() => onView(r)} sharedWith={sharedWith?.(r) ?? []} actions={actions} onFile={folders ? () => folders.file(r.key, r.title) : undefined} picked={picking ? picked.has(r.key) : undefined} onPick={(on) => pick(r.key, on)} />
                 ))}
               </div>
             )}
@@ -177,10 +185,10 @@ export function ResourceBrowser<R extends BrowseResource>({
     </div>
   );
 }
-function ResourceCard<R extends BrowseResource>({ r, thumb, onView, sharedWith, actions, picked, onPick }: { r: R; thumb: ReactNode; onView: () => void; sharedWith: string[]; actions?: { rename: (r: R, title: string) => void; tag: (r: R) => void; /** Choosing the teams it belongs to, where the account has more than one. */ teams?: (r: R) => void; share: (r: R) => void; remove: (r: R) => void }; /** Whether it is ticked, while several are being chosen. Left out, there is no box to tick. */ picked?: boolean; onPick?: (on: boolean) => void }) {
+function ResourceCard<R extends BrowseResource>({ r, thumb, onView, sharedWith, actions, onFile, picked, onPick }: { r: R; onFile?: () => void; thumb: ReactNode; onView: () => void; sharedWith: string[]; actions?: { rename: (r: R, title: string) => void; tag: (r: R) => void; /** Choosing the teams it belongs to, where the account has more than one. */ teams?: (r: R) => void; share: (r: R) => void; remove: (r: R) => void }; /** Whether it is ticked, while several are being chosen. Left out, there is no box to tick. */ picked?: boolean; onPick?: (on: boolean) => void }) {
   const [title, setTitle] = useState(r.title);
   useEffect(() => setTitle(r.title), [r.title]);
-  const more: MenuItem[] = actions ? [{ label: 'Edit categories', onSelect: () => actions.tag(r) }, ...(actions.teams ? [{ label: 'Choose teams', onSelect: () => actions.teams!(r) }] : []), ...(r.removable ? [{ label: 'Delete', danger: true, onSelect: () => actions.remove(r) }] : [])] : [];
+  const more: MenuItem[] = actions ? [{ label: 'Edit categories', onSelect: () => actions.tag(r) }, ...(onFile ? [{ label: 'Move to folder', onSelect: onFile }] : []), ...(actions.teams ? [{ label: 'Choose teams', onSelect: () => actions.teams!(r) }] : []), ...(r.removable ? [{ label: 'Delete', danger: true, onSelect: () => actions.remove(r) }] : [])] : [];
   return (
     <div className={`res-card kind-${r.kind} ${picked ? 'picked' : ''}`}>
       {picked !== undefined && (
@@ -268,14 +276,14 @@ export type BrowsePlay = Pick<Play, 'id' | 'name' | 'category' | 'labels' | 'cou
  * a card is a link to the play; with `onOpen` it is pressed to read the play. `onShare` puts the
  * share button on each.
  */
-export function PlayBrowser<P extends BrowsePlay>({ plays, compactKey, href, onOpen, onShare, sharedWith, extra, empty }: { plays: P[]; compactKey: string; href?: (p: P) => string; onOpen?: (p: P) => void; onShare?: (p: P) => void; sharedWith?: (p: P) => string[]; /** More to say on a card's line of details, such as how many resources it has. */ extra?: (p: P) => string; empty: ReactNode }) {
+export function PlayBrowser<P extends BrowsePlay>({ plays, compactKey, href, onOpen, onShare, sharedWith, extra, folders, empty }: { folders?: FolderKit; plays: P[]; compactKey: string; href?: (p: P) => string; onOpen?: (p: P) => void; onShare?: (p: P) => void; sharedWith?: (p: P) => string[]; /** More to say on a card's line of details, such as how many resources it has. */ extra?: (p: P) => string; empty: ReactNode }) {
   const [q, setQ] = useState('');
   const [category, setCategory] = useState('');
   const [label, setLabel] = useState('');
   const [compact, setCompact] = useCompact(compactKey);
   if (plays.length === 0) return <>{empty}</>;
   const term = q.trim().toLowerCase();
-  const shown = plays.filter((p) => (!category || p.category === category) && (!label || p.labels.includes(label)) && (!term || `${p.name} ${p.category} ${p.labels.join(' ')} ${p.notes || ''}`.toLowerCase().includes(term)));
+  const shown = plays.filter((p) => (term || !folders?.open || folders.of(String(p.id)) === folders.open) && (!category || p.category === category) && (!label || p.labels.includes(label)) && (!term || `${p.name} ${p.category} ${p.labels.join(' ')} ${p.notes || ''}`.toLowerCase().includes(term)));
   const categories = [...new Set(plays.map((p) => p.category).filter(Boolean))].sort();
   const labels = [...new Set(plays.flatMap((p) => p.labels))].sort();
   const inside = (p: P) => (
@@ -302,12 +310,15 @@ export function PlayBrowser<P extends BrowsePlay>({ plays, compactKey, href, onO
   return (
     <div className="ps-layout">
       <SideBox search="Search plays" q={q} onQ={setQ} compact={compact} onCompact={setCompact}>
+        {folders && <FolderSide kit={folders} refs={plays.map((p) => String(p.id))} />}
         <SideChoices title="Category" all="" total={plays.length} value={category} onChange={setCategory} items={categories.map((c) => ({ id: c, label: c, count: plays.filter((p) => p.category === c).length }))} />
         <SideChoices title="Tags" all="" allLabel="All tags" total={plays.length} value={label} onChange={setLabel} items={labels.map((l) => ({ id: l, label: l, count: plays.filter((p) => p.labels.includes(l)).length }))} />
       </SideBox>
       <div className="ps-main">
+        {folders?.dialog}
+        {folders && <FolderHits kit={folders} q={q} refs={plays.map((p) => String(p.id))} onOpen={() => setQ('')} />}
         {shown.length === 0 ? (
-          <p className="muted">No plays match.</p>
+          <p className="muted">{!term && folders?.open ? 'Nothing is in this folder yet. Use the folder button on a play to move it here.' : 'No plays match.'}</p>
         ) : (
           <div className={`play-grid ${compact ? 'compact' : ''}`}>
             {shown.map((p) => (
@@ -326,6 +337,7 @@ export function PlayBrowser<P extends BrowsePlay>({ plays, compactKey, href, onO
                     <ShareIcon size={17} />
                   </button>
                 )}
+                {folders && <FileButton kit={folders} refKey={String(p.id)} title={p.name} className={`play-file ${onShare ? 'second' : ''}`} />}
               </div>
             ))}
           </div>
@@ -359,27 +371,30 @@ export const StarIcon = ({ on, size = 17 }: { on: boolean; size?: number }) => (
  * it: to change, for a coach; to read, for anyone else. `onShare`, `onRemove` and `onFavorite` put those
  * buttons on each.
  */
-export function DrillBrowser<D extends BrowseDrill>({ drills, compactKey, categories, onOpen, onShare, onRemove, onFavorite, empty }: { drills: D[] | null; compactKey: string; categories?: Cat[]; onOpen: (d: D) => void; onShare?: (d: D) => void; onRemove?: (d: D) => void; onFavorite?: (d: D) => void; empty: ReactNode }) {
+export function DrillBrowser<D extends BrowseDrill>({ drills, compactKey, categories, onOpen, onShare, onRemove, onFavorite, folders, empty }: { folders?: FolderKit; drills: D[] | null; compactKey: string; categories?: Cat[]; onOpen: (d: D) => void; onShare?: (d: D) => void; onRemove?: (d: D) => void; onFavorite?: (d: D) => void; empty: ReactNode }) {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
   const [compact, setCompact] = useCompact(compactKey);
   const all = drills ?? [];
   // Every word typed has to be in the drill's name or its notes.
   const terms = searchTerms(q);
-  const shown = all.filter((d) => hasTerms(`${d.name} ${htmlText(d.notes_html)}`, terms) && (!cat || d.tags.some((t) => t.name === cat)));
+  const shown = all.filter((d) => (terms.length > 0 || !folders?.open || folders.of(String(d.id)) === folders.open) && hasTerms(`${d.name} ${htmlText(d.notes_html)}`, terms) && (!cat || d.tags.some((t) => t.name === cat)));
   const cats = categories ?? [...new Map(all.flatMap((d) => d.tags).map((t) => [t.name, t])).values()].sort((x, y) => x.name.localeCompare(y.name));
   return (
     <div className="ps-layout">
       <SideBox search="Search drills" q={q} onQ={setQ} compact={compact} onCompact={setCompact}>
+        {folders && <FolderSide kit={folders} refs={all.map((d) => String(d.id))} />}
         <SideChoices title="Category" all="" total={all.length} value={cat} onChange={setCat} items={cats.map((t) => ({ id: t.name, label: t.name, color: t.color, count: all.filter((d) => d.tags.some((x) => x.name === t.name)).length }))} />
       </SideBox>
       <div className="ps-main">
+        {folders?.dialog}
+        {folders && <FolderHits kit={folders} q={q} refs={all.map((d) => String(d.id))} onOpen={() => setQ('')} />}
         {drills === null ? (
           <p className="muted">Loading…</p>
         ) : all.length === 0 ? (
           empty
         ) : shown.length === 0 ? (
-          <p className="muted">No drills match.</p>
+          <p className="muted">{terms.length === 0 && folders?.open ? 'Nothing is in this folder yet. Use the folder button on a drill to move it here.' : 'No drills match.'}</p>
         ) : (
           <ul className={`drill-cards ${compact ? 'compact' : ''}`}>
             {shown.map((d) => {
@@ -410,8 +425,9 @@ export function DrillBrowser<D extends BrowseDrill>({ drills, compactKey, catego
                     )}
                     <span className="plan-meta">{d.meta || ''}</span>
                   </button>
-                  {(onShare || onRemove || onFavorite) && (
+                  {(onShare || onRemove || onFavorite || folders) && (
                     <span className="row-actions">
+                      {folders && <FileButton kit={folders} refKey={String(d.id)} title={d.name} />}
                       {onFavorite && (
                         <button type="button" className={`btn small icon-btn fav-btn ${d.favorite ? 'on' : ''}`} aria-pressed={!!d.favorite} aria-label={d.favorite ? `Take ${d.name} out of your favorites` : `Make ${d.name} a favorite`} title={d.favorite ? 'A favorite of yours. Press to take it out.' : 'Make it a favorite'} onClick={() => onFavorite(d)}>
                           <StarIcon on={!!d.favorite} />
@@ -469,19 +485,20 @@ const FILM_KINDS: [FilmKind, string][] = [
  * kind shows. `buttons` are what stands under each one: for a coach, play, edit, share and delete;
  * for anyone else, play. With `allKinds`, all three can be seen at once.
  */
-export function FilmBrowser<F extends BrowseFilm>({ films, compactKey, kind, onKind, allKinds, onPlay, buttons, sharedWith, empty }: { films: F[] | null; compactKey: string; /** The names of where it is shared for all to see, such as the team. A coach's only. */ sharedWith?: (f: F) => string[]; /** '' for every kind at once. */ kind: FilmKind | ''; onKind: (k: FilmKind | '') => void; allKinds?: boolean; onPlay: (f: F) => void; buttons: (f: F) => ReactNode; /** What shows when there is none of the kind chosen, or none at all. */ empty: (kind: FilmKind | '') => ReactNode }) {
+export function FilmBrowser<F extends BrowseFilm>({ films, compactKey, kind, onKind, allKinds, onPlay, buttons, sharedWith, folders, empty }: { folders?: FolderKit; films: F[] | null; compactKey: string; /** The names of where it is shared for all to see, such as the team. A coach's only. */ sharedWith?: (f: F) => string[]; /** '' for every kind at once. */ kind: FilmKind | ''; onKind: (k: FilmKind | '') => void; allKinds?: boolean; onPlay: (f: F) => void; buttons: (f: F) => ReactNode; /** What shows when there is none of the kind chosen, or none at all. */ empty: (kind: FilmKind | '') => ReactNode }) {
   const [q, setQ] = useState('');
   const [from, setFrom] = useState(0);
   const [compact, setCompact] = useCompact(compactKey);
   const all = films ?? [];
   const term = q.trim().toLowerCase();
-  const found = all.filter((f) => !term || `${f.title} ${f.notes || ''} ${f.meta}`.toLowerCase().includes(term));
+  const found = all.filter((f) => (term ? `${f.title} ${f.notes || ''} ${f.meta}`.toLowerCase().includes(term) : !folders?.open || folders.of(f.key) === folders.open));
   const ofKind = all.filter((f) => !kind || f.kind === kind);
   const shown = found.filter((f) => (!kind || f.kind === kind) && (!from || kind !== 'clip' || f.from?.id === from));
   const sources = [...new Map(all.filter((f) => f.kind === 'clip' && f.from).map((f) => [f.from!.id, f.from!])).values()];
   return (
     <div className="ps-layout">
       <SideBox search="Search film" q={q} onQ={setQ} compact={compact} onCompact={setCompact}>
+        {folders && <FolderSide kit={folders} refs={all.map((f) => f.key)} />}
         <section>
           <h2>Show</h2>
           <div className="ps-side-filter" role="group" aria-label="Kinds of film">
@@ -502,12 +519,14 @@ export function FilmBrowser<F extends BrowseFilm>({ films, compactKey, kind, onK
         {kind === 'clip' && <SideChoices title="From game video" all={0} allLabel="All videos" total={all.filter((f) => f.kind === 'clip').length} value={from} onChange={setFrom} items={sources.map((v) => ({ id: v.id, label: v.title, count: all.filter((f) => f.kind === 'clip' && f.from?.id === v.id).length }))} />}
       </SideBox>
       <div className="ps-main">
+        {folders?.dialog}
+        {folders && <FolderHits kit={folders} q={q} refs={all.map((f) => f.key)} onOpen={() => (setQ(''), allKinds && onKind(''))} />}
         {films === null ? (
           <p className="muted">Loading…</p>
         ) : ofKind.length === 0 ? (
           empty(kind)
         ) : shown.length === 0 ? (
-          <p className="muted">Nothing matches.</p>
+          <p className="muted">{!term && folders?.open ? 'Nothing of this kind is in this folder. Use the folder button on a video to move it here.' : 'Nothing matches.'}</p>
         ) : (
           <div className={`res-grid ${compact ? 'compact' : ''}`}>
             {shown.map((f) => (
@@ -535,7 +554,10 @@ export function FilmBrowser<F extends BrowseFilm>({ films, compactKey, kind, onK
                   <span className="muted small">{f.meta}</span>
                   {f.notes && <p className="film-notes">{f.notes}</p>}
                   <SharedWithLine names={sharedWith?.(f) ?? []} />
-                  <div className="res-actions">{buttons(f)}</div>
+                  <div className="res-actions">
+                    {buttons(f)}
+                    {folders && <FileButton kit={folders} refKey={f.key} title={f.title} />}
+                  </div>
                 </div>
               </div>
             ))}

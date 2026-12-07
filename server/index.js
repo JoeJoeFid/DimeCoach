@@ -35,6 +35,7 @@ import { mountFilm } from './film.js';
 import { mountPush } from './push.js';
 import { mountChat } from './chat.js';
 import { mountOpponents } from './opponents.js';
+import { mountFolders } from './folders.js';
 
 seedIfEmpty();
 
@@ -153,6 +154,7 @@ app.post('/api/sports', (req, res) => {
 // --- Teams ----------------------------------------------------------------
 const ownTeam = (req, teamId) => get('SELECT * FROM teams WHERE id=? AND owner_id=?', id(teamId), req.ownerId);
 mountOpponents(app, { ownTeam, notFound });
+mountFolders(app, { ownTeam, notFound });
 
 app.post('/api/teams', (req, res) => {
   const b = req.body;
@@ -725,6 +727,13 @@ app.post('/api/plans', (req, res) => {
     return planId;
   });
   res.json(planOut(get('SELECT * FROM plans WHERE id=?', newId)));
+});
+// Whether a plan's notes go on its printed sheet: chosen on the print page, and remembered for the plan.
+app.put('/api/plans/:id/print-notes', (req, res) => {
+  const p = ownPlan(req, req.params.id);
+  if (!p) return notFound(res);
+  run('UPDATE plans SET print_notes=? WHERE id=?', req.body.on === false ? 0 : 1, p.id);
+  res.json({ ok: true });
 });
 app.put('/api/plans/:id', (req, res) => {
   const p = ownPlan(req, req.params.id);

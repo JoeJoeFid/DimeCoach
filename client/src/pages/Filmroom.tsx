@@ -9,6 +9,7 @@ import { useApp } from '../App';
 import PageTitle from '../components/PageTitle';
 import { BinIcon, Field, InfoTip, Modal, ShareIcon } from '../components/bits';
 import { FilmBrowser, type FilmKind } from '../components/Browsers';
+import { useFolders } from '../components/Folders';
 import { confirmDialog } from '../components/dialogs';
 import { CutIcon, FilmPlayer, ReelPlayer, canClip, clock, scenes, stripItem } from '../components/Film';
 
@@ -35,6 +36,7 @@ export default function Filmroom() {
   const [params, setParams] = useSearchParams();
   const tab: Tab = params.get('tab') === 'clips' ? 'clips' : params.get('tab') === 'videos' ? 'videos' : 'games';
   const [film, setFilm] = useState<Film | null>(null);
+  const folders = useFolders('film', team?.id);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [watching, setWatching] = useState<FilmClip | null>(null);
@@ -126,6 +128,7 @@ export default function Filmroom() {
       <FilmBrowser
         films={items}
         compactKey="practiceplan.filmCompact"
+        folders={folders}
         sharedWith={(f) => {
           const ref = f.video?.id ?? f.clip?.id ?? f.reel?.id;
           // The team first, when it is on the team's page, then each person it was shared with by name.

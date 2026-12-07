@@ -209,6 +209,21 @@ export default function PrintView() {
                   Breaks
                 </button>
               )}
+              {/* The coach's notes for the day. The choice is kept with the plan. */}
+              {plan.notes.trim() && (
+                <button
+                  type="button"
+                  className={`chip toggle ${plan.print_notes ? 'on' : ''}`}
+                  aria-pressed={plan.print_notes}
+                  onClick={() => {
+                    const on = !plan.print_notes;
+                    setPlan({ ...plan, print_notes: on });
+                    api.printNotes(plan.id, on).catch(() => {});
+                  }}
+                >
+                  Notes
+                </button>
+              )}
               {plan.is_game && !isHomework ? (
                 <button type="button" className={`chip toggle ${showSubs ? 'on' : ''}`} aria-pressed={showSubs} disabled={audience === 'simple'} onClick={() => setShowSubs(!showSubs)}>
                   Substitutions

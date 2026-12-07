@@ -31007,10 +31007,7 @@ a.has-video:hover {
 /* ---------- A plan's notes: the way to a bigger editor, and notes written there ---------- */
 .notes-foot {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
+  justify-content: flex-end;
 }
 .notes-expand {
   display: inline-flex;
@@ -31038,4 +31035,98 @@ a.has-video:hover {
   overflow: auto;
   font-size: 1rem;
   line-height: 1.5;
+}
+
+/* ---------- Folders: for drills, plays, resources and film ---------- */
+.ps-side-filter button > span:first-child svg {
+  flex: none;
+}
+.folder-side-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 0 10px;
+}
+/* While searching: the folders whose names match, above what was found. */
+.folder-hits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.folder-hits button {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.folder-hits button:hover {
+  border-color: var(--muted);
+  background: var(--surface-2);
+}
+/* The button on a thing that files it. Filled once the thing is in a folder. */
+.folder-btn.on {
+  border-color: var(--accent-edge);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.play-file {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+.play-file.second {
+  right: 50px;
+}
+.play-file.on {
+  background: var(--accent);
+}
+/* Choosing the folder a thing goes in. */
+.folder-pick-what {
+  margin: 0 0 10px;
+}
+.folder-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 55vh;
+  overflow: auto;
+}
+.folder-pick button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.folder-pick button:hover {
+  background: var(--surface-2);
+}
+.folder-pick button.on {
+  border-color: var(--accent-edge);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+}
+.folder-pick button small {
+  margin-left: auto;
+  color: var(--muted);
+}
+.folder-pick .folder-pick-new {
+  border-style: dashed;
+  color: var(--ink-2);
 }

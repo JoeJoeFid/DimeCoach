@@ -12,6 +12,7 @@ import { sportKind } from '../sports';
 import PlayIntro from '../components/PlayIntro';
 import { MoreMenu } from '../components/bits';
 import { ShareItemDialog, useShareSummary } from '../components/ShareItem';
+import { useFolders } from '../components/Folders';
 
 const resourceLabel = (n: number) => (n > 0 ? `${n} resource${n === 1 ? '' : 's'}` : '');
 
@@ -25,6 +26,7 @@ export default function Playbook() {
   const [error, setError] = useState('');
   const [fromCommunity, setFromCommunity] = useState(false);
   const [showIntro, setShowIntro] = useState(false);
+  const folders = useFolders('play', sport?.id);
 
   useEffect(() => {
     setPlays(null);
@@ -159,6 +161,7 @@ export default function Playbook() {
         // The same list the team's parents, family and friends see the plays shared with them in. Here a play opens to be changed, and can be shared.
         <PlayBrowser
           plays={shown}
+          folders={folders}
           compactKey="practiceplan.playbookCompact"
           href={(p) => `/plays/${p.id}`}
           onShare={setSharing}

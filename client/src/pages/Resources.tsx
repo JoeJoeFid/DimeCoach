@@ -9,6 +9,7 @@ import { prepareImage } from '../components/ItemImages';
 import { normalizeUrl } from '../components/ItemMedia';
 import { ResourceThumb, fileUrl, searchText } from '../components/ResourcePicker';
 import { Modal, MoreMenu } from '../components/bits';
+import { useFolders } from '../components/Folders';
 import ResourceImport from '../components/ResourceImport';
 import { ResourceBrowser } from '../components/Browsers';
 import { ShareItemDialog, SharedWithBox, useShareSummary } from '../components/ShareItem';
@@ -27,6 +28,7 @@ const COMPACT_KEY = 'practiceplan.resourcesCompact';
 
 export default function Resources() {
   const [resources, setResources] = useState<Resource[] | null>(null);
+  const folders = useFolders('resource', 0);
   const [error, setError] = useState('');
   // Categories are the team's own: the ones of its sport.
   const { sportTags, team, teams } = useApp();
@@ -273,6 +275,7 @@ export default function Resources() {
       <ResourceBrowser
         resources={resources === null ? null : items}
         compactKey={COMPACT_KEY}
+        folders={folders}
         categories={sportTags.map((t) => ({ name: t.name, color: t.color }))}
         thumb={(x) => <ResourceThumb resource={x.src} />}
         onView={(x) => setViewing(x.src)}

@@ -2,6 +2,7 @@ import { DrillBrowser } from '../components/Browsers';
 import PageTitle from '../components/PageTitle';
 import { CommunityPicker } from '../components/community';
 import { ShareItemDialog, SharedWithBox } from '../components/ShareItem';
+import { useFolders } from '../components/Folders';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { useApp } from '../App';
@@ -22,6 +23,7 @@ const toDraft = (d: Drill): Draft => ({ ...blank(), ...d, images: d.images || []
 export default function Library() {
   const { sport, playSport, sportTags } = useApp();
   const [drills, setDrills] = useState<Drill[] | null>(null);
+  const folders = useFolders('drill', sport?.id);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState('');
   const [fromCommunity, setFromCommunity] = useState(false);
@@ -131,6 +133,7 @@ export default function Library() {
       <DrillBrowser
         drills={drills === null ? null : items}
         compactKey="practiceplan.drillsCompact"
+        folders={folders}
         categories={sportTags.map((t) => ({ name: t.name, color: t.color }))}
         onOpen={(x) => setDraft(toDraft(x.src))}
         onShare={(x) => setSharing(x.src)}
