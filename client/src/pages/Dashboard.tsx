@@ -503,7 +503,7 @@ export default function Dashboard() {
   );
 
   return (
-    <div className="page heat-scope" style={rampVars}>
+    <div className="page heat-scope dash-page" style={rampVars}>
       <div className="page-head">
         <div>
           <PageTitle
