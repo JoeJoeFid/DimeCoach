@@ -31130,3 +31130,13 @@ a.has-video:hover {
   border-style: dashed;
   color: var(--ink-2);
 }
+
+/* A heading in the box down the left of a list, with a small picture before it. */
+.ps-side h2.side-h-icon {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.ps-side h2.side-h-icon svg {
+  flex: none;
+}

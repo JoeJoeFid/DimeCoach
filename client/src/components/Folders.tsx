@@ -121,7 +121,10 @@ export function FolderSide({ kit, refs }: { kit: FolderKit; /** Every thing in t
   const count = (id: number) => refs.filter((r) => kit.of(r) === id).length;
   return (
     <section>
-      <h2>Folders</h2>
+      <h2 className="side-h-icon">
+        <FolderIcon size={14} />
+        Folders
+      </h2>
       <div className="ps-side-filter" role="group" aria-label="Folders">
         <button type="button" className={kit.open === 0 ? 'on' : ''} aria-pressed={kit.open === 0} onClick={() => kit.setOpen(0)}>
           <span>Everything</span>

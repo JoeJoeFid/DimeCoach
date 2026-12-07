@@ -9,7 +9,7 @@ import type { Play } from '../types';
 import { PlayDiagram } from './PlayDiagram';
 import Hit from './Hit';
 import { MoreMenu, PlayIcon, ShareIcon, type MenuItem } from './bits';
-import { CategoryDots, LayoutToggle, SideChoices, useCompact } from './cx';
+import { CategoryDots, LayoutToggle, SideChoices, SideHeading, useCompact } from './cx';
 import { SharedWithLine } from './ShareItem';
 import { FileButton, FolderHits, FolderSide, type FolderKit } from './Folders';
 import { fmtDateShort, hasTerms, htmlPreview, htmlText, searchSnippet, searchTerms } from '../util';
@@ -118,7 +118,7 @@ export function ResourceBrowser<R extends BrowseResource>({
     <div className="ps-layout">
       <SideBox search="Search resources" q={q} onQ={setQ} compact={compact} onCompact={setCompact}>
         {folders && <FolderSide kit={folders} refs={all.map((r) => r.key)} />}
-        <SideChoices<'all' | BrowseResource['kind']> title="Kind" all="all" total={found.length} value={kind} onChange={setKind} items={RES_KINDS.map(([id, label]) => ({ id, label, count: found.filter((r) => r.kind === id).length }))} />
+        <SideChoices<'all' | BrowseResource['kind']> title="Type" all="all" total={found.length} value={kind} onChange={setKind} items={RES_KINDS.map(([id, label]) => ({ id, label, count: found.filter((r) => r.kind === id).length }))} />
         <SideChoices
           title="Category"
           all=""
@@ -500,8 +500,8 @@ export function FilmBrowser<F extends BrowseFilm>({ films, compactKey, kind, onK
       <SideBox search="Search film" q={q} onQ={setQ} compact={compact} onCompact={setCompact}>
         {folders && <FolderSide kit={folders} refs={all.map((f) => f.key)} />}
         <section>
-          <h2>Show</h2>
-          <div className="ps-side-filter" role="group" aria-label="Kinds of film">
+          <SideHeading title="Type" />
+          <div className="ps-side-filter" role="group" aria-label="Types of film">
             {allKinds && (
               <button type="button" className={kind === '' ? 'on' : ''} aria-pressed={kind === ''} onClick={() => onKind('')}>
                 <span>All</span>

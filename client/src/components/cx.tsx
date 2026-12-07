@@ -398,11 +398,29 @@ export function CategoryDots({ tags }: { tags: { name: string; color: string }[]
  * each choice with how many it holds. Pressing the chosen one again goes back to all. Nothing is
  * drawn when there are no choices.
  */
+/** The small picture before a heading in the box down the left of a list: a tag for categories (as in the menu), four tiles for types. */
+const SIDE_ICONS: Record<string, string> = {
+  Category: 'M4 4h7.5l8.5 8.5-7.5 7.5L4 11.5zM8.500 8.500h.01',
+  Type: 'M4.500 4.500h6v6h-6zM13.500 4.500h6v6h-6zM4.500 13.500h6v6h-6zM13.500 13.500h6v6h-6z',
+};
+/** A heading in that box, with its picture when it has one. */
+export function SideHeading({ title }: { title: string }) {
+  return (
+    <h2 className={SIDE_ICONS[title] ? 'side-h-icon' : undefined}>
+      {SIDE_ICONS[title] && (
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d={SIDE_ICONS[title]} />
+        </svg>
+      )}
+      {title}
+    </h2>
+  );
+}
 export function SideChoices<T extends string | number>({ title, all, allLabel = 'All', total, items, value, onChange }: { title: string; /** What `value` is when everything shows. */ all: T; allLabel?: string; total: number; items: { id: T; label: string; count: number; color?: string }[]; value: T; onChange: (id: T) => void }) {
   if (!items.length) return null;
   return (
     <section>
-      <h2>{title}</h2>
+      <SideHeading title={title} />
       <div className="ps-side-filter" role="group" aria-label={title}>
         <button type="button" className={value === all ? 'on' : ''} aria-pressed={value === all} onClick={() => onChange(all)}>
           <span>{allLabel}</span>
