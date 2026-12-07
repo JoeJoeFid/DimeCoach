@@ -8,8 +8,9 @@ import { CSS } from '@dnd-kit/utilities';
 import { api, writesSoFar, newKey } from '../api';
 import { useApp } from '../App';
 import type { Drill, ImportDraft, Item, Plan, Play, Player, Tag, Team } from '../types';
-import { blankItem, clean, fmtClock, fmtDateShort, parseClock, fmtDuration, hasTerms, htmlPreview, htmlText, isBlankHtml, searchSnippet, searchTerms, planMinutes, roomyScreen, schedule, slotGroups, slotLabel, type Slot } from '../util';
+import { blankItem, clean, fmtClock, fmtDateShort, parseClock, fmtDuration, hasTerms, htmlLines, htmlPreview, htmlText, isBlankHtml, isPlainHtml, linesHtml, searchSnippet, searchTerms, planMinutes, roomyScreen, schedule, slotGroups, slotLabel, type Slot } from '../util';
 import ItemBody from '../components/ItemBody';
+import RichText from '../components/RichText';
 import { StarIcon } from '../components/Browsers';
 import { Field, Modal, MoreMenu, SaveState, TagChip, type MenuItem, ShareIcon } from '../components/bits';
 import { CommunityPicker, ShareDialog } from '../components/community';
@@ -58,6 +59,8 @@ export default function PlanEditor() {
   const [players, setPlayers] = useState<Player[]>([]);
   // On a phone the details are one line until asked for, so the schedule comes first.
   const [headOpen, setHeadOpen] = useState(false);
+  // The plan's notes, opened in the bigger editor.
+  const [bigNotes, setBigNotes] = useState(false);
   // Whether the box of earlier practices is open.
   const [lookingBack, setLookingBack] = useState(false);
   const [glancing, setGlancing] = useState(false);
@@ -481,20 +484,57 @@ export default function PlanEditor() {
   ];
   const sheet = isHomework ? 'homework sheet' : 'practice';
   // The coaches' own notes for the day. On a practice they sit at the top; on a game, down with the game plan.
+  // Notes written in the bigger editor keep their styling, and are shown as written: pressing them opens the editor again.
+  const styled = !isBlankHtml(plan.notes_html || '');
+  const styledNotes = (
+    <button type="button" className="input notes-styled" onClick={() => setBigNotes(true)} title="Open these notes in the editor" aria-label="Notes. Open them in the editor">
+      <span className="rich sheet-notes" dangerouslySetInnerHTML={clean(plan.notes_html || '')} />
+    </button>
+  );
   const coachNotes = (
     <>
       {gameMode ? (
         // On a game the box they sit in is already headed "Coach notes".
-        <textarea className="input" rows={6} aria-label="Coach notes" placeholder="Jot down anything for this game: the focus, who is out, what to remember" value={plan.notes} onChange={(e) => update({ notes: e.target.value })} />
+        styled ? (
+          styledNotes
+        ) : (
+          <textarea className="input" rows={6} aria-label="Coach notes" placeholder="Jot down anything for this game: the focus, who is out, what to remember" value={plan.notes} onChange={(e) => update({ notes: e.target.value })} />
+        )
+      ) : styled ? (
+        <div className="field">
+          <span className="field-label">Notes</span>
+          {styledNotes}
+        </div>
       ) : (
         <Field label="Notes">
           <textarea className="input" rows={3} placeholder="Jot down anything for this day: the focus, who is out, what to bring" value={plan.notes} onChange={(e) => update({ notes: e.target.value })} />
         </Field>
       )}
-      <label className="check small">
-        <input type="checkbox" checked={plan.print_notes} onChange={(e) => update({ print_notes: e.target.checked })} />
-        Show these notes on the printed {gameMode ? 'game sheet' : sheet}
-      </label>
+      <div className="notes-foot">
+        <label className="check small">
+          <input type="checkbox" checked={plan.print_notes} onChange={(e) => update({ print_notes: e.target.checked })} />
+          Show these notes on the printed {gameMode ? 'game sheet' : sheet}
+        </label>
+        <button type="button" className="btn small notes-expand" onClick={() => setBigNotes(true)} title="Write these notes in a bigger editor, with bold, lists and more room">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />
+          </svg>
+          Expand
+        </button>
+      </div>
+      {bigNotes && (
+        <Modal wide title={gameMode ? 'Coach notes' : 'Notes'} onClose={() => setBigNotes(false)}>
+          <div className="notes-big">
+            {/* What is written is kept as it is typed. Notes with no styling in them go back to being plain ones. */}
+            <RichText ariaLabel="Notes" value={styled ? plan.notes_html || '' : linesHtml(plan.notes)} onChange={(html) => update({ notes: htmlLines(html), notes_html: isPlainHtml(html) ? '' : html })} />
+          </div>
+          <div className="modal-actions">
+            <button type="button" className="btn primary" onClick={() => setBigNotes(false)}>
+              Done
+            </button>
+          </div>
+        </Modal>
+      )}
     </>
   );
   // What the team is told about a game. The button to tell them is ready when this differs from what they were last told,

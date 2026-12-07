@@ -253,6 +253,8 @@ export interface Plan {
   location: string;
   /** The coach's own jottings for this plan: plain text. */
   notes: string;
+  /** The same jottings with their styling, when they were written in the bigger editor. Empty for plain ones. */
+  notes_html?: string;
   /** Whether the notes go on the printed sheet. On unless the coach turns it off. */
   print_notes: boolean;
   /** Homework: the day it is due, as "2026-12-02". Empty when no day was given. */

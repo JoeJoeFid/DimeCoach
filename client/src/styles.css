@@ -31003,3 +31003,39 @@ a.has-video:hover {
   border-color: rgba(255, 255, 255, 0.24);
   background-color: var(--surface-3);
 }
+
+/* ---------- A plan's notes: the way to a bigger editor, and notes written there ---------- */
+.notes-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.notes-expand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* Notes with styling, shown as written in the place of the box: pressing them opens the editor. */
+.notes-styled {
+  display: block;
+  width: 100%;
+  min-height: 76px;
+  max-height: 220px;
+  overflow: auto;
+  font: inherit;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+}
+.notes-styled .sheet-notes {
+  display: block;
+}
+.notes-big .rt-content {
+  min-height: min(48vh, 460px);
+  max-height: 62vh;
+  overflow: auto;
+  font-size: 1rem;
+  line-height: 1.5;
+}

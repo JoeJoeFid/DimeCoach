@@ -442,9 +442,9 @@ export function keepWork(userId, team, communityName) {
     for (const p of plans) {
       const planId = lastId(
         run(
-          `INSERT INTO plans (owner_id, team_id, kind, title, date, start_time, location, intro_html, is_template, assigned_json, is_game, notes, print_notes)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-          home, mine, p.kind, p.title, p.date, p.start_time, p.location, p.intro_html, p.is_template ? 1 : 0, '[]', p.is_game ? 1 : 0, p.notes || '', p.print_notes === 0 ? 0 : 1,
+          `INSERT INTO plans (owner_id, team_id, kind, title, date, start_time, location, intro_html, is_template, assigned_json, is_game, notes, print_notes, notes_html)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          home, mine, p.kind, p.title, p.date, p.start_time, p.location, p.intro_html, p.is_template ? 1 : 0, '[]', p.is_game ? 1 : 0, p.notes || '', p.print_notes === 0 ? 0 : 1, p.notes_html || '',
         ),
       );
       all('SELECT * FROM plan_items WHERE plan_id=? ORDER BY position, id', p.id).forEach((it, i) => {

@@ -273,6 +273,8 @@ addColumn('plans', 'event_uid', "TEXT DEFAULT ''");
 // The coach's own jottings for a plan, and whether they go on the printed sheet.
 addColumn('plans', 'notes', "TEXT DEFAULT ''");
 addColumn('plans', 'print_notes', 'INTEGER DEFAULT 1');
+// The same jottings with their styling, when they were written in the bigger editor. Empty for plain ones: `notes` always holds the words.
+addColumn('plans', 'notes_html', "TEXT DEFAULT ''");
 // Homework: the day it is due, as "2026-12-02". Empty when no day was given.
 addColumn('plans', 'due_date', "TEXT DEFAULT ''");
 // Personal display preferences, such as the base color of the category history.

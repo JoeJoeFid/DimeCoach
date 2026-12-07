@@ -249,6 +249,24 @@ export const blankItem = (key: string, kind: 'item' | 'break' = 'item'): Item =>
   tag_ids: [],
 });
 
+/** Styled notes as plain lines: a line for each paragraph, and a dot before each line of a list. */
+export function htmlLines(html: string) {
+  if (!html) return '';
+  const d = document.createElement('div');
+  d.innerHTML = DOMPurify.sanitize(html);
+  return [...d.querySelectorAll('p')].map((p) => (p.closest('li') ? '• ' : '') + (p.textContent || '').trim()).join('\n').trim();
+}
+/** Plain lines as the editor's paragraphs. */
+export const linesHtml = (text: string) =>
+  text.trim() === ''
+    ? ''
+    : text
+        .split('\n')
+        .map((l) => `<p>${l.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`)
+        .join('');
+/** Whether notes from the editor are no more than plain lines: nothing bold, slanted, underlined or listed. */
+export const isPlainHtml = (html: string) => !/<(?!\/?(p|br)\b)/i.test(html);
+
 /** One-line plain text summary of stored notes HTML. */
 export function htmlPreview(html: string) {
   if (!html) return '';

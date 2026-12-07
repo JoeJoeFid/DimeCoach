@@ -245,10 +245,18 @@ export default function PrintView() {
           </p>
         )}
 
-        {plan.print_notes && plan.notes.trim() && (
-          <p className="plan-jottings" style={{ margin: '0 0 14px', whiteSpace: 'pre-wrap' }}>
-            <strong>Notes:</strong> {plan.notes.trim()}
-          </p>
+        {plan.print_notes && plan.notes.trim() && !isBlankHtml(plan.notes_html || '') ? (
+          <div className="plan-jottings" style={{ margin: '0 0 14px' }}>
+            <strong>Notes:</strong>
+            <div className="sheet-notes" dangerouslySetInnerHTML={clean(plan.notes_html || '')} />
+          </div>
+        ) : (
+          plan.print_notes &&
+          plan.notes.trim() && (
+            <p className="plan-jottings" style={{ margin: '0 0 14px', whiteSpace: 'pre-wrap' }}>
+              <strong>Notes:</strong> {plan.notes.trim()}
+            </p>
+          )
         )}
 
         {plan.is_game && !isHomework && <GameSheet plan={plan} players={players} plays={plays} audience={audience} sport={team?.game_sport || app.sports.find((s) => s.id === team?.sport_id)?.name} showPlays={playMode !== 'hide'} showSubs={showSubs} only={only} />}
