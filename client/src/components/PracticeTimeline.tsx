@@ -11,6 +11,12 @@ import { buildSchedule, isStrayBlank, planFilled, withoutDuplicateBlanks, type S
 type Entry = ScheduleEntry;
 
 /**
+ * Each team's calendar events as last read, kept while the site is open. Coming back to the
+ * dashboard shows the schedule at once from these, and the fresh read replaces them.
+ */
+const lastEvents = new Map<number, ScheduleEvent[]>();
+
+/**
  * The top of the dashboard: the next thing coming up, large on the left, and beside it the team's
  * practices, games and events as a list in date order, a page at a time, starting with what is next.
  */
@@ -19,10 +25,12 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
   const team = app.team!;
   const navigate = useNavigate();
   const today = todayISO();
-  const [events, setEvents] = useState<ScheduleEvent[]>([]);
+  const linked = !!team.calendar_url || !!team.community_id;
+  const [events, setEvents] = useState<ScheduleEvent[]>(() => (linked ? lastEvents.get(team.id) ?? [] : []));
   const [error, setError] = useState('');
   // Whether the team's calendar has been read yet, so an empty schedule is not announced too soon.
-  const [read, setRead] = useState(false);
+  // Until it has, nothing is drawn: the plans alone would put an older practice up as the latest thing.
+  const [read, setRead] = useState(() => !linked || lastEvents.has(team.id));
   // The games that have been scored to the end, by their plan: the result goes on their cards.
   const [results, setResults] = useState<Map<number, RecordGame>>(new Map());
   useEffect(() => {
@@ -70,17 +78,22 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
   };
 
   useEffect(() => {
-    setEvents([]);
     if (!team.calendar_url && !team.community_id) {
+      setEvents([]);
       setRead(true);
       return;
     }
-    setRead(false);
+    const kept = lastEvents.get(team.id);
+    setEvents(kept ?? []);
+    setRead(!!kept);
     let alive = true;
     // The events as they were when the calendar was last read. It is read again only from the Practices page, when asked.
     api
       .events(team.id, '2000-01-01')
-      .then((ev) => alive && setEvents(ev))
+      .then((ev) => {
+        lastEvents.set(team.id, ev);
+        if (alive) setEvents(ev);
+      })
       .catch((e) => alive && setError((e as Error).message))
       .finally(() => alive && setRead(true));
     return () => {
@@ -128,9 +141,11 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
     <>
       {error && <p className="error">{error}</p>}
       {nothing && empty}
+      {/* The room the board will take, held while the calendar is read, so the page does not jump. */}
+      {!read && <div className="tl-wait" aria-busy="true" />}
       {/* The same board the team's parents, family and friends have at the top of their page. Here a line opens a plan to work on, or starts one. */}
       <NextUpBoard
-        entries={entries.map((e) => ({ ...e, time: timeRange(e), src: e }))}
+        entries={read ? entries.map((e) => ({ ...e, time: timeRange(e), src: e })) : []}
         today={today}
         sport={app.sportShown}
         // A game scored to the end shows how it went, in place of whether it was planned.

@@ -30957,3 +30957,8 @@ a.has-video:hover {
   color: var(--accent-ink);
   font-weight: 650;
 }
+
+/* The dashboard's schedule board, before the team calendar has been read: its room, empty. */
+.tl-wait {
+  min-height: 290px;
+}
