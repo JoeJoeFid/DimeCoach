@@ -8,6 +8,7 @@ import { useApp } from '../App';
 import type { Player, StaffMember, Team, TeamInvite, TeamPerm } from '../types';
 import { Field, InfoTip, Modal } from '../components/bits';
 import { TopTabs } from '../components/TopTabs';
+import { AccessSign, FamilySign, OpponentsSign, RosterSign, SyncSign, WhistleSign } from '../components/TeamSigns';
 import OpponentsCard from './TeamOpponents';
 import InviteAsks from '../components/InviteAsks';
 import RosterProfiles from '../components/PlayerProfiles';
@@ -1092,7 +1093,7 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
 
   return (
     <div className="team-panel">
-      <TopTabs fold tabs={TABS} value={tab} onChange={setTab} label="Parts of this team" />
+      <TopTabs fold tabs={TABS} value={tab} onChange={setTab} label="Parts of this team" signs={{ team: <RosterSign />, people: <WhistleSign />, family: <FamilySign />, access: <AccessSign />, schedule: <SyncSign />, opponents: <OpponentsSign sport={app.sports.find((s) => s.id === team.sport_id)?.name} /> }} />
 
       {tab === 'team' && (
       <div className="card">

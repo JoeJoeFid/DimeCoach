@@ -31140,3 +31140,20 @@ a.has-video:hover {
 .ps-side h2.side-h-icon svg {
   flex: none;
 }
+
+/* ---------- The Team page's tabs: signs of their own, with one part in the accent colour ---------- */
+.team-sign .ts-accent {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+.team-sign .ts-accent-line {
+  stroke: var(--accent);
+}
+/* The chosen tab is the accent colour itself: there the part is dark. */
+.toptabs button.on .team-sign .ts-accent {
+  fill: color-mix(in srgb, currentColor 78%, transparent);
+  stroke: currentColor;
+}
+.toptabs button.on .team-sign .ts-accent-line {
+  stroke: currentColor;
+}

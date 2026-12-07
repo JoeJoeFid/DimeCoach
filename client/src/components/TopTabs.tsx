@@ -75,7 +75,7 @@ export const TabSign = ({ sign, size = 20 }: { sign: Sign; size?: number }) => (
  * for a phone: there, only the chosen tab keeps its words and the rest are their signs alone.
  * `dense` is for a bar of many tabs: they sit closer, and where the page is not wide they are words alone.
  */
-export function TopTabs<T extends string>({ tabs, value, onChange, label, nav, isOn, fold, dense }: { tabs: [T, ReactNode, number?][]; value: T; onChange: (t: T) => void; label: string; nav?: boolean; isOn?: (t: T) => boolean; fold?: boolean; dense?: boolean }) {
+export function TopTabs<T extends string>({ tabs, value, onChange, label, nav, isOn, fold, dense, signs }: { /** A tab's own sign, drawn by the page, in place of the one it would have here. */ signs?: Partial<Record<T, ReactNode>>; tabs: [T, ReactNode, number?][]; value: T; onChange: (t: T) => void; label: string; nav?: boolean; isOn?: (t: T) => boolean; fold?: boolean; dense?: boolean }) {
   const Bar = nav ? 'nav' : 'div';
   return (
     <Bar className={`toptabs ${fold ? 'fold' : ''} ${dense ? 'dense' : ''}`} role={nav ? undefined : 'tablist'} aria-label={label}>
@@ -84,7 +84,7 @@ export function TopTabs<T extends string>({ tabs, value, onChange, label, nav, i
         const sign = SIGN_OF[id];
         return (
           <button key={id} type="button" role={nav ? undefined : 'tab'} aria-selected={nav ? undefined : on} aria-current={nav && on ? 'page' : undefined} className={on ? 'on' : ''} title={fold && typeof text === 'string' ? text : undefined} onClick={() => onChange(id)}>
-            {sign && <TabSign sign={sign} />}
+            {signs?.[id] ?? (sign && <TabSign sign={sign} />)}
             <span>{text}</span>
             {!!count && <span className="cm-count">{count}</span>}
           </button>

@@ -33,6 +33,20 @@ const COLORS: Record<Kind | 'softball', { fill: string; edge: string; lines: str
   other: { fill: '#d2f24b', edge: '#8fa82a', lines: '#8fa82a' },
 };
 
+/** The ball's lines alone, on a 24 by 24 square, for drawing inside another picture. */
+export function SportMarks({ sport }: { sport: string | undefined }) {
+  const kind = kindOf(sport);
+  return (
+    <>
+      {PATHS[kind].map((d) => (
+        <path key={d} d={d} />
+      ))}
+      {kind === 'baseball' && <path d={STITCHES} strokeDasharray="0.900 1.900" />}
+      {kind === 'soccer' && <path d={PATCHES} fill="currentColor" strokeWidth="0.400" />}
+    </>
+  );
+}
+
 export default function SportIcon({ sport, size = 28, colored = false }: { sport: string | undefined; size?: number; /** Drawn in the ball's own colors, not as plain lines in the color of the words around it. */ colored?: boolean }) {
   const kind = kindOf(sport);
   if (colored) {

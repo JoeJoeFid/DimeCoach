@@ -6,7 +6,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api, type TrackTeam, type UnscoredGame } from '../api';
 import { useApp } from '../App';
 import PageTitle from '../components/PageTitle';
-import { SubTabs } from '../components/cx';
+import { TopTabs } from '../components/TopTabs';
+import { FromParentsSign, MyStatsSign, SeasonSign, SetupSign } from '../components/TeamSigns';
 import { confirmDialog } from '../components/dialogs';
 import ScorePad, { LineText, StatTable } from '../components/ScorePad';
 import StatCharts from '../components/StatCharts';
@@ -442,9 +443,9 @@ export default function Stats() {
         </div>
       </div>
       {error && <p className="error">{error}</p>}
-      <SubTabs<View>
-        boxed
+      <TopTabs<View>
         fold
+        signs={{ season: <SeasonSign />, mine: <MyStatsSign />, shared: <FromParentsSign />, setup: <SetupSign /> }}
         label="Stats"
         value={view}
         onChange={setView}
