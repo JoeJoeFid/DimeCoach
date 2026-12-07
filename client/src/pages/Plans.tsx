@@ -390,11 +390,6 @@ export default function Plans({ kind }: { kind: PlanKind }) {
                 {count} item{count === 1 ? '' : 's'}
               </span>
             )}
-            {p && filmed.has(p.id) && (
-              <Link to={`/plans/${p.id}?view=video`} className="has-video" title="This game has video. Open it." aria-label="This game has video. Open it.">
-                <Icon d={icons.video} />
-              </Link>
-            )}
           </span>
         </span>
         <span className="ps-pills">
@@ -427,9 +422,16 @@ export default function Plans({ kind }: { kind: PlanKind }) {
               </span>
             );
           })()}
-          <span className={`ps-pill ${pill.cls}`}>
-            <Icon d={pill.icon} />
-            {pill.text}
+          <span className="ps-kind">
+            {p && filmed.has(p.id) && (
+              <Link to={`/plans/${p.id}?view=video`} className="has-video" title="This game has video. Open it." aria-label="This game has video. Open it.">
+                <Icon d={icons.video} />
+              </Link>
+            )}
+            <span className={`ps-pill ${pill.cls}`}>
+              <Icon d={pill.icon} />
+              {pill.text}
+            </span>
           </span>
         </span>
         <span className="ps-actions">

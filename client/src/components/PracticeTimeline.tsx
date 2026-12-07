@@ -136,10 +136,12 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
         // A game scored to the end shows how it went, in place of whether it was planned.
         state={(e) => (
           <span className="tl-marks">
+            {/* Only on a phone, where the kind is not shown on a line. */}
             {video(e.src)}
             {result(e.src) ?? planState(e.src)}
           </span>
         )}
+        mark={(e) => video(e.src)}
         note={(e) => {
           const plan = e.src.plan;
           if (!plan) return null;

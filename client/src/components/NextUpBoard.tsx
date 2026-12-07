@@ -38,7 +38,7 @@ const relative = (date: string, today: string) => {
  * card (`actions`, `note`), what a line's pill says (`state`), and where pressing a line leads
  * (`way`): so a coach's lines open a plan to change, and a parent's open something to read.
  */
-export default function NextUpBoard<E extends BoardEntry>({ entries, today, sport, state, note, actions, way, fullSchedule, foot }: { /** Everything on the schedule, oldest first. Nothing is drawn when it is empty. */ entries: E[]; today: string; /** The team's sport, for the ball in the corner of the big card. */ sport?: string; /** The pill that says how a thing stands: planned or not, or how a game went. */ state?: (e: E) => ReactNode; /** A small line on the big card, under its place. */ note?: (e: E) => ReactNode; /** The buttons on the big card. */ actions: (e: E) => ReactNode; way: (e: E) => BoardWay; /** Where "See full schedule" leads. */ fullSchedule: BoardWay; /** Drawn under the board. */ foot?: ReactNode }) {
+export default function NextUpBoard<E extends BoardEntry>({ entries, today, sport, state, note, mark, actions, way, fullSchedule, foot }: { /** Everything on the schedule, oldest first. Nothing is drawn when it is empty. */ entries: E[]; today: string; /** The team's sport, for the ball in the corner of the big card. */ sport?: string; /** The pill that says how a thing stands: planned or not, or how a game went. */ state?: (e: E) => ReactNode; /** A small mark put to the left of what kind of thing it is: that a game has video, say. */ mark?: (e: E) => ReactNode; /** A small line on the big card, under its place. */ note?: (e: E) => ReactNode; /** The buttons on the big card. */ actions: (e: E) => ReactNode; way: (e: E) => BoardWay; /** Where "See full schedule" leads. */ fullSchedule: BoardWay; /** Drawn under the board. */ foot?: ReactNode }) {
   // Which page of the list is showing, counted from the one that starts with what is next: 0 is that one, and earlier pages are below zero.
   const [page, setPage] = useState(0);
   if (entries.length === 0) return null;
@@ -87,7 +87,10 @@ export default function NextUpBoard<E extends BoardEntry>({ entries, today, spor
               <strong>{fmtDateShort(e.date)}</strong>
               <small>{e.time}</small>
             </span>
-            <span className={`kind ${e.kind}`}>{KIND_LABEL[e.kind]}</span>
+            <span className="tlr-kind">
+              {mark?.(e)}
+              <span className={`kind ${e.kind}`}>{KIND_LABEL[e.kind]}</span>
+            </span>
             <span className="tlr-title">{e.title}</span>
             {state?.(e) ?? <span />}
             <svg className="tlr-go" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.200" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -119,7 +122,10 @@ export default function NextUpBoard<E extends BoardEntry>({ entries, today, spor
                   )}{' '}
                   {focusDone ? 'Completed' : nextIndex >= 0 ? 'Next up' : 'Most recent'} · {relative(focus.date, today)}
                 </span>
-                <span className={`kind ${focus.kind}`}>{KIND_LABEL[focus.kind]}</span>
+                <span className="tlr-kind">
+                  {mark?.(focus)}
+                  <span className={`kind ${focus.kind}`}>{KIND_LABEL[focus.kind]}</span>
+                </span>
               </div>
               <div className="tl-date">{fmtDateShort(focus.date)}</div>
               <div className="tl-title">{focus.title}</div>

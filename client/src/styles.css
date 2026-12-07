@@ -30791,17 +30791,32 @@ a.has-video:hover {
   align-items: center;
   gap: 8px;
 }
-/* On a line of the list it sits on the top edge, so it takes no room from the title. */
-@media (min-width: 641px) {
-  .tlr-card {
-    position: relative;
+/* It stands to the left of the pill that says it is a game. */
+.tlr-kind,
+.ps-pills .ps-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.ps-pills .ps-kind {
+  grid-column: 2;
+}
+/* Beside the kind, the one beside the pill is not wanted. A phone's lines have no kind, so there it is the other way about. */
+.tl-marks .has-video {
+  display: none;
+}
+@media (max-width: 640px) {
+  .tlr-card > .tlr-kind {
+    display: none;
   }
-  .tlr-card .has-video {
-    position: absolute;
-    top: -12px;
-    right: 38px;
-    box-shadow: 0 0 0 3px var(--bg);
+  .tlr-card .tl-marks .has-video {
+    display: inline-flex;
   }
+}
+/* The big card is the accent colour itself: there the mark is dark, like the pill beside it. */
+.tl-focus .has-video {
+  background: var(--accent-ink);
+  color: var(--accent);
 }
 
 /* ---------- Filmroom: cutting a clip while the video fills the screen ---------- */
