@@ -35,6 +35,27 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
       alive = false;
     };
   }, [team.id, plans]);
+  // The games that have saved video, by their plan: marked on their lines.
+  const [filmed, setFilmed] = useState<Set<number>>(new Set());
+  useEffect(() => {
+    let alive = true;
+    api
+      .streams(team.id)
+      .then((r) => alive && setFilmed(new Set(r.saved.map((s) => s.plan_id).filter((n): n is number => !!n))))
+      .catch(() => alive && setFilmed(new Set()));
+    return () => {
+      alive = false;
+    };
+  }, [team.id]);
+  /** A mark for a game that has video. Not a link: the line it sits on is already one. */
+  const video = (e: Entry) =>
+    e.plan && filmed.has(e.plan.id) ? (
+      <span className="has-video" role="img" title="This game has video" aria-label="This game has video">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4.500 7h9a1.500 1.500 0 0 1 1.500 1.500v7a1.500 1.500 0 0 1-1.500 1.500h-9A1.500 1.500 0 0 1 3 15.500v-7A1.500 1.500 0 0 1 4.500 7ZM15 10.500l5-2.500v8l-5-2.500" />
+        </svg>
+      </span>
+    ) : null;
   /** "W 36-27" for a game whose scoring is finished, or nothing. */
   const result = (e: Entry) => {
     const g = e.plan ? results.get(e.plan.id) : undefined;
@@ -113,7 +134,12 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
         today={today}
         sport={app.sportShown}
         // A game scored to the end shows how it went, in place of whether it was planned.
-        state={(e) => result(e.src) ?? planState(e.src)}
+        state={(e) => (
+          <span className="tl-marks">
+            {video(e.src)}
+            {result(e.src) ?? planState(e.src)}
+          </span>
+        )}
         note={(e) => {
           const plan = e.src.plan;
           if (!plan) return null;

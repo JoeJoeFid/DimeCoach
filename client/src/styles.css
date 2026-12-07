@@ -30764,16 +30764,44 @@ body {
 }
 
 /* A game with saved video, on its line of the schedule: opens the video. */
-.ps-meta .ps-video {
+.has-video,
+.ps-meta .has-video {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.has-video svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2;
+}
+a.has-video:hover {
+  filter: brightness(1.08);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+/* On the dashboard it stands beside the line's pill. */
+.tl-marks {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  color: inherit;
-  font-weight: 650;
-  text-decoration: none;
+  gap: 8px;
 }
-.ps-meta .ps-video:hover {
-  text-decoration: underline;
+/* On a line of the list it sits on the top edge, so it takes no room from the title. */
+@media (min-width: 641px) {
+  .tlr-card {
+    position: relative;
+  }
+  .tlr-card .has-video {
+    position: absolute;
+    top: -12px;
+    right: 38px;
+    box-shadow: 0 0 0 3px var(--bg);
+  }
 }
 
 /* ---------- Filmroom: cutting a clip while the video fills the screen ---------- */
