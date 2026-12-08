@@ -1,6 +1,7 @@
 // What a team's parents, family and friends see on the team's page, as its coaches set it:
 // which parts each kind of follower gets, the plays and resources picked out for them, and what
 // the coaches write to them.
+import { LinkedText } from '../components/Mentions';
 import { PicturePick, PostPictures, uploadPictures } from '../components/PostPictures';
 import { Fragment, useEffect, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -382,7 +383,9 @@ export function FamilyPageCard({ team, canEdit }: { team: Team; canEdit: boolean
               </header>
               {p.title && <h3>{p.title}</h3>}
               {!!p.audience?.length && <span className="muted small">Sent to {audienceWords(p.audience)}</span>}
-              <p>{p.body}</p>
+              <p>
+                <LinkedText text={p.body} />
+              </p>
               <PostPictures postId={p.id} images={p.images} />
             </article>
           ))}

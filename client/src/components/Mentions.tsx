@@ -111,25 +111,32 @@ export function MentionArea({
 }
 
 /** A stretch of a message with its web addresses made into links that open in a new tab. */
+// An address written out in full, one that starts "www.", or a bare one ending in a common kind of site ("signup.com/team").
+const ADDRESS = /https?:\/\/[^\s<>"']+|(?:[a-z0-9][a-z0-9-]*\.)+(?:com|org|net|edu|gov|info|app|io|co|us)(?![\w@-])(?:[/?#][^\s<>"']*)?|www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[/?#][^\s<>"']*)?/gi;
 function linked(text: string, key: string): ReactNode {
-  if (!/https?:\/\//.test(text)) return text;
+  if (!text.includes('.')) return text;
   const out: ReactNode[] = [];
   let last = 0;
-  for (const m of text.matchAll(/https?:\/\/[^\s<>"']+/g)) {
+  for (const m of text.matchAll(ADDRESS)) {
     const i = m.index ?? 0;
+    // Part of an email address, or of a longer word, is not a web address.
+    if (i > 0 && /[\w@./-]/.test(text[i - 1])) continue;
     // A full stop or bracket right after an address belongs to the sentence, not to the address.
     const url = m[0].replace(/[.,;:!?)\]]+$/, '');
     if (i > last) out.push(text.slice(last, i));
     out.push(
-      <a key={`${key}-${i}`} href={url} target="_blank" rel="noopener noreferrer">
+      <a key={`${key}-${i}`} href={/^https?:\/\//i.test(url) ? url : `https://${url}`} target="_blank" rel="noopener noreferrer">
         {url}
       </a>,
     );
     last = i + url.length;
   }
+  if (out.length === 0) return text;
   if (last < text.length) out.push(text.slice(last));
   return out;
 }
+/** Words as they were written, with the web addresses in them made into links. */
+export const LinkedText = ({ text }: { text: string }) => <>{linked(text, 'l')}</>;
 
 /** A message's words, with the names of people mentioned in it made to stand out, and web addresses made into links. */
 export function MentionText({ text, people, me }: { text: string; /** Everyone who could have been named, the reader included. */ people: string[]; me?: string }) {

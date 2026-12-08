@@ -1,3 +1,4 @@
+import { LinkedText } from '../components/Mentions';
 import PageTitle from '../components/PageTitle';
 import { useEffect, useMemo, useRef, useState, type FocusEvent, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -795,7 +796,9 @@ function Announcements({ teamId }: { teamId: number }) {
                   Remove
                 </button>
               </header>
-              <p>{p.body}</p>
+              <p>
+                <LinkedText text={p.body} />
+              </p>
               <PostPictures postId={p.id} images={p.images} small />
             </article>
           ))}

@@ -1,5 +1,6 @@
 // A team's page for its parents, family and friends: what is coming up, what the coaches say,
 // and whatever else the coach lets their kind of follower see. Nothing here changes the team.
+import { LinkedText } from '../components/Mentions';
 import { Done } from '../components/toasts';
 import NextUpBoard from '../components/NextUpBoard';
 import MonthGrid from '../components/MonthGrid';
@@ -1553,7 +1554,9 @@ function Post({ post }: { post: TeamPost }) {
         <span className="muted small">{when(post.at)}</span>
       </header>
       {post.title && <h3>{post.title}</h3>}
-      <p>{post.body}</p>
+      <p>
+        <LinkedText text={post.body} />
+      </p>
       <PostPictures postId={post.id} images={post.images} />
     </article>
   );

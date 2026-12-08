@@ -1,6 +1,7 @@
 // The organization side of a community: coach seats, leagues and teams, the schedule,
 // announcements, requirements, the record of what admins did, and the public page.
 // Each panel is one tab (or part of one) on the community page.
+import { LinkedText } from '../components/Mentions';
 import SeasonPicker from '../components/SeasonPicker';
 import { TopTabs } from '../components/TopTabs';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
@@ -2376,7 +2377,9 @@ export function OrgAnnouncements({ c, org, fail, say }: OrgPanelProps) {
               />
             )}
           </header>
-          <p className="org-announcement-body">{a.body}</p>
+          <p className="org-announcement-body">
+            <LinkedText text={a.body} />
+          </p>
           <footer className="muted small">
             {a.by} · {ago(a.at)} · to {a.audience.toLowerCase()}
             {a.emailed && (
