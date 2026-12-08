@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api, type Audience, type GameStream, type TeamPost } from '../api';
 import GameVideo from '../components/GameVideo';
 import { Modal } from '../components/bits';
-import { AudiencePick, DEFAULT_AUDIENCE, audienceWords, confirmRemove } from './TeamFamily';
+import { AudiencePick, DEFAULT_AUDIENCE, EditAnnouncement, audienceWords, confirmRemove } from './TeamFamily';
 import { PicturePick, PostPictures, uploadPictures } from '../components/PostPictures';
 import InviteAsks from '../components/InviteAsks';
 import { useApp } from '../App';
@@ -735,6 +735,7 @@ function Announcements({ teamId }: { teamId: number }) {
   const [posted, setPosted] = useState(false);
   const [sendTo, setSendTo] = useState<Audience[]>(DEFAULT_AUDIENCE);
   const [pictures, setPictures] = useState<File[]>([]);
+  const [editing, setEditing] = useState<TeamPost | null>(null);
   useEffect(() => {
     setNews(null);
     setError('');
@@ -791,8 +792,12 @@ function Announcements({ teamId }: { teamId: number }) {
                   {p.title ? `${p.author} · ` : ''}
                   {postedWhen(p.at)}
                   {!!p.audience?.length && ` · to ${audienceWords(p.audience)}`}
+                  {p.edited && ' · edited'}
                 </span>
-                <button type="button" className="link small dash-post-remove" disabled={busy} onClick={() => remove(p)}>
+                <button type="button" className="link small dash-post-remove" disabled={busy} onClick={() => setEditing(p)}>
+                  Edit
+                </button>
+                <button type="button" className="link small" disabled={busy} onClick={() => remove(p)}>
                   Remove
                 </button>
               </header>
@@ -822,6 +827,7 @@ function Announcements({ teamId }: { teamId: number }) {
           </div>
         </form>
       </div>
+      {editing && <EditAnnouncement teamId={teamId} post={editing} onClose={() => setEditing(null)} onSaved={(d) => setNews(d.news)} />}
     </section>
   );
 }

@@ -214,6 +214,26 @@ export function deliver(from, to, { subject = '', body, replyTo = null, title = 
   return id;
 }
 
+/**
+ * Changes the words of a message that has already gone out, in everyone's Messages: used when a
+ * team's announcement is edited. With `notify`, it is unread again for everyone it went to, and
+ * each of them is told on their phone that it changed.
+ */
+export function revise(messageId, { subject, body, notify = false, title = '' }) {
+  const m = get('SELECT id FROM direct_messages WHERE id=?', Number(messageId) || 0);
+  if (!m) return;
+  run('UPDATE direct_messages SET subject=?, body=? WHERE id=?', subject, body, m.id);
+  const to = all('SELECT user_id FROM direct_recipients WHERE message_id=? AND deleted_at IS NULL', m.id).map((r) => r.user_id);
+  if (notify) {
+    run('UPDATE direct_recipients SET read_at=NULL WHERE message_id=? AND deleted_at IS NULL', m.id);
+    for (const userId of to) {
+      const person = get('SELECT * FROM users WHERE id=?', userId);
+      if (person) pushTo(userId, { title, body: subject, link: inboxPath(person), tag: `news-${m.id}` });
+    }
+  }
+  if (to.length) poke(to);
+}
+
 /** `inbox` gives the whole Messages list back after a change, as the routes beside these do. */
 export function mountInbox(app, inbox) {
   app.get('/api/messages/people', (req, res) => res.json(peopleFor(req.user)));

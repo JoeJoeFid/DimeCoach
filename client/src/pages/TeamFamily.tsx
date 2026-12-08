@@ -9,6 +9,7 @@ import { api, previewPath, PREVIEW_FROM_KEY, type Audience, type FamilyKind, typ
 import type { Team } from '../types';
 import { SubTabs } from '../components/cx';
 import { confirmDialog } from '../components/dialogs';
+import { Modal } from '../components/bits';
 
 /** Opens a team's page as a parent finds it, for someone who runs the team, with a way back to where they were. */
 export function usePortalPreview() {
@@ -166,6 +167,55 @@ type View = 'access' | 'messages';
 export const confirmRemove = (p: TeamPost) =>
   confirmDialog({ title: 'Remove this announcement?', body: `${p.title ? `"${p.title}" is` : 'It is'} taken off the team's page and out of the Messages of everyone it was sent to. An email that already went out cannot be taken back.`, confirmLabel: 'Remove', danger: true });
 
+/**
+ * Changing an announcement that has already gone out: its headline and its words. Who it went to and
+ * its pictures stay. Ticking the box tells everyone it went to again.
+ */
+export function EditAnnouncement({ teamId, post, onClose, onSaved }: { teamId: number; post: TeamPost; onClose: () => void; onSaved: (data: FamilySettings) => void }) {
+  const [title, setTitle] = useState(post.title);
+  const [body, setBody] = useState(post.body);
+  const [notify, setNotify] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const same = title.trim() === post.title && body.trim() === post.body;
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy || !body.trim() || (same && !notify)) return;
+    setBusy(true);
+    try {
+      onSaved(await api.editTeamFamilyPost(teamId, post.id, { title: title.trim(), body: body.trim(), notify }));
+      onClose();
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title="Edit announcement" onClose={onClose}>
+      <form className="fields stack" onSubmit={save}>
+        <input className="input" maxLength={120} aria-label="Headline" placeholder="Headline (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <textarea className="input" rows={6} maxLength={4000} aria-label="Announcement" value={body} onChange={(e) => setBody(e.target.value)} autoFocus />
+        <p className="muted small">
+          The change shows on the team's page and in the Messages of everyone it was sent to{post.audience?.length ? ` (${audienceWords(post.audience)})` : ''}. Who it went to{post.images?.length ? ' and its pictures stay' : ' stays'} as {post.images?.length ? 'they were' : 'it was'}.
+        </p>
+        <label className="check">
+          <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
+          <span>Notify everyone again, and mark it unread for them</span>
+        </label>
+        {error && <p className="error small">{error}</p>}
+        <div className="modal-actions">
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn primary" disabled={busy || !body.trim() || (same && !notify)}>
+            {notify ? (same ? 'Notify again' : 'Save and notify') : 'Save'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 /** Who an announcement goes out to unless the coach says otherwise. */
 export const DEFAULT_AUDIENCE: Audience[] = ['coach', 'parent'];
 const AUDIENCE_WORDS: [Audience, string][] = [
@@ -206,6 +256,7 @@ export function FamilyPageCard({ team, canEdit }: { team: Team; canEdit: boolean
   const [body, setBody] = useState('');
   const [sendTo, setSendTo] = useState<Audience[]>(DEFAULT_AUDIENCE);
   const [pictures, setPictures] = useState<File[]>([]);
+  const [editing, setEditing] = useState<TeamPost | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     setData(null);
@@ -376,7 +427,13 @@ export function FamilyPageCard({ team, canEdit }: { team: Team; canEdit: boolean
               <header>
                 <strong>{p.author}</strong>
                 <span className="kind">{ROLE[p.role]}</span>
-                <span className="muted small">{when(p.at)}</span>
+                <span className="muted small">
+                  {when(p.at)}
+                  {p.edited && ' · edited'}
+                </span>
+                <button type="button" className="link small" disabled={busy} onClick={() => setEditing(p)}>
+                  Edit
+                </button>
                 <button type="button" className="link small" disabled={busy} onClick={async () => (await confirmRemove(p)) && act(() => api.deleteTeamFamilyPost(team.id, p.id))}>
                   Remove
                 </button>
@@ -389,6 +446,7 @@ export function FamilyPageCard({ team, canEdit }: { team: Team; canEdit: boolean
               <PostPictures postId={p.id} images={p.images} />
             </article>
           ))}
+          {editing && <EditAnnouncement teamId={team.id} post={editing} onClose={() => setEditing(null)} onSaved={setData} />}
         </>
       )}
 

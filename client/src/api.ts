@@ -1020,6 +1020,8 @@ export interface TeamPost {
   audience?: Audience[];
   /** The pictures sent with it, as file ids. */
   images?: number[];
+  /** Its words were changed after it went out. */
+  edited?: boolean;
 }
 /** A group an announcement can go out to. */
 export type Audience = 'coach' | FamilyKind;
@@ -1819,6 +1821,8 @@ export const api = {
   teamFamily: (teamId: number) => req<FamilySettings>('GET', `/teams/${teamId}/family`),
   saveTeamFamily: (teamId: number, b: { access?: Partial<Record<FamilyKind, Partial<Record<FamilySection, boolean>>>>; plays?: number[]; drills?: number[]; resources?: string[] }) => req<FamilySettings>('PUT', `/teams/${teamId}/family`, b),
   teamFamilyPost: (teamId: number, b: { kind: 'news' | 'board'; title: string; body: string; /** An announcement: the groups it goes out to. */ to?: Audience[]; /** Pictures sent with it: uploaded files, by id. */ images?: number[] }) => req<FamilySettings>('POST', `/teams/${teamId}/family/posts`, b),
+  /** Changes an announcement's headline and words. `notify`: everyone it went to is told again. */
+  editTeamFamilyPost: (teamId: number, postId: number, b: { title: string; body: string; notify: boolean }) => req<FamilySettings>('PUT', `/teams/${teamId}/family/posts/${postId}`, b),
   deleteTeamFamilyPost: (teamId: number, postId: number) => req<FamilySettings>('DELETE', `/teams/${teamId}/family/posts/${postId}`),
   /** Turns an account that only follows teams into one that can coach too. Refused unless it is marked as paid. */
   /** Asks the system administrators to turn coaching on for this account. `already` when they were asked in the last day. */

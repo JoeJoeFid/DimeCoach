@@ -14,7 +14,7 @@ import { attachments, resourceList, forTeam } from './resources.js';
 import { sharedPlayerVideos } from './profiles.js';
 import { filmFor } from './film.js';
 import { deleteUpload, sendUpload } from './images.js';
-import { coachesOfTeam, deliver, followersOfTeam } from './inbox.js';
+import { coachesOfTeam, deliver, followersOfTeam, revise } from './inbox.js';
 import { mention, mentionedIn, notify } from './notices.js';
 import { sendMail } from './mailer.js';
 import { publicBase } from './invites.js';
@@ -75,6 +75,8 @@ CREATE INDEX IF NOT EXISTS idx_team_posts ON team_posts(team_id, kind, id);
 addColumn('team_posts', 'audience', "TEXT NOT NULL DEFAULT ''");
 // The message an announcement went out as, so taking the announcement down takes it out of people's Messages too.
 addColumn('team_posts', 'message_id', 'INTEGER');
+// When an announcement's words were last changed after it went out. Empty for one never changed.
+addColumn('team_posts', 'edited_at', "TEXT NOT NULL DEFAULT ''");
 // The pictures sent with an announcement: the ids of uploaded files, in the order they were added.
 addColumn('team_posts', 'images_json', "TEXT NOT NULL DEFAULT '[]'");
 
@@ -165,7 +167,7 @@ export const postImages = (p) => {
   }
 };
 const MAX_POST_IMAGES = 6;
-const postOut = (p, userId) => ({ id: p.id, kind: p.kind, title: p.title, body: p.body, author: p.author, role: p.role, at: p.created_at, mine: p.user_id === userId, audience: audienceOf(p), images: postImages(p) });
+const postOut = (p, userId) => ({ id: p.id, kind: p.kind, title: p.title, body: p.body, author: p.author, role: p.role, at: p.created_at, mine: p.user_id === userId, audience: audienceOf(p), images: postImages(p), edited: !!p.edited_at });
 /** A team's posts of one kind, newest first. With `as`, only the announcements that went out to that kind of follower; one from before audiences is for everyone. */
 const postsOf = (teamId, kind, userId, as = '') =>
   all('SELECT * FROM team_posts WHERE team_id=? AND kind=? ORDER BY id DESC LIMIT 200', teamId, kind)
@@ -216,6 +218,23 @@ function addPost(team, user, role, kind, b, base = '') {
         by: user.name, where: `on the ${team.name} message board`, body, ref: `team-post-${postId}`, base,
         link: p.coach ? `/go/board/${team.id}?post=${postId}` : `/portal/${slugOf(team)}?tab=messages&show=board&post=${postId}`,
       });
+  return '';
+}
+
+/**
+ * Changes the headline and the words of an announcement that has gone out: on the team's page and in
+ * the Messages of everyone it was sent to. Who it went to and its pictures stay as they were. With
+ * `notify`, everyone it went to is told again. Answers with what is wrong, or nothing.
+ */
+function editPost(team, user, postId, b) {
+  const p = get("SELECT * FROM team_posts WHERE id=? AND team_id=? AND kind='news'", Number(postId) || 0, team.id);
+  if (!p) return 'That announcement is no longer there.';
+  const body = str(b.body, 4000).trim();
+  if (!body) return 'Write something first.';
+  const title = str(b.title, 120).trim();
+  const changed = body !== p.body || title !== p.title;
+  if (changed) run('UPDATE team_posts SET title=?, body=?, edited_at=? WHERE id=?', title, body, nowIso(), p.id);
+  if (p.message_id && (changed || b.notify)) revise(p.message_id, { subject: title || `${team.name} announcement`, body, notify: !!b.notify, title: `${team.name}: announcement updated by ${user.name}` });
   return '';
 }
 
@@ -884,6 +903,14 @@ export function mountFamilyCoach(app) {
     if (!team) return;
     if (req.body.kind !== 'news') return res.status(400).json({ error: 'The message board is gone. Talk in the team’s chat.' });
     const problem = addPost(team, req.user, 'coach', 'news', req.body, publicBase(req));
+    if (problem) return res.status(400).json({ error: problem });
+    res.json(out(req, team));
+  });
+  // A coach changes the words of an announcement, and may have everyone told again.
+  app.put('/api/teams/:id/family/posts/:postId', (req, res) => {
+    const team = enter(req, res);
+    if (!team) return;
+    const problem = editPost(team, req.user, req.params.postId, req.body || {});
     if (problem) return res.status(400).json({ error: problem });
     res.json(out(req, team));
   });

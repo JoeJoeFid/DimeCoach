@@ -1551,7 +1551,10 @@ function Post({ post }: { post: TeamPost }) {
       <header>
         <strong>{post.author}</strong>
         <span className="kind">{ROLE[post.role]}</span>
-        <span className="muted small">{when(post.at)}</span>
+        <span className="muted small">
+          {when(post.at)}
+          {post.edited && ' · edited'}
+        </span>
       </header>
       {post.title && <h3>{post.title}</h3>}
       <p>
