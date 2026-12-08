@@ -82,6 +82,17 @@ addColumn('team_posts', 'status', "TEXT NOT NULL DEFAULT ''");
 addColumn('team_posts', 'send_at', "TEXT NOT NULL DEFAULT ''");
 // The pictures sent with an announcement: the ids of uploaded files, in the order they were added.
 addColumn('team_posts', 'images_json', "TEXT NOT NULL DEFAULT '[]'");
+// An emoji a person put on an announcement. One of each kind per person.
+db.exec(`
+CREATE TABLE IF NOT EXISTS post_reactions (
+  id INTEGER PRIMARY KEY,
+  post_id INTEGER NOT NULL REFERENCES team_posts(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  emoji TEXT NOT NULL,
+  UNIQUE (post_id, user_id, emoji)
+);
+CREATE INDEX IF NOT EXISTS idx_post_reactions_post ON post_reactions(post_id);
+`);
 
 export const FAMILY_KINDS = ['parent', 'family', 'friend'];
 // There was a message board once ('board'). It is gone: people talk in the team's chat. What was written on it is kept.
@@ -170,7 +181,35 @@ export const postImages = (p) => {
   }
 };
 const MAX_POST_IMAGES = 6;
-const postOut = (p, userId) => ({ id: p.id, kind: p.kind, title: p.title, body: p.body, author: p.author, role: p.role, at: p.created_at, mine: p.user_id === userId, audience: audienceOf(p), images: postImages(p), edited: !!p.edited_at, status: p.status || '', send_at: p.send_at || '' });
+/** Nothing but emoji: pictures, flags, and the joiners and skin tones that go with them. */
+const EMOJI = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|[\u200d\ufe0f\u20e3\u{1f3fb}-\u{1f3ff}])+$/u;
+const MAX_REACTION_KINDS = 20;
+/** The emoji put on an announcement, in the order each was first used: who used it, and whether the reader did. */
+export function postReactions(postId, userId) {
+  const kinds = [];
+  for (const r of all('SELECT r.emoji, r.user_id, u.name FROM post_reactions r JOIN users u ON u.id=r.user_id WHERE r.post_id=? ORDER BY r.id', postId)) {
+    let kind = kinds.find((k) => k.emoji === r.emoji);
+    if (!kind) kinds.push((kind = { emoji: r.emoji, names: [], mine: false }));
+    if (r.user_id === userId) kind.mine = true;
+    else kind.names.push(r.name);
+  }
+  return kinds;
+}
+/** The team of an announcement this person may read: whoever wrote it, everyone it was sent to, the team's coaches, and its followers of the kinds it went out to. */
+function newsTeamFor(p, user) {
+  const team = p && get('SELECT * FROM teams WHERE id=? AND deleted_at IS NULL', p.team_id);
+  if (!team) return null;
+  const me = user.id;
+  const audience = audienceOf(p);
+  const may =
+    p.user_id === me ||
+    (p.message_id && !!get('SELECT 1 AS ok FROM direct_recipients WHERE message_id=? AND user_id=?', p.message_id, me)) ||
+    coachesOfTeam(team).some((c) => c.id === me) ||
+    isSystemAdmin(user) ||
+    followersOfTeam(team).some((f) => !p.status && f.id === me && (audience.length === 0 || audience.includes(f.kind)) && settingsOf(team).access?.[f.kind]?.news);
+  return may ? team : null;
+}
+const postOut = (p, userId) => ({ reactions: p.kind === 'news' && !p.status ? postReactions(p.id, userId) : [], id: p.id, kind: p.kind, title: p.title, body: p.body, author: p.author, role: p.role, at: p.created_at, mine: p.user_id === userId, audience: audienceOf(p), images: postImages(p), edited: !!p.edited_at, status: p.status || '', send_at: p.send_at || '' });
 /** A team's posts of one kind, newest first. With `as`, only the announcements that went out to that kind of follower; one from before audiences is for everyone. */
 const postsOf = (teamId, kind, userId, as = '') =>
   all('SELECT * FROM team_posts WHERE team_id=? AND kind=? ORDER BY created_at DESC, id DESC LIMIT 200', teamId, kind)
@@ -323,6 +362,7 @@ function removePost(teamId, postId) {
       if (readers.length) poke(readers);
     }
   }
+  run('DELETE FROM post_reactions WHERE post_id=?', p.id);
   run('DELETE FROM team_posts WHERE id=?', p.id);
   // Its pictures were uploaded for it and go with it.
   const team = get('SELECT owner_id FROM teams WHERE id=?', teamId);
@@ -848,19 +888,25 @@ ${publicBase(req)}/system`, automatic: true }).catch(() => {});
   app.get('/api/family/news/:postId/files/:fileId', (req, res) => {
     const p = get("SELECT * FROM team_posts WHERE id=? AND kind='news'", Number(req.params.postId));
     const fileId = Number(req.params.fileId);
-    const team = p && postImages(p).includes(fileId) && get('SELECT * FROM teams WHERE id=? AND deleted_at IS NULL', p.team_id);
-    const me = req.user.id;
-    const audience = team ? audienceOf(p) : [];
-    const may =
-      team &&
-      (p.user_id === me ||
-        (p.message_id && !!get('SELECT 1 AS ok FROM direct_recipients WHERE message_id=? AND user_id=?', p.message_id, me)) ||
-        coachesOfTeam(team).some((c) => c.id === me) ||
-        isSystemAdmin(req.user) ||
-        followersOfTeam(team).some((f) => !p.status && f.id === me && (audience.length === 0 || audience.includes(f.kind)) && settingsOf(team).access?.[f.kind]?.news));
-    const file = may && get("SELECT filename, mime, store FROM images WHERE id=? AND owner_id=? AND mime LIKE 'image/%'", fileId, team.owner_id);
+    const team = p && postImages(p).includes(fileId) && newsTeamFor(p, req.user);
+    const file = team && get("SELECT filename, mime, store FROM images WHERE id=? AND owner_id=? AND mime LIKE 'image/%'", fileId, team.owner_id);
     if (!file) return res.status(404).json({ error: 'Not found' });
     sendUpload(req, res, file, 'private, max-age=3600');
+  });
+  // Putting an emoji on an announcement, or taking your own off again. Anyone who may read it can. Nobody is notified.
+  app.post('/api/family/news/:postId/react', (req, res) => {
+    const p = get("SELECT * FROM team_posts WHERE id=? AND kind='news' AND status=''", Number(req.params.postId));
+    if (!p || !newsTeamFor(p, req.user)) return res.status(404).json({ error: 'That announcement is no longer there.' });
+    const emoji = str(req.body?.emoji, 24).trim();
+    if (!EMOJI.test(emoji)) return res.status(400).json({ error: 'Pick an emoji.' });
+    const mine = get('SELECT id FROM post_reactions WHERE post_id=? AND user_id=? AND emoji=?', p.id, req.user.id, emoji);
+    if (mine) run('DELETE FROM post_reactions WHERE id=?', mine.id);
+    else {
+      const kinds = all('SELECT DISTINCT emoji FROM post_reactions WHERE post_id=?', p.id).map((r) => r.emoji);
+      if (!kinds.includes(emoji) && kinds.length >= MAX_REACTION_KINDS) return res.status(400).json({ error: 'That has plenty of different emoji on it already. Pick one that is there.' });
+      run('INSERT INTO post_reactions (post_id, user_id, emoji) VALUES (?,?,?)', p.id, req.user.id, emoji);
+    }
+    res.json({ reactions: postReactions(p.id, req.user.id) });
   });
   // A picture or video the coach shared with the team's followers. Files are private otherwise.
   app.get('/api/family/teams/:id/files/:fileId', (req, res) => {

@@ -313,6 +313,8 @@ export interface CommunityNewsItem {
   /** The pictures sent with that announcement, and the post they are fetched by. */
   post_id?: number;
   images?: number[];
+  /** A team announcement: the emoji put on it. */
+  reactions?: PostReaction[];
   /** A community's post or share: its number, so a link can open the very thing. */
   ref_id?: number;
   share_kind?: ShareKind;
@@ -1007,6 +1009,12 @@ export interface TeamContact {
 export type FamilyKind = 'parent' | 'family' | 'friend';
 export type FamilySection = 'schedule' | 'games' | 'practices' | 'live' | 'broadcast' | 'pbp' | 'news' | 'homework' | 'playbook' | 'drills' | 'resources' | 'film' | 'roster' | 'availability' | 'contact' | 'team_stats' | 'own_stats';
 /** Something written on a team's page: an announcement from a coach, or a message on the board. */
+/** An emoji on an announcement: whether the reader put it there, and the names of the others who did. */
+export interface PostReaction {
+  emoji: string;
+  mine: boolean;
+  names: string[];
+}
 export interface TeamPost {
   id: number;
   kind: 'news' | 'board';
@@ -1025,6 +1033,8 @@ export interface TeamPost {
   /** An announcement not sent yet: kept as a draft, or set to go out by itself at `send_at`. Empty for one that has gone out. */
   status?: '' | 'draft' | 'scheduled';
   send_at?: string;
+  /** The emoji people put on an announcement. */
+  reactions?: PostReaction[];
 }
 /** A group an announcement can go out to. */
 export type Audience = 'coach' | FamilyKind;
@@ -1826,6 +1836,8 @@ export const api = {
   teamFamilyPost: (teamId: number, b: { kind: 'news' | 'board'; title: string; body: string; /** An announcement: the groups it goes out to. */ to?: Audience[]; /** Pictures sent with it: uploaded files, by id. */ images?: number[]; /** Kept as a draft, or sent later at `send_at`. Left out, it goes out now. */ status?: 'draft' | 'scheduled'; send_at?: string }) => req<FamilySettings>('POST', `/teams/${teamId}/family/posts`, b),
   /** Changes an announcement. One that has gone out: its headline, words and pictures, and with `notify` everyone it went to is told again. One not sent yet: anything, and `status` says whether it is kept, scheduled or sent now. */
   editTeamFamilyPost: (teamId: number, postId: number, b: { title: string; body: string; images?: number[]; notify?: boolean; to?: Audience[]; status?: 'draft' | 'scheduled' | 'sent'; send_at?: string }) => req<FamilySettings>('PUT', `/teams/${teamId}/family/posts/${postId}`, b),
+  /** Puts an emoji on an announcement, or takes the caller's own off again. */
+  reactToNews: (postId: number, emoji: string) => req<{ reactions: PostReaction[] }>('POST', `/family/news/${postId}/react`, { emoji }),
   deleteTeamFamilyPost: (teamId: number, postId: number) => req<FamilySettings>('DELETE', `/teams/${teamId}/family/posts/${postId}`),
   /** Turns an account that only follows teams into one that can coach too. Refused unless it is marked as paid. */
   /** Asks the system administrators to turn coaching on for this account. `already` when they were asked in the last day. */

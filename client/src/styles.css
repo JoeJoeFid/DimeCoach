@@ -31805,3 +31805,176 @@ a.has-video:hover {
     gap: 10px;
   }
 }
+
+/* ---------- Announcements: the short preview each shows as, the window one is read in, and the emoji on it ---------- */
+.an-post {
+  gap: 4px;
+  padding: 9px 12px 11px 14px;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+.an-post:hover {
+  border-color: var(--line-strong);
+  border-left-color: var(--accent-edge);
+}
+.an-post:focus-visible {
+  outline: 2px solid var(--accent-edge);
+  outline-offset: 2px;
+}
+.dash-news .an-list {
+  align-items: stretch;
+}
+.an-list .an-avatar {
+  width: 26px;
+  height: 26px;
+  font-size: 0.66rem;
+}
+.an-list {
+  gap: 8px;
+}
+.an-post h3 {
+  margin: 0;
+  font-size: 0.98rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.an-body.clamp {
+  font-size: 0.88rem;
+  line-height: 1.4;
+  white-space: normal;
+  -webkit-line-clamp: 1;
+}
+.an-body.clamp.alone {
+  -webkit-line-clamp: 2;
+}
+.an-acts {
+  gap: 2px;
+}
+.an-act {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.an-act:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.an-act.danger:hover:not(:disabled) {
+  color: var(--danger);
+}
+.an-marks {
+  display: inline-flex;
+  flex: none;
+  gap: 5px;
+  margin-left: auto;
+}
+.an-marks + .an-acts {
+  margin-left: 0;
+}
+.an-list .an-post .an-who {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.an-list .an-post .an-who small {
+  flex: none;
+}
+.an-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.an-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.an-view > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.an-view .an-body {
+  color: var(--ink);
+  font-size: 0.98rem;
+}
+.an-view > footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.an-sent {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.an-view-acts {
+  display: inline-flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.an-view-acts .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.post-react {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.chat-reactions.post-reactions {
+  max-width: none;
+  margin: 0;
+  gap: 6px;
+}
+.post-react-add {
+  color: var(--ink-2);
+  min-height: 28px;
+}
+.post-react-word {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.post-emoji {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  height: 260px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.post-emoji .emoji-panel {
+  flex: 1;
+  max-height: none;
+  border-top: none;
+}
+.fam-post .post-react,
+.inbox-body .post-react {
+  margin-top: 10px;
+}

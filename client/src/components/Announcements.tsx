@@ -1,11 +1,12 @@
 // A team's announcements, for its coaches: the window one is written or changed in, and the feed they are read in.
 // An announcement goes out now, is kept as a draft, or is set to go out later by itself.
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { api, type Audience, type FamilySettings, type TeamPost } from '../api';
+import { api, type Audience, type FamilySettings, type PostReaction, type TeamPost } from '../api';
 import { Modal } from './bits';
 import { confirmDialog } from './dialogs';
 import { LinkedText } from './Mentions';
 import { PictureDrop, PostPictures, uploadPictures } from './PostPictures';
+import { PostReactions, reactionCount } from './PostReactions';
 
 const HEADLINE_MAX = 120;
 const MESSAGE_MAX = 4000;
@@ -54,6 +55,9 @@ const ICON = {
   send: 'M4 12 20 4l-6 16-3-7-7-1Z',
   draft: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5M9 13h6M9 17h4',
   clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-14v5l3 2',
+  pencil: 'M4.500 19.500l.9-4L16.200 4.700a1.800 1.800 0 0 1 2.600 0l.5.5a1.800 1.800 0 0 1 0 2.600L8.500 18.600ZM14.500 6.500l3 3',
+  trash: 'M4.500 7h15M9.500 7V4.800h5V7M6.500 7l.8 12a1.500 1.500 0 0 0 1.500 1.400h6.400a1.500 1.500 0 0 0 1.500-1.400l.8-12M10 11v5.500M14 11v5.500',
+  picture: 'M5 4.500h14A1.500 1.500 0 0 1 20.500 6v12a1.500 1.500 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 18V6A1.500 1.500 0 0 1 5 4.500ZM3.500 16l4.500-4.500 4 4 3-3 5.500 5.500M15.500 9h.01',
 };
 
 const two = (n: number) => String(n).padStart(2, '0');
@@ -234,21 +238,78 @@ function ago(at: string) {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
+/** One announcement in full, with its pictures, who it went to and the emoji on it. */
+function AnnouncementView({ post: p, reactions, onReact, onEdit, onRemove, onClose }: { post: TeamPost; reactions: PostReaction[] | undefined; onReact: (now: PostReaction[]) => void; onEdit: () => void; onRemove: () => void; onClose: () => void }) {
+  return (
+    <Modal title={p.title || 'Announcement'} onClose={onClose}>
+      <div className="an-view">
+        <header>
+          <span className="an-avatar" aria-hidden="true">
+            {initials(p.author)}
+          </span>
+          <span className="an-who">
+            <strong>{p.author}</strong>
+            <small className="muted">
+              {fullWhen(p.at)}
+              {p.edited && ' · edited'}
+            </small>
+          </span>
+        </header>
+        {p.body && (
+          <p className="an-body">
+            <LinkedText text={p.body} />
+          </p>
+        )}
+        <PostPictures postId={p.id} images={p.images} />
+        <PostReactions postId={p.id} reactions={reactions} onChange={onReact} />
+        <footer>
+          {!!p.audience?.length && (
+            <span className="an-sent">
+              <span className="an-to">Sent to</span>
+              {AUDIENCE_WORDS.filter(([id]) => p.audience!.includes(id)).map(([id, word]) => (
+                <span key={id} className="an-chip">
+                  {word}
+                </span>
+              ))}
+            </span>
+          )}
+          <span className="an-view-acts">
+            <button type="button" className="btn small" onClick={onEdit}>
+              <Icon d={ICON.pencil} size={16} />
+              Edit
+            </button>
+            <button type="button" className="btn small danger" onClick={onRemove}>
+              <Icon d={ICON.trash} size={16} />
+              Remove
+            </button>
+          </span>
+        </footer>
+      </div>
+    </Modal>
+  );
+}
+
 /**
- * A team's announcements as a feed, newest first, with what is still to go out on top. The button
- * for writing one sits beside whatever heads the feed (`children`). `limit` shows only so many.
+ * A team's announcements as a feed, newest first, with what is still to go out on top. Each shows
+ * as a short preview: pressing it opens the whole announcement (or, for one not sent yet, the window
+ * it is written in). The button for writing one sits beside whatever heads the feed (`children`).
+ * `limit` shows only so many.
  */
 export function AnnouncementFeed({ teamId, posts, onData, limit, children, more }: { teamId: number; posts: TeamPost[] | null; onData: (data: FamilySettings) => void; limit?: number; /** What heads the feed, beside the button. */ children?: ReactNode; /** Shown under a feed cut short by `limit`. */ more?: ReactNode }) {
   const [writing, setWriting] = useState(false);
   const [editing, setEditing] = useState<TeamPost | null>(null);
+  const [viewing, setViewing] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [did, setDid] = useState('');
-  const [open, setOpen] = useState<number[]>([]);
+  /** The emoji on each one as they stand after a press here, until the feed is next loaded. */
+  const [reacted, setReacted] = useState<Record<number, PostReaction[]>>({});
+  const reactionsOf = (p: TeamPost) => reacted[p.id] ?? p.reactions ?? [];
   // What has not gone out yet comes first: the scheduled ones by when they go, then the drafts.
   const rank = (p: TeamPost) => (p.status === 'scheduled' ? 0 : p.status === 'draft' ? 1 : 2);
   const sorted = [...(posts ?? [])].sort((a, b) => rank(a) - rank(b) || (a.status === 'scheduled' ? (a.send_at ?? '').localeCompare(b.send_at ?? '') : 0));
   const shown = limit ? sorted.slice(0, limit) : sorted;
+  const seen = sorted.find((p) => p.id === viewing);
   const saved = (data: FamilySettings, what: string) => {
     onData(data);
     setDid(what);
@@ -259,12 +320,15 @@ export function AnnouncementFeed({ teamId, posts, onData, limit, children, more 
     setBusy(true);
     try {
       onData(await api.deleteTeamFamilyPost(teamId, p.id));
+      setViewing(0);
       setError('');
     } catch (e) {
       setError((e as Error).message);
     }
     setBusy(false);
   };
+  /** A sent one opens to be read. One not sent yet opens to be written. */
+  const openPost = (p: TeamPost) => (p.status ? setEditing(p) : setViewing(p.id));
   return (
     <div className="an-feed">
       <div className="an-bar card-head">
@@ -289,10 +353,23 @@ export function AnnouncementFeed({ teamId, posts, onData, limit, children, more 
       )}
       <div className="an-list">
         {shown.map((p) => {
-          const long = p.body.length > 260 || p.body.split('\n').length > 4;
-          const full = open.includes(p.id);
+          const marks = reactionsOf(p);
+          const pictures = p.images?.length ?? 0;
           return (
-            <article key={p.id} className={`an-post ${p.status || 'sent'}`} data-post={p.id}>
+            <article
+              key={p.id}
+              className={`an-post ${p.status || 'sent'}`}
+              data-post={p.id}
+              role="button"
+              tabIndex={0}
+              aria-label={`${p.title || 'Announcement'} from ${p.author}. ${p.status ? 'Open to edit' : 'Open to read'}`}
+              onClick={() => openPost(p)}
+              onKeyDown={(e) => {
+                if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+                e.preventDefault();
+                openPost(p);
+              }}
+            >
               <header>
                 <span className="an-avatar" aria-hidden="true">
                   {initials(p.author)}
@@ -315,37 +392,33 @@ export function AnnouncementFeed({ teamId, posts, onData, limit, children, more 
                     Draft
                   </span>
                 )}
-                <span className="an-acts">
-                  <button type="button" className="link small" disabled={busy} onClick={() => setEditing(p)}>
-                    Edit
+                {(pictures > 0 || marks.length > 0) && (
+                  <span className="an-marks">
+                    {pictures > 0 && (
+                      <span className="an-mark" title={`${pictures} picture${pictures === 1 ? '' : 's'}`}>
+                        <Icon d={ICON.picture} size={15} />
+                        {pictures}
+                      </span>
+                    )}
+                    {marks.slice(0, 3).map((r) => (
+                      <span key={r.emoji} className="an-mark">
+                        <span aria-hidden="true">{r.emoji}</span>
+                        {reactionCount(r)}
+                      </span>
+                    ))}
+                  </span>
+                )}
+                <span className="an-acts" onClick={(e) => e.stopPropagation()}>
+                  <button type="button" className="an-act" disabled={busy} aria-label="Edit" title="Edit" onClick={() => setEditing(p)}>
+                    <Icon d={ICON.pencil} size={17} />
                   </button>
-                  <button type="button" className="link small" disabled={busy} onClick={() => remove(p)}>
-                    {p.status ? 'Delete' : 'Remove'}
+                  <button type="button" className="an-act danger" disabled={busy} aria-label={p.status ? 'Delete' : 'Remove'} title={p.status ? 'Delete' : 'Remove'} onClick={() => remove(p)}>
+                    <Icon d={ICON.trash} size={17} />
                   </button>
                 </span>
               </header>
               {p.title && <h3>{p.title}</h3>}
-              {p.body && (
-                <p className={`an-body ${long && !full ? 'clamp' : ''}`}>
-                  <LinkedText text={p.body} />
-                </p>
-              )}
-              {long && (
-                <button type="button" className="link small an-more" onClick={() => setOpen(full ? open.filter((id) => id !== p.id) : [...open, p.id])}>
-                  {full ? 'Show less' : 'Show more'}
-                </button>
-              )}
-              <PostPictures postId={p.id} images={p.images} />
-              {!!p.audience?.length && (
-                <footer>
-                  <span className="an-to">{p.status ? 'Goes to' : 'Sent to'}</span>
-                  {AUDIENCE_WORDS.filter(([id]) => p.audience!.includes(id)).map(([id, word]) => (
-                    <span key={id} className="an-chip">
-                      {word}
-                    </span>
-                  ))}
-                </footer>
-              )}
+              {p.body && <p className={`an-body clamp ${p.title ? '' : 'alone'}`}>{p.body}</p>}
             </article>
           );
         })}
@@ -353,6 +426,19 @@ export function AnnouncementFeed({ teamId, posts, onData, limit, children, more 
       {limit && sorted.length > limit ? more : null}
       {writing && <AnnouncementModal teamId={teamId} onClose={() => setWriting(false)} onSaved={saved} />}
       {editing && <AnnouncementModal teamId={teamId} post={editing} onClose={() => setEditing(null)} onSaved={saved} />}
+      {seen && !editing && (
+        <AnnouncementView
+          post={seen}
+          reactions={reactionsOf(seen)}
+          onReact={(now) => setReacted((was) => ({ ...was, [seen.id]: now }))}
+          onEdit={() => {
+            setViewing(0);
+            setEditing(seen);
+          }}
+          onRemove={() => remove(seen)}
+          onClose={() => setViewing(0)}
+        />
+      )}
     </div>
   );
 }

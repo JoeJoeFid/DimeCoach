@@ -26,6 +26,7 @@ import { NAV_ICONS, UserActions, UserMenu, OldAddress } from '../App';
 import BottomNav, { BottomRow, type BottomItem } from '../components/BottomNav';
 import Inbox from '../components/Inbox';
 import { PostPictures } from '../components/PostPictures';
+import { PostReactions } from '../components/PostReactions';
 import Waiting from '../components/Waiting';
 import { MyStats } from './Stats';
 import { StatTable } from '../components/ScorePad';
@@ -1571,6 +1572,7 @@ function Post({ post }: { post: TeamPost }) {
         <LinkedText text={post.body} />
       </p>
       <PostPictures postId={post.id} images={post.images} />
+      {post.kind === 'news' && <PostReactions postId={post.id} reactions={post.reactions} />}
     </article>
   );
 }

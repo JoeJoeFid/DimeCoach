@@ -17,7 +17,7 @@ import { confirmDialog } from '../components/dialogs';
 import { deleteLater, usePendingDeletes, Done } from '../components/toasts';
 
 const MAX_VIDEO_MB = 250;
-const useLink = (u: Resource['uses'][number]) => (u.type === 'play' ? `/plays/${u.id}` : u.type === 'practice' ? `/plans/${u.id}` : '/library');
+const useLink = (u: Resource['uses'][number]) => (u.type === 'play' ? `/plays/${u.id}` : '/library');
 const USE_LABEL = { drill: 'Drill', play: 'Play', practice: 'Practice' } as const;
 
 /**
@@ -152,7 +152,8 @@ export default function Resources() {
       text: searchText(r),
       // Whose it is, only while every team's are on the page together.
       sub: scope === 'all' ? teamNames(r) : undefined,
-      uses: r.uses.map((u) => ({ label: USE_LABEL[u.type], name: u.name, to: useLink(u) })),
+      // The drills and plays it is on. The practices it has been run in are left out: that list only grows.
+      uses: r.uses.filter((u) => u.type !== 'practice').map((u) => ({ label: USE_LABEL[u.type], name: u.name, to: useLink(u) })),
       // Any of them can be named here. Only one saved here directly can be taken out.
       renamable: true,
       removable: r.resource_id !== null,

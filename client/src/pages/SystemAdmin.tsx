@@ -4,6 +4,7 @@ import { api, type AdminSettings, type DeletedTeam, type SignIn, type SystemStat
 import { useApp } from '../App';
 import { Field, Modal, MoreMenu, NameFields } from '../components/bits';
 import { TopTabs } from '../components/TopTabs';
+import { AccessSign, AccountsSign, ContentSign, EmailSign, OrganizationsSign, SystemSign } from '../components/TeamSigns';
 import RegistrationCard from '../components/RegistrationCard';
 import SportIcon from '../components/SportIcon';
 import AccessibilityCard, { CoachLibraryCard, PlayImportCard, SavedVideoCard } from '../components/AccessibilityCard';
@@ -347,7 +348,7 @@ export default function SystemAdmin() {
         <p className="muted">Loading…</p>
       ) : (
         <>
-          <TopTabs fold tabs={SYS_TABS} value={tab} onChange={(id) => setParams(id === 'people' ? {} : { tab: id }, { replace: true })} label="System administration" />
+          <TopTabs fold tabs={SYS_TABS} value={tab} onChange={(id) => setParams(id === 'people' ? {} : { tab: id }, { replace: true })} label="System administration" signs={{ people: <AccountsSign />, access: <AccessSign />, email: <EmailSign />, organizations: <OrganizationsSign />, content: <ContentSign />, system: <SystemSign /> }} />
           {tab === 'people' && (
             <>
           <div className="sys-top">

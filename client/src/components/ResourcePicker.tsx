@@ -17,6 +17,13 @@ export const hostOf = (url: string) => {
 /** Words a search should match for a resource: its title, address and everywhere it is used. */
 export const searchText = (r: Resource) => `${r.title} ${r.url} ${r.uses.map((u) => u.name).join(' ')}`.toLowerCase();
 
+/** The drills and plays a resource is on. Practices are left out. */
+function UsedIn({ resource }: { resource: Resource }) {
+  const on = resource.uses.filter((u) => u.type !== 'practice');
+  if (on.length === 0) return null;
+  return <span className="muted small">Used in {on.length === 1 ? on[0].name : `${on.length} places`}</span>;
+}
+
 const KINDS: { id: Resource['kind']; label: string }[] = [
   { id: 'link', label: 'Links' },
   { id: 'image', label: 'Pictures' },
@@ -108,7 +115,7 @@ export function ResourcePicker(props: {
                 <ResourceThumb resource={r} />
                 <span className="res-pick-info">
                   <strong>{r.title}</strong>
-                  {r.uses.length > 0 && <span className="muted small">Used in {r.uses.length === 1 ? r.uses[0].name : `${r.uses.length} places`}</span>}
+                  <UsedIn resource={r} />
                 </span>
               </button>
             </li>

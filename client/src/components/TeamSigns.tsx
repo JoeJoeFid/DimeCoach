@@ -121,3 +121,46 @@ export const WaitingSign = () => (
     <path className="ts-accent-line" d="M12 7v5.300l3.400 2.100" strokeWidth="2.400" />
   </Sign>
 );
+
+// ---- System administration's tabs, drawn the same way.
+
+/** People: everyone with an account, the one in front in the accent colour. */
+export const AccountsSign = () => (
+  <Sign>
+    <path d="M16.200 9.800a3.100 3.100 0 1 0 0-6.200 3.100 3.100 0 0 0 0 6.200ZM14.800 13.300c.5-.1.900-.1 1.400-.1 3.300 0 5.400 2.200 5.800 6.300" />
+    <path className="ts-accent" d="M8.300 11.300a3.300 3.300 0 1 0 0-6.600 3.300 3.300 0 0 0 0 6.600ZM2 20.500c.4-4.100 2.700-6.300 6.300-6.300s5.900 2.200 6.300 6.300Z" />
+  </Sign>
+);
+
+/** Email: an envelope, its flap in the accent colour. */
+export const EmailSign = () => (
+  <Sign>
+    <path d="M4.500 5.500h15A1.500 1.500 0 0 1 21 7v10a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 17V7a1.500 1.500 0 0 1 1.500-1.500Z" />
+    <path className="ts-accent-line" d="M3.800 7.300l8.200 6.200 8.200-6.200" strokeWidth="2.200" />
+  </Sign>
+);
+
+/** Organizations: two buildings, the door and windows of the tall one in the accent colour. */
+export const OrganizationsSign = () => (
+  <Sign>
+    <path d="M4.500 21V4.500A1.500 1.500 0 0 1 6 3h7.500A1.500 1.500 0 0 1 15 4.500V21M15 9.500h3.500A1.500 1.500 0 0 1 20 11v10M2.500 21h19" />
+    <path className="ts-accent" d="M8.300 21v-4h3v4Z" />
+    <path className="ts-accent-line" d="M8 7.200h.01M11.500 7.200h.01M8 11.300h.01M11.500 11.300h.01" strokeWidth="2.400" />
+  </Sign>
+);
+
+/** Content: a folder, and a page in it in the accent colour. */
+export const ContentSign = () => (
+  <Sign>
+    <path d="M3 7a1.500 1.500 0 0 1 1.500-1.500h4.700l2.200 2.300h8.100A1.500 1.500 0 0 1 21 9.300V18.500a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 18.500Z" />
+    <path className="ts-accent" d="M8.500 11.300h7v5.400h-7Z" />
+  </Sign>
+);
+
+/** System: a cog, its hub in the accent colour. */
+export const SystemSign = () => (
+  <Sign>
+    <path d="M12 18.300a6.300 6.300 0 1 0 0-12.600 6.300 6.300 0 0 0 0 12.600ZM12 2.500v3.200M12 18.300v3.200M2.500 12h3.200M18.300 12h3.200M5.300 5.300l2.300 2.300M16.400 16.400l2.300 2.300M5.300 18.700l2.300-2.300M16.400 7.600l2.300-2.300" />
+    <path className="ts-accent" d="M12 14.300a2.300 2.300 0 1 0 0-4.600 2.300 2.300 0 0 0 0 4.600Z" />
+  </Sign>
+);

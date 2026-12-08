@@ -9,6 +9,7 @@ import { TopTabs } from './TopTabs';
 import { confirmDialog } from './dialogs';
 import { MentionText } from './Mentions';
 import { PostPictures } from './PostPictures';
+import { PostReactions } from './PostReactions';
 import { disablePush, enablePush, pushState, type PushState } from '../push';
 
 const SHARE_WORD = { drill: 'Drill', play: 'Play', plan: 'Practice plan' } as const;
@@ -490,6 +491,7 @@ export default function Inbox({ user, onUnread, onUserChanged, openKey }: { user
             <div className="inbox-body">
               <MentionText text={wordsOf(reading)} people={[]} />
               <PostPictures postId={reading.post_id} images={reading.images} />
+              {!!reading.post_id && <PostReactions postId={reading.post_id} reactions={reading.reactions} />}
               {link &&
                 (/^https?:\/\//.test(link) ? (
                   <a className="inbox-target" href={link} target="_blank" rel="noopener noreferrer">
