@@ -77,6 +77,9 @@ addColumn('team_posts', 'audience', "TEXT NOT NULL DEFAULT ''");
 addColumn('team_posts', 'message_id', 'INTEGER');
 // When an announcement's words were last changed after it went out. Empty for one never changed.
 addColumn('team_posts', 'edited_at', "TEXT NOT NULL DEFAULT ''");
+// An announcement not yet sent: 'draft', or 'scheduled' to go out by itself at `send_at`. Empty once it has gone out.
+addColumn('team_posts', 'status', "TEXT NOT NULL DEFAULT ''");
+addColumn('team_posts', 'send_at', "TEXT NOT NULL DEFAULT ''");
 // The pictures sent with an announcement: the ids of uploaded files, in the order they were added.
 addColumn('team_posts', 'images_json', "TEXT NOT NULL DEFAULT '[]'");
 
@@ -167,11 +170,12 @@ export const postImages = (p) => {
   }
 };
 const MAX_POST_IMAGES = 6;
-const postOut = (p, userId) => ({ id: p.id, kind: p.kind, title: p.title, body: p.body, author: p.author, role: p.role, at: p.created_at, mine: p.user_id === userId, audience: audienceOf(p), images: postImages(p), edited: !!p.edited_at });
+const postOut = (p, userId) => ({ id: p.id, kind: p.kind, title: p.title, body: p.body, author: p.author, role: p.role, at: p.created_at, mine: p.user_id === userId, audience: audienceOf(p), images: postImages(p), edited: !!p.edited_at, status: p.status || '', send_at: p.send_at || '' });
 /** A team's posts of one kind, newest first. With `as`, only the announcements that went out to that kind of follower; one from before audiences is for everyone. */
 const postsOf = (teamId, kind, userId, as = '') =>
-  all('SELECT * FROM team_posts WHERE team_id=? AND kind=? ORDER BY id DESC LIMIT 200', teamId, kind)
-    .filter((p) => !as || !p.audience || audienceOf(p).includes(as))
+  all('SELECT * FROM team_posts WHERE team_id=? AND kind=? ORDER BY created_at DESC, id DESC LIMIT 200', teamId, kind)
+    // A draft, or one waiting for its time, is for the coaches alone.
+    .filter((p) => !as || (!p.status && (!p.audience || audienceOf(p).includes(as))))
     .map((p) => postOut(p, userId));
 /** The groups an announcement can go out to. */
 const AUDIENCES = ['coach', 'parent', 'family', 'friend'];
@@ -192,25 +196,68 @@ function boardPeople(team) {
   return [...coaches, ...followersOfTeam(team).filter((p) => !seen.has(p.id) && access?.[p.kind]?.board).map((p) => ({ id: p.id, name: p.name, coach: false }))];
 }
 const boardNames = (team) => [...new Set(boardPeople(team).map((p) => p.name))];
+/** Only pictures uploaded to the team's own account, and only so many. */
+const cleanPostImages = (list, ownerId) =>
+  Array.isArray(list) ? [...new Set(list.map(Number).filter(Number.isInteger))].filter((id) => get("SELECT 1 AS ok FROM images WHERE id=? AND owner_id=? AND mime LIKE 'image/%'", id, ownerId)).slice(0, MAX_POST_IMAGES) : [];
+/** When a scheduled announcement goes out, as asked for: '' unless it is a time still to come, within a year. */
+function sendTime(asked) {
+  const t = new Date(String(asked || '')).getTime();
+  return Number.isFinite(t) && t > Date.now() + 30_000 && t < Date.now() + 366 * 86_400_000 ? new Date(t).toISOString() : '';
+}
+/** Deletes uploaded pictures that an announcement has let go of, unless something else has come to use the same file. */
+function dropUnusedPictures(ownerId, ids) {
+  if (!ids.length) return;
+  const used = new Set([
+    ...attachments(ownerId).map((a) => a.file_id),
+    ...all('SELECT file_id FROM resources WHERE owner_id=? AND file_id IS NOT NULL', ownerId).map((r) => r.file_id),
+    ...all("SELECT p.images_json FROM team_posts p JOIN teams t ON t.id=p.team_id WHERE t.owner_id=? AND p.images_json<>'[]'", ownerId).flatMap(postImages),
+  ]);
+  for (const id of ids) if (!used.has(id)) deleteUpload(id, ownerId);
+}
+/**
+ * Sends an announcement out: to the Messages of everyone in the groups picked for it, with a
+ * notification. From here it is on the team's page, dated now.
+ */
+function goOut(team, user, postId) {
+  run("UPDATE team_posts SET status='', send_at='', created_at=? WHERE id=?", nowIso(), postId);
+  const p = get('SELECT * FROM team_posts WHERE id=?', postId);
+  const audience = audienceOf(p);
+  const to = new Set([...(audience.includes('coach') ? coachesOfTeam(team) : []), ...followersOfTeam(team).filter((f) => audience.includes(f.kind))].map((f) => f.id));
+  to.delete(user.id);
+  if (to.size) run('UPDATE team_posts SET message_id=? WHERE id=?', deliver(user, [...to], { subject: p.title || `${team.name} announcement`, body: p.body, title: (name) => `${team.name}: announcement from ${name}`, tag: 'news' }), p.id);
+}
+/** Sends every scheduled announcement whose time has come. One whose writer has gone is kept as a draft for the other coaches. */
+function sendDue() {
+  for (const p of all("SELECT p.* FROM team_posts p JOIN teams t ON t.id=p.team_id WHERE p.kind='news' AND p.status='scheduled' AND p.send_at<>'' AND p.send_at<=? AND t.deleted_at IS NULL", nowIso())) {
+    try {
+      const team = get('SELECT * FROM teams WHERE id=?', p.team_id);
+      const user = get("SELECT * FROM users WHERE id=? AND status='active'", p.user_id);
+      if (user && p.body && audienceOf(p).length) goOut(team, user, p.id);
+      else run("UPDATE team_posts SET status='draft', send_at='' WHERE id=?", p.id);
+    } catch (e) {
+      console.error(`Could not send the scheduled announcement ${p.id}:`, e.message);
+    }
+  }
+}
 function addPost(team, user, role, kind, b, base = '') {
   const body = str(b.body, 4000).trim();
-  if (!body) return 'Write something first.';
+  const title = kind === 'news' ? str(b.title, 120).trim() : '';
+  // An announcement can be kept as a draft, or set to go out later. Anything else goes out now.
+  const status = kind === 'news' && (b.status === 'draft' || b.status === 'scheduled') ? b.status : '';
+  if (!body && !(status === 'draft' && title)) return 'Write something first.';
   if (tooManyPosts(user.id)) return 'You have posted a lot in the last hour. Try again a little later.';
   // An announcement is a message to the team: it goes out to the groups picked for it, the coaches and the parents unless told otherwise.
   const audience = kind === 'news' ? (Array.isArray(b.to) ? AUDIENCES.filter((a) => b.to.includes(a)) : ['coach', 'parent']) : [];
-  if (kind === 'news' && audience.length === 0) return 'Choose who the announcement goes out to.';
-  const title = kind === 'news' ? str(b.title, 120).trim() : '';
-  // Pictures go with an announcement only, and only ones uploaded to the team's own account.
-  const images =
-    kind === 'news' && Array.isArray(b.images)
-      ? [...new Set(b.images.map(Number).filter(Number.isInteger))].filter((id) => get("SELECT 1 AS ok FROM images WHERE id=? AND owner_id=? AND mime LIKE 'image/%'", id, team.owner_id)).slice(0, MAX_POST_IMAGES)
-      : [];
-  const postId = run('INSERT INTO team_posts (team_id, user_id, author, role, kind, title, body, created_at, audience, images_json) VALUES (?,?,?,?,?,?,?,?,?,?)', team.id, user.id, user.name, role, kind, title, body, nowIso(), audience.join(','), JSON.stringify(images)).lastInsertRowid;
-  if (kind === 'news') {
-    const to = new Set([...(audience.includes('coach') ? coachesOfTeam(team) : []), ...followersOfTeam(team).filter((p) => audience.includes(p.kind))].map((p) => p.id));
-    to.delete(user.id);
-    if (to.size) run('UPDATE team_posts SET message_id=? WHERE id=?', deliver(user, [...to], { subject: title || `${team.name} announcement`, body, title: (name) => `${team.name}: announcement from ${name}`, tag: 'news' }), postId);
-  }
+  if (kind === 'news' && status !== 'draft' && audience.length === 0) return 'Choose who the announcement goes out to.';
+  const sendAt = status === 'scheduled' ? sendTime(b.send_at) : '';
+  if (status === 'scheduled' && !sendAt) return 'Choose a date and time that is still to come.';
+  // Pictures go with an announcement only.
+  const images = kind === 'news' ? cleanPostImages(b.images, team.owner_id) : [];
+  const postId = run(
+    'INSERT INTO team_posts (team_id, user_id, author, role, kind, title, body, created_at, audience, images_json, status, send_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+    team.id, user.id, user.name, role, kind, title, body, nowIso(), audience.join(','), JSON.stringify(images), status, sendAt,
+  ).lastInsertRowid;
+  if (kind === 'news' && !status) goOut(team, user, postId);
   // Someone named with "@" on the board is told, with a link to the message that names them.
   if (kind === 'board')
     for (const p of mentionedIn(body, boardPeople(team).filter((x) => x.id !== user.id)))
@@ -222,19 +269,40 @@ function addPost(team, user, role, kind, b, base = '') {
 }
 
 /**
- * Changes the headline and the words of an announcement that has gone out: on the team's page and in
- * the Messages of everyone it was sent to. Who it went to and its pictures stay as they were. With
- * `notify`, everyone it went to is told again. Answers with what is wrong, or nothing.
+ * Changes an announcement. One that has gone out has its headline, words and pictures changed on the
+ * team's page and in the Messages of everyone it was sent to, and with `notify` they are all told
+ * again. A draft or a scheduled one can have anything changed, and be sent. Answers with what is wrong, or nothing.
  */
 function editPost(team, user, postId, b) {
   const p = get("SELECT * FROM team_posts WHERE id=? AND team_id=? AND kind='news'", Number(postId) || 0, team.id);
   if (!p) return 'That announcement is no longer there.';
   const body = str(b.body, 4000).trim();
-  if (!body) return 'Write something first.';
   const title = str(b.title, 120).trim();
-  const changed = body !== p.body || title !== p.title;
-  if (changed) run('UPDATE team_posts SET title=?, body=?, edited_at=? WHERE id=?', title, body, nowIso(), p.id);
-  if (p.message_id && (changed || b.notify)) revise(p.message_id, { subject: title || `${team.name} announcement`, body, notify: !!b.notify, title: `${team.name}: announcement updated by ${user.name}` });
+  const before = postImages(p);
+  const images = Array.isArray(b.images) ? cleanPostImages(b.images, team.owner_id) : before;
+  const gone = before.filter((id) => !images.includes(id));
+  if (!p.status) {
+    // One that has gone out: its words and its pictures change where it is read. Who it went to stays.
+    if (!body) return 'Write something first.';
+    const changed = body !== p.body || title !== p.title || JSON.stringify(images) !== JSON.stringify(before);
+    if (changed) run('UPDATE team_posts SET title=?, body=?, images_json=?, edited_at=? WHERE id=?', title, body, JSON.stringify(images), nowIso(), p.id);
+    if (p.message_id && (changed || b.notify)) revise(p.message_id, { subject: title || `${team.name} announcement`, body, notify: !!b.notify, title: `${team.name}: announcement updated by ${user.name}` });
+  } else {
+    // A draft, or one waiting for its time: all of it can change, and it can be sent, kept, or given a time.
+    const want = b.status === 'sent' ? '' : b.status === 'scheduled' ? 'scheduled' : 'draft';
+    const audience = Array.isArray(b.to) ? AUDIENCES.filter((a) => b.to.includes(a)) : audienceOf(p);
+    if (!body && !(want === 'draft' && title)) return 'Write something first.';
+    if (want !== 'draft' && audience.length === 0) return 'Choose who the announcement goes out to.';
+    const sendAt = want === 'scheduled' ? sendTime(b.send_at) : '';
+    if (want === 'scheduled' && !sendAt) return 'Choose a date and time that is still to come.';
+    run('UPDATE team_posts SET title=?, body=?, audience=?, images_json=?, status=?, send_at=? WHERE id=?', title, body, audience.join(','), JSON.stringify(images), want || 'draft', sendAt, p.id);
+    // Whoever sends it is who it is from.
+    if (!want) {
+      run('UPDATE team_posts SET user_id=?, author=? WHERE id=?', user.id, user.name, p.id);
+      goOut(team, user, p.id);
+    }
+  }
+  dropUnusedPictures(team.owner_id, gone);
   return '';
 }
 
@@ -256,17 +324,9 @@ function removePost(teamId, postId) {
     }
   }
   run('DELETE FROM team_posts WHERE id=?', p.id);
-  // Its pictures were uploaded for it and go with it, unless something else has come to use the same file.
+  // Its pictures were uploaded for it and go with it.
   const team = get('SELECT owner_id FROM teams WHERE id=?', teamId);
-  const images = postImages(p);
-  if (team && images.length) {
-    const used = new Set([
-      ...attachments(team.owner_id).map((a) => a.file_id),
-      ...all('SELECT file_id FROM resources WHERE owner_id=? AND file_id IS NOT NULL', team.owner_id).map((r) => r.file_id),
-      ...all("SELECT p.images_json FROM team_posts p JOIN teams t ON t.id=p.team_id WHERE t.owner_id=? AND p.images_json<>'[]'", team.owner_id).flatMap(postImages),
-    ]);
-    for (const id of images) if (!used.has(id)) deleteUpload(id, team.owner_id);
-  }
+  if (team) dropUnusedPictures(team.owner_id, postImages(p));
 }
 
 /**
@@ -797,7 +857,7 @@ ${publicBase(req)}/system`, automatic: true }).catch(() => {});
         (p.message_id && !!get('SELECT 1 AS ok FROM direct_recipients WHERE message_id=? AND user_id=?', p.message_id, me)) ||
         coachesOfTeam(team).some((c) => c.id === me) ||
         isSystemAdmin(req.user) ||
-        followersOfTeam(team).some((f) => f.id === me && (audience.length === 0 || audience.includes(f.kind)) && settingsOf(team).access?.[f.kind]?.news));
+        followersOfTeam(team).some((f) => !p.status && f.id === me && (audience.length === 0 || audience.includes(f.kind)) && settingsOf(team).access?.[f.kind]?.news));
     const file = may && get("SELECT filename, mime, store FROM images WHERE id=? AND owner_id=? AND mime LIKE 'image/%'", fileId, team.owner_id);
     if (!file) return res.status(404).json({ error: 'Not found' });
     sendUpload(req, res, file, 'private, max-age=3600');
@@ -906,7 +966,10 @@ export function mountFamilyCoach(app) {
     if (problem) return res.status(400).json({ error: problem });
     res.json(out(req, team));
   });
-  // A coach changes the words of an announcement, and may have everyone told again.
+  // Scheduled announcements go out when their time comes, looked for twice a minute.
+  setTimeout(sendDue, 5_000).unref();
+  setInterval(sendDue, 30_000).unref();
+  // A coach changes an announcement, and may have everyone told again.
   app.put('/api/teams/:id/family/posts/:postId', (req, res) => {
     const team = enter(req, res);
     if (!team) return;

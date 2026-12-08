@@ -5,7 +5,7 @@ import { Modal } from './bits';
 import { prepareImage } from './ItemImages';
 
 export const MAX_POST_PICTURES = 6;
-const pictureUrl = (postId: number, fileId: number) => `/api/family/news/${postId}/files/${fileId}`;
+export const pictureUrl = (postId: number, fileId: number) => `/api/family/news/${postId}/files/${fileId}`;
 
 /** Uploads the pictures chosen for an announcement, and gives back their ids. Done only once it is being sent. */
 export async function uploadPictures(files: File[]): Promise<number[]> {
@@ -14,28 +14,33 @@ export async function uploadPictures(files: File[]): Promise<number[]> {
   return ids;
 }
 
-const ClipIcon = () => (
-  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+const PhotoIcon = () => (
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <rect x="3.500" y="5" width="17" height="14" rx="2.500" />
     <circle cx="9" cy="10" r="1.600" />
     <path d="m5 17 4.500-4 3.500 3 2.500-2 3.500 3" />
   </svg>
 );
 
-/** The button for adding pictures to an announcement being written, with a small look at each one chosen. */
-export function PicturePick({ files, onChange, disabled }: { files: File[]; onChange: (files: File[]) => void; disabled?: boolean }) {
+/**
+ * Where pictures are added to an announcement being written: dropped onto the box, or chosen by
+ * pressing it. `kept` are pictures the announcement already has, by id, when one is being changed.
+ */
+export function PictureDrop({ files, onChange, kept = [], onKept, postId, disabled }: { files: File[]; onChange: (files: File[]) => void; kept?: number[]; onKept?: (ids: number[]) => void; postId?: number; disabled?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState('');
+  const [over, setOver] = useState(false);
   const urls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
+  const room = MAX_POST_PICTURES - kept.length;
+  const full = files.length >= room;
   const add = (chosen: File[]) => {
     const pictures = chosen.filter((f) => f.type.startsWith('image/'));
-    const next = [...files, ...pictures].slice(0, MAX_POST_PICTURES);
-    setNote(pictures.length < chosen.length ? 'Only pictures can be added.' : files.length + pictures.length > MAX_POST_PICTURES ? `An announcement can carry ${MAX_POST_PICTURES} pictures at most.` : '');
-    onChange(next);
+    setNote(pictures.length < chosen.length ? 'Only pictures can be added.' : files.length + pictures.length > room ? `An announcement can carry ${MAX_POST_PICTURES} pictures at most.` : '');
+    onChange([...files, ...pictures].slice(0, Math.max(0, room)));
   };
   return (
-    <div className="post-pick">
+    <div className="post-drop-wrap">
       <input
         ref={input}
         type="file"
@@ -47,8 +52,38 @@ export function PicturePick({ files, onChange, disabled }: { files: File[]; onCh
           e.target.value = '';
         }}
       />
-      {files.length > 0 && (
+      <button
+        type="button"
+        className={`post-drop ${over ? 'over' : ''}`}
+        disabled={disabled || full}
+        onClick={() => input.current?.click()}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setOver(false);
+          if (!disabled && !full) add([...e.dataTransfer.files]);
+        }}
+      >
+        <span className="post-drop-main">
+          <PhotoIcon />
+          <strong>{full ? `${MAX_POST_PICTURES} pictures added` : kept.length + files.length ? 'Add more photos' : 'Add photos'}</strong>
+        </span>
+        <small>{full ? 'That is as many as one announcement carries.' : 'Drag & drop or click to upload'}</small>
+      </button>
+      {kept.length + files.length > 0 && (
         <ul className="post-pick-list">
+          {kept.map((id, i) => (
+            <li key={`k${id}`}>
+              {postId && <img src={pictureUrl(postId, id)} alt={`Picture ${i + 1}`} />}
+              <button type="button" aria-label={`Remove picture ${i + 1}`} title="Remove" disabled={disabled} onClick={() => onKept?.(kept.filter((k) => k !== id))}>
+                ×
+              </button>
+            </li>
+          ))}
           {files.map((f, i) => (
             <li key={urls[i]}>
               <img src={urls[i]} alt={f.name} />
@@ -59,10 +94,6 @@ export function PicturePick({ files, onChange, disabled }: { files: File[]; onCh
           ))}
         </ul>
       )}
-      <button type="button" className="btn small post-pick-add" disabled={disabled || files.length >= MAX_POST_PICTURES} onClick={() => input.current?.click()}>
-        <ClipIcon />
-        {files.length ? 'Add another picture' : 'Add pictures'}
-      </button>
       {note && <span className="muted small">{note}</span>}
     </div>
   );

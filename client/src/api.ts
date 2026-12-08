@@ -1022,6 +1022,9 @@ export interface TeamPost {
   images?: number[];
   /** Its words were changed after it went out. */
   edited?: boolean;
+  /** An announcement not sent yet: kept as a draft, or set to go out by itself at `send_at`. Empty for one that has gone out. */
+  status?: '' | 'draft' | 'scheduled';
+  send_at?: string;
 }
 /** A group an announcement can go out to. */
 export type Audience = 'coach' | FamilyKind;
@@ -1820,9 +1823,9 @@ export const api = {
   teamContacts: (teamId: number) => req<TeamContacts>('GET', `/teams/${teamId}/contacts`),
   teamFamily: (teamId: number) => req<FamilySettings>('GET', `/teams/${teamId}/family`),
   saveTeamFamily: (teamId: number, b: { access?: Partial<Record<FamilyKind, Partial<Record<FamilySection, boolean>>>>; plays?: number[]; drills?: number[]; resources?: string[] }) => req<FamilySettings>('PUT', `/teams/${teamId}/family`, b),
-  teamFamilyPost: (teamId: number, b: { kind: 'news' | 'board'; title: string; body: string; /** An announcement: the groups it goes out to. */ to?: Audience[]; /** Pictures sent with it: uploaded files, by id. */ images?: number[] }) => req<FamilySettings>('POST', `/teams/${teamId}/family/posts`, b),
-  /** Changes an announcement's headline and words. `notify`: everyone it went to is told again. */
-  editTeamFamilyPost: (teamId: number, postId: number, b: { title: string; body: string; notify: boolean }) => req<FamilySettings>('PUT', `/teams/${teamId}/family/posts/${postId}`, b),
+  teamFamilyPost: (teamId: number, b: { kind: 'news' | 'board'; title: string; body: string; /** An announcement: the groups it goes out to. */ to?: Audience[]; /** Pictures sent with it: uploaded files, by id. */ images?: number[]; /** Kept as a draft, or sent later at `send_at`. Left out, it goes out now. */ status?: 'draft' | 'scheduled'; send_at?: string }) => req<FamilySettings>('POST', `/teams/${teamId}/family/posts`, b),
+  /** Changes an announcement. One that has gone out: its headline, words and pictures, and with `notify` everyone it went to is told again. One not sent yet: anything, and `status` says whether it is kept, scheduled or sent now. */
+  editTeamFamilyPost: (teamId: number, postId: number, b: { title: string; body: string; images?: number[]; notify?: boolean; to?: Audience[]; status?: 'draft' | 'scheduled' | 'sent'; send_at?: string }) => req<FamilySettings>('PUT', `/teams/${teamId}/family/posts/${postId}`, b),
   deleteTeamFamilyPost: (teamId: number, postId: number) => req<FamilySettings>('DELETE', `/teams/${teamId}/family/posts/${postId}`),
   /** Turns an account that only follows teams into one that can coach too. Refused unless it is marked as paid. */
   /** Asks the system administrators to turn coaching on for this account. `already` when they were asked in the last day. */

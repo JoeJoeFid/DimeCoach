@@ -20,7 +20,7 @@ import CategoryRows from '../components/CategoryRows';
 import PlanDiscussion, { PlanCollaborators } from '../components/PlanDiscussion';
 import Hit from '../components/Hit';
 import GamePlanner from '../components/GamePlanner';
-import { audienceWords } from './TeamFamily';
+import { audienceWords } from '../components/Announcements';
 import type { Audience } from '../api';
 import GameVideo from '../components/GameVideo';
 import { ScoreGameView } from './ScoreGame';

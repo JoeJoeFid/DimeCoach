@@ -1,12 +1,10 @@
-import { LinkedText } from '../components/Mentions';
 import PageTitle from '../components/PageTitle';
 import { useEffect, useMemo, useRef, useState, type FocusEvent, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api, type Audience, type GameStream, type TeamPost } from '../api';
+import { api, type GameStream, type TeamPost } from '../api';
 import GameVideo from '../components/GameVideo';
 import { Modal } from '../components/bits';
-import { AudiencePick, DEFAULT_AUDIENCE, EditAnnouncement, audienceWords, confirmRemove } from './TeamFamily';
-import { PicturePick, PostPictures, uploadPictures } from '../components/PostPictures';
+import { AnnouncementFeed } from '../components/Announcements';
 import InviteAsks from '../components/InviteAsks';
 import { useApp } from '../App';
 import type { Plan, ScheduleEvent, Tag, Team } from '../types';
@@ -38,11 +36,6 @@ const nowMinutes = () => {
   return d.getHours() * 60 + d.getMinutes();
 };
 
-const HeadIcon = ({ d }: { d: string }) => (
-  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d={d} />
-  </svg>
-);
 
 type Insight = 'history' | 'time' | 'attention';
 
@@ -720,114 +713,35 @@ export default function Dashboard() {
   );
 }
 
-const postedWhen = (at: string) => {
-  const d = new Date(at.includes('T') ? at : `${at.replace(' ', 'T')}Z`);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-};
 
 /** The team's latest announcements to its parents, family and friends, and a box for posting a new one without leaving the page. */
 function Announcements({ teamId }: { teamId: number }) {
   const [news, setNews] = useState<TeamPost[] | null>(null);
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [posted, setPosted] = useState(false);
-  const [sendTo, setSendTo] = useState<Audience[]>(DEFAULT_AUDIENCE);
-  const [pictures, setPictures] = useState<File[]>([]);
-  const [editing, setEditing] = useState<TeamPost | null>(null);
   useEffect(() => {
     setNews(null);
     setError('');
     api.teamFamily(teamId).then((d) => setNews(d.news), (e) => setError((e as Error).message));
   }, [teamId]);
-  const post = async (e: { preventDefault: () => void }) => {
-    e.preventDefault();
-    if (!body.trim() || busy || sendTo.length === 0) return;
-    setBusy(true);
-    try {
-      setNews((await api.teamFamilyPost(teamId, { kind: 'news', title: title.trim(), body: body.trim(), to: sendTo, images: await uploadPictures(pictures) })).news);
-      setTitle('');
-      setBody('');
-      setPictures([]);
-      setError('');
-      setPosted(true);
-      window.setTimeout(() => setPosted(false), 4000);
-    } catch (err) {
-      setError((err as Error).message);
-    }
-    setBusy(false);
-  };
-  const remove = async (p: TeamPost) => {
-    if (!(await confirmRemove(p))) return;
-    setBusy(true);
-    try {
-      setNews((await api.deleteTeamFamilyPost(teamId, p.id)).news);
-      setError('');
-    } catch (err) {
-      setError((err as Error).message);
-    }
-    setBusy(false);
-  };
   return (
     <section className="card dash-news" aria-label="Announcements">
-      <div className="card-head">
+      {error && <p className="error small">{error}</p>}
+      <AnnouncementFeed
+        teamId={teamId}
+        posts={error ? [] : news}
+        onData={(d) => setNews(d.news)}
+        limit={3}
+        more={
+          <Link className="an-all" to="/teams?tab=access&view=messages">
+            All {news?.length ?? ''} announcements →
+          </Link>
+        }
+      >
         <h2>
           <NewsIcon />
           Announcements
         </h2>
-        <Link className="link small" to="/teams?tab=access&view=messages">
-          All announcements →
-        </Link>
-      </div>
-      <div className="dash-news-cols">
-        <div className="dash-news-list">
-          {news === null && !error && <p className="muted small">Loading…</p>}
-          {news?.length === 0 && <p className="muted small">Nothing announced yet. An announcement is a message to the team: it lands in each person's Messages and shows on the team's page.</p>}
-          {news?.slice(0, 3).map((p) => (
-            <article key={p.id} className="dash-post">
-              <header>
-                <strong>{p.title || p.author}</strong>
-                <span className="muted small">
-                  {p.title ? `${p.author} · ` : ''}
-                  {postedWhen(p.at)}
-                  {!!p.audience?.length && ` · to ${audienceWords(p.audience)}`}
-                  {p.edited && ' · edited'}
-                </span>
-                <button type="button" className="link small dash-post-remove" disabled={busy} onClick={() => setEditing(p)}>
-                  Edit
-                </button>
-                <button type="button" className="link small" disabled={busy} onClick={() => remove(p)}>
-                  Remove
-                </button>
-              </header>
-              <p>
-                <LinkedText text={p.body} />
-              </p>
-              <PostPictures postId={p.id} images={p.images} small />
-            </article>
-          ))}
-        </div>
-        <form className="dash-news-write" onSubmit={post}>
-          <input className="input" maxLength={120} aria-label="Headline" placeholder="Headline (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
-          <textarea className="input" rows={3} maxLength={4000} aria-label="Announcement" placeholder="Write a message to the team…" value={body} onChange={(e) => setBody(e.target.value)} />
-          <AudiencePick value={sendTo} onChange={setSendTo} />
-          <PicturePick files={pictures} onChange={setPictures} disabled={busy} />
-          {error && <p className="error small">{error}</p>}
-          <div className="dash-news-send">
-            {posted && (
-              <span className="muted small" role="status">
-                Sent.
-              </span>
-            )}
-            <button className="btn primary" disabled={busy || !body.trim() || sendTo.length === 0}>
-              <HeadIcon d="M4 12 20 4l-6 16-3-7-7-1Z" />
-              Send announcement
-            </button>
-          </div>
-        </form>
-      </div>
-      {editing && <EditAnnouncement teamId={teamId} post={editing} onClose={() => setEditing(null)} onSaved={(d) => setNews(d.news)} />}
+      </AnnouncementFeed>
     </section>
   );
 }
