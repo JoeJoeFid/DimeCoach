@@ -6,8 +6,9 @@
 // Nothing here is in "sessions". A note or a set of ratings is added whenever it makes sense.
 // All of it is for coaches. A tagged video reaches a player's family only when it is switched on.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { api, type Checkin, type CheckinDraft, type FilmClip, type PlayerProfile, type ProfileSummary, type SkillLevel, type SkillScale, type TaggedVideo, type TeamSkill } from '../api';
+import { api, type Checkin, type CheckinDraft, type FilmClip, type Milestone, type MilestoneSaved, type PlayerProfile, type ProfileSummary, type SkillLevel, type SkillScale, type TaggedVideo, type TeamSkill } from '../api';
 import type { Player, Team } from '../types';
 import { clean, fmtDateShort, todayISO } from '../util';
 import { Field, Modal, MoreMenu } from './bits';
@@ -35,7 +36,7 @@ const byNumber = (a: Player, b: Player) => {
 };
 const wide = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1100px)').matches;
 
-export default function RosterProfiles({ team, players, canEdit, canSee, onSave, onAdd, onDelete, below }: { /** What goes under the roster: bringing one in from a file. */ below?: ReactNode; team: Team; players: Player[]; /** May change the roster, and so the profiles. */ canEdit: boolean; /** May see what coaches write about players. */ canSee: boolean; onSave: (p: Player) => void; /** Adds a player by name. */ onAdd: (name: string) => void; onDelete: (p: Player) => void }) {
+export default function RosterProfiles({ team, players, canEdit, canSee, onSave, onAdd, onDelete, below, headSlot }: { /** Where in the box's heading the main button goes. */ headSlot?: HTMLElement | null; /** What goes under the roster: bringing one in from a file. */ below?: ReactNode; team: Team; players: Player[]; /** May change the roster, and so the profiles. */ canEdit: boolean; /** May see what coaches write about players. */ canSee: boolean; onSave: (p: Player) => void; /** Adds a player by name. */ onAdd: (name: string) => void; onDelete: (p: Player) => void }) {
   const [summary, setSummary] = useState<ProfileSummary | null>(null);
   const [error, setError] = useState('');
   const [newName, setNewName] = useState('');
@@ -44,6 +45,10 @@ export default function RosterProfiles({ team, players, canEdit, canSee, onSave,
   const [openId, setOpenId] = useState<number | null>(() => (wide() ? (sorted[0]?.id ?? null) : null));
   const open = sorted.find((p) => p.id === openId) ?? null;
   const [settings, setSettings] = useState(false);
+  /** The milestone reports window: shut, on its list, or straight into a new report. */
+  const [milestones, setMilestones] = useState<'' | 'list' | 'new'>('');
+  // Counted up when a milestone report changed what is written about players, so the open profile is read again.
+  const [rev, setRev] = useState(0);
   // The player whose own line of the roster is being changed.
   const [editing, setEditing] = useState<Player | null>(null);
   const loadSummary = useCallback(() => {
@@ -73,6 +78,20 @@ export default function RosterProfiles({ team, players, canEdit, canSee, onSave,
             </button>
           </form>
         )}
+        {canSee && canEdit && summary && players.length > 0 && (
+          <div className="pp-tools">
+            <button type="button" className="btn small" title="The milestone reports written so far" onClick={() => setMilestones('list')}>
+              Past milestone reports
+            </button>
+          </div>
+        )}
+        {canSee && canEdit && summary && players.length > 0 && headSlot &&
+          createPortal(
+            <button type="button" className="btn primary" title="Notes and ratings for several players in one sitting, kept together under a name" onClick={() => setMilestones('new')}>
+              + New milestone report
+            </button>,
+            headSlot,
+          )}
         {error && <p className="error">{error}</p>}
         {players.length === 0 ? (
           <p className="muted">No players yet. Add them here or upload a roster file.</p>
@@ -151,12 +170,26 @@ export default function RosterProfiles({ team, players, canEdit, canSee, onSave,
           summary={summary}
           canEdit={canEdit}
           canSee={canSee}
+          rev={rev}
           onClose={() => setOpenId(null)}
           onChanged={loadSummary}
         />
         </div>
       )}
       {editing && <EditPlayer player={editing} canSee={canSee} onClose={() => setEditing(null)} save={(p) => (onSave(p), setEditing(null))} />}
+      {milestones && summary && (
+        <MilestoneReports
+          team={team}
+          players={sorted}
+          summary={summary}
+          startNew={milestones === 'new'}
+          onClose={() => setMilestones('')}
+          onChanged={() => {
+            loadSummary();
+            setRev((n) => n + 1);
+          }}
+        />
+      )}
       {settings && summary && (
         <SkillSettings
           summary={summary}
@@ -182,7 +215,7 @@ function NoteBody({ c }: { c: Checkin }) {
 /** How many notes the profile lists before "View all". */
 const NOTE_LINES = 8;
 
-function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onChanged }: { team: Team; player: Player; summary: ProfileSummary | null; canEdit: boolean; canSee: boolean; onClose: () => void; onChanged: () => void }) {
+function ProfilePanel({ team, player, summary, canEdit, canSee, rev, onClose, onChanged }: { /** Counted up when what is written about players changed somewhere else. */ rev?: number; team: Team; player: Player; summary: ProfileSummary | null; canEdit: boolean; canSee: boolean; onClose: () => void; onChanged: () => void }) {
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [error, setError] = useState('');
   // The check-in being written: a new one, or one being changed.
@@ -209,7 +242,7 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onChang
     return () => {
       alive = false;
     };
-  }, [team.id, player.id, canSee]);
+  }, [team.id, player.id, canSee, rev]);
   const stale = !!profile && profile.player_id !== player.id;
   const act = async (work: () => Promise<PlayerProfile>) => {
     try {
@@ -532,6 +565,7 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, onClose, onChang
                   <span className="pp-note-when">
                     <strong>{fmtDateShort(c.date)}</strong>
                     {c.by && <span className="muted small"> · {c.by}</span>}
+                    {c.milestone && <span className="chip pp-ms-chip">{c.milestone}</span>}
                     {canEdit && (
                       <span className="pp-history-acts">
                         <button
@@ -742,6 +776,43 @@ function Radar({ skills, scale, name, mine, average }: { skills: TeamSkill[]; sc
   );
 }
 
+/** The team's skills, each with its levels to press. Pressing the chosen level again takes the rating away. */
+function RateRows({ scale, skills, ratings, onChange, previous }: { scale: SkillScale; skills: TeamSkill[]; ratings: Record<string, number>; onChange: (r: Record<string, number>) => void; /** The level each skill was last given, and when if that is known. */ previous: Record<string, (SkillLevel & { date?: string }) | undefined> }) {
+  const top = levels(scale);
+  return (
+    <div className="pp-rate">
+      {skills.map((s) => (
+        <div key={s.id} className="pp-rate-row">
+          <span className="pp-rate-name">
+            {s.name}
+            {previous[s.id] && (
+              <span className="muted small">
+                Last: {levelText(scale, previous[s.id]!)}
+                {previous[s.id]!.date && ` · ${fmtDateShort(previous[s.id]!.date!)}`}
+              </span>
+            )}
+          </span>
+          <span className="seg pp-rate-seg" role="group" aria-label={s.name}>
+            {Array.from({ length: top }, (_, i) => i + 1).map((l) => (
+              <button
+                key={l}
+                type="button"
+                // The level they were last given is marked, where it was given on this scale.
+                className={`${ratings[s.id] === l ? 'on' : ''} ${previous[s.id]?.top === top && previous[s.id]?.level === l ? 'was' : ''}`}
+                title={previous[s.id]?.top === top && previous[s.id]?.level === l ? 'Their last rating' : undefined}
+                aria-pressed={ratings[s.id] === l}
+                onClick={() => onChange(ratings[s.id] === l ? Object.fromEntries(Object.entries(ratings).filter(([k]) => k !== String(s.id))) : { ...ratings, [s.id]: l })}
+              >
+                {scale.kind === 'words' ? scale.words[l - 1] : l}
+              </button>
+            ))}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Writing a check-in: a note, ratings, or both, for a day. */
 function CheckinForm({ player, scale, skills, was, ratingsFirst, previous, onClose, save, remove }: { player: Player; scale: SkillScale; skills: TeamSkill[]; was: Checkin | null; /** The level each skill was last given, and when. */ previous: Record<string, (SkillLevel & { date: string }) | undefined>; /** Opened to rate: the skills come ahead of the note. */ ratingsFirst?: boolean; onClose: () => void; save: (b: CheckinDraft) => Promise<void>; remove?: () => void }) {
   const [date, setDate] = useState(was?.date ?? todayISO());
@@ -752,7 +823,6 @@ function CheckinForm({ player, scale, skills, was, ratingsFirst, previous, onClo
   // Ratings given on a scale with a different number of levels cannot be carried onto this one.
   const [ratings, setRatings] = useState<Record<string, number>>(was && was.top === levels(scale) ? was.ratings : {});
   const [busy, setBusy] = useState(false);
-  const top = levels(scale);
   // With a note the ratings are out of the way until they are asked for, unless the note already has some.
   const [rating, setRating] = useState(!!ratingsFirst || Object.keys(ratings).length > 0);
   return (
@@ -784,36 +854,7 @@ function CheckinForm({ player, scale, skills, was, ratingsFirst, previous, onClo
         {rating && (
         <div className="field pp-rate-field">
           <span className="field-label">{ratingsFirst ? 'Skills (rate any or all)' : 'Skills (rate any, all or none)'}</span>
-          <div className="pp-rate">
-            {skills.map((s) => (
-              <div key={s.id} className="pp-rate-row">
-                <span className="pp-rate-name">
-                  {s.name}
-                  {previous[s.id] && (
-                    <span className="muted small">
-                      Last: {levelText(scale, previous[s.id]!)} · {fmtDateShort(previous[s.id]!.date)}
-                    </span>
-                  )}
-                </span>
-                <span className="seg pp-rate-seg" role="group" aria-label={s.name}>
-                  {Array.from({ length: top }, (_, i) => i + 1).map((l) => (
-                    <button
-                      key={l}
-                      type="button"
-                      // The level they were last given is marked, where it was given on this scale.
-                      className={`${ratings[s.id] === l ? 'on' : ''} ${previous[s.id]?.top === top && previous[s.id]?.level === l ? 'was' : ''}`}
-                      title={previous[s.id]?.top === top && previous[s.id]?.level === l ? 'Their last rating' : undefined}
-                      aria-pressed={ratings[s.id] === l}
-                      // Pressing the chosen level again takes the rating away.
-                      onClick={() => setRatings((r) => (r[s.id] === l ? Object.fromEntries(Object.entries(r).filter(([k]) => k !== String(s.id))) : { ...r, [s.id]: l }))}
-                    >
-                      {scale.kind === 'words' ? scale.words[l - 1] : l}
-                    </button>
-                  ))}
-                </span>
-              </div>
-            ))}
-          </div>
+          <RateRows scale={scale} skills={skills} ratings={ratings} onChange={setRatings} previous={previous} />
         </div>
         )}
         <div className="modal-actions">
@@ -1001,5 +1042,306 @@ function ClipPicker({ teamId, exclude, onClose, onPick }: { teamId: number; excl
         </ul>
       )}
     </Modal>
+  );
+}
+
+/**
+ * Milestone reports: notes and ratings for the players a coach picks, written in one sitting and kept
+ * together under a name ("Post-tournament"). The window lists the reports, sets one up, goes through
+ * its players one at a time, and shows a finished one whole. Each player's part is saved as it is
+ * written, so stopping part of the way through loses nothing.
+ */
+function MilestoneReports({ team, players, summary, startNew, onClose, onChanged }: { /** Opened to write a new one: the list is skipped. */ startNew?: boolean; team: Team; players: Player[]; summary: ProfileSummary; onClose: () => void; /** Something written about a player changed. */ onChanged: () => void }) {
+  const [list, setList] = useState<Milestone[] | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  /** What the window is showing: the list, a report being set up (0 for a new one), one being gone through, or one being read. */
+  const [at, setAt] = useState<{ view: 'list' } | { view: 'setup'; id: number } | { view: 'rate'; id: number; step: number } | { view: 'read'; id: number }>(startNew ? { view: 'setup', id: 0 } : { view: 'list' });
+  useEffect(() => {
+    api.milestones(team.id).then(setList, (e) => setError((e as Error).message));
+  }, [team.id]);
+  const { scale, skills } = summary;
+  const nameOf = (id: number) => players.find((p) => p.id === id)?.name ?? 'A player';
+  const current = at.view === 'list' ? undefined : list?.find((m) => m.id === at.id);
+  const done = (m: Milestone) => m.player_ids.filter((id) => m.entries[id]).length;
+  /** Does the work, keeps what comes back, and says whether it went through. */
+  const act = async (work: () => Promise<MilestoneSaved>, touched = true) => {
+    setBusy(true);
+    try {
+      const saved = await work();
+      setList(saved.milestones);
+      setError('');
+      if (touched) onChanged();
+      setBusy(false);
+      return saved;
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+      return null;
+    }
+  };
+  const remove = async (m: Milestone) => {
+    const n = Object.keys(m.entries).length;
+    const ok = await confirmDialog({
+      title: `Delete the milestone report "${m.name}"?`,
+      body: n ? `The notes and ratings written in it for ${n} player${n === 1 ? '' : 's'} are deleted with it, and come off their profiles. This cannot be undone.` : 'Nothing was written in it yet.',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (ok && (await act(() => api.deleteMilestone(team.id, m.id)))) setAt({ view: 'list' });
+  };
+  /** Where going through a report starts: the first player with nothing written yet, or the first of all. */
+  const firstOpen = (m: Milestone) => Math.max(0, m.player_ids.findIndex((id) => !m.entries[id]));
+
+  const title = at.view === 'list' ? 'Milestone reports' : at.view === 'setup' ? (at.id ? 'Milestone details' : 'New milestone report') : (current?.name ?? 'Milestone report');
+  return (
+    <Modal title={title} onClose={onClose} wide>
+      {error && <p className="error small">{error}</p>}
+      {at.view === 'list' && (
+        <div className="pp-ms">
+          <p className="muted small pp-ms-lead">A milestone report is notes and ratings for the players you pick, written in one sitting and kept together under a name, such as after a tournament. Each player's part also shows on their profile.</p>
+          {list === null && !error && <p className="muted small">Loading…</p>}
+          {list?.length === 0 && <p className="muted">No milestone reports yet.</p>}
+          {!!list?.length && (
+            <ul className="pp-ms-list">
+              {list.map((m) => (
+                <li key={m.id}>
+                  <button type="button" className="pp-ms-open" onClick={() => setAt({ view: 'read', id: m.id })}>
+                    <strong>{m.name}</strong>
+                    <span className="muted small">
+                      {fmtDateShort(m.date)} · {done(m)} of {m.player_ids.length} player{m.player_ids.length === 1 ? '' : 's'} done
+                    </span>
+                  </button>
+                  {done(m) < m.player_ids.length && (
+                    <button type="button" className="btn small" onClick={() => setAt({ view: 'rate', id: m.id, step: firstOpen(m) })}>
+                      Continue
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="modal-actions">
+            <button type="button" className="btn" onClick={onClose}>
+              Close
+            </button>
+            <button type="button" className="btn primary" onClick={() => setAt({ view: 'setup', id: 0 })}>
+              + New milestone report
+            </button>
+          </div>
+        </div>
+      )}
+      {at.view === 'setup' && (at.id === 0 || current) && (
+        <MilestoneSetup
+          key={at.id}
+          was={current}
+          players={players}
+          busy={busy}
+          onCancel={() => setAt(at.id ? { view: 'read', id: at.id } : { view: 'list' })}
+          save={async (b) => {
+            const saved = await act(() => (at.id ? api.saveMilestone(team.id, at.id, b) : api.addMilestone(team.id, b)), !!at.id);
+            const m = saved?.milestones.find((x) => x.id === saved.id);
+            if (m) setAt(at.id ? { view: 'read', id: m.id } : { view: 'rate', id: m.id, step: 0 });
+          }}
+        />
+      )}
+      {at.view === 'rate' && current && current.player_ids[at.step] !== undefined && (
+        <MilestoneStep
+          key={`${current.id}:${at.step}`}
+          milestone={current}
+          step={at.step}
+          name={nameOf(current.player_ids[at.step])}
+          scale={scale}
+          skills={skills}
+          latest={summary.players.find((x) => x.player_id === current.player_ids[at.step])?.latest ?? {}}
+          busy={busy}
+          onBack={() => setAt(at.step > 0 ? { ...at, step: at.step - 1 } : { view: 'read', id: current.id })}
+          onStop={() => setAt({ view: 'read', id: current.id })}
+          next={async (b) => {
+            const playerId = current.player_ids[at.step];
+            // Skipping a player who has nothing written leaves nothing to save.
+            if (b && !(await act(() => api.saveMilestonePlayer(team.id, current.id, playerId, b)))) return;
+            setAt(at.step + 1 < current.player_ids.length ? { ...at, step: at.step + 1 } : { view: 'read', id: current.id });
+          }}
+        />
+      )}
+      {at.view === 'read' && current && (
+        <div className="pp-ms">
+          <p className="pp-ms-meta muted small">
+            {fmtDateShort(current.date)}
+            {current.by && ` · ${current.by}`} · {done(current)} of {current.player_ids.length} player{current.player_ids.length === 1 ? '' : 's'} done
+          </p>
+          {current.note && <p className="pp-ms-note">{current.note}</p>}
+          <ul className="pp-note-list pp-history pp-ms-players">
+            {current.player_ids.map((id, i) => {
+              const c = current.entries[id];
+              return (
+                <li key={id}>
+                  <span className="pp-note-when">
+                    <strong>{nameOf(id)}</strong>
+                    {!c && <span className="muted small"> · Not done yet</span>}
+                    <span className="pp-history-acts">
+                      <button type="button" className="btn small" onClick={() => setAt({ view: 'rate', id: current.id, step: i })}>
+                        {c ? 'Edit' : 'Do now'}
+                      </button>
+                    </span>
+                  </span>
+                  {c && Object.keys(c.ratings).length > 0 && (
+                    <span className="chips pp-history-levels">
+                      {skills
+                        .filter((sk) => c.ratings[sk.id])
+                        .map((sk) => (
+                          <span key={sk.id} className="chip">
+                            {sk.name}: <strong>{levelText(scale, { level: c.ratings[sk.id], top: c.top })}</strong>
+                          </span>
+                        ))}
+                    </span>
+                  )}
+                  {c && c.note && <NoteBody c={c} />}
+                </li>
+              );
+            })}
+          </ul>
+          <div className="modal-actions">
+            <button type="button" className="btn danger pp-del" disabled={busy} onClick={() => remove(current)}>
+              Delete
+            </button>
+            <button type="button" className="btn" onClick={() => setAt({ view: 'setup', id: current.id })}>
+              Edit details
+            </button>
+            <button type="button" className="btn" onClick={() => setAt({ view: 'list' })}>
+              All reports
+            </button>
+            {done(current) < current.player_ids.length ? (
+              <button type="button" className="btn primary" onClick={() => setAt({ view: 'rate', id: current.id, step: firstOpen(current) })}>
+                Continue
+              </button>
+            ) : (
+              <button type="button" className="btn primary" onClick={onClose}>
+                Done
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/** Setting a milestone report up: its name, its day, a note on the whole of it, and the players it is for. */
+function MilestoneSetup({ was, players, busy, onCancel, save }: { was?: Milestone; players: Player[]; busy: boolean; onCancel: () => void; save: (b: { name: string; note: string; date: string; player_ids: number[] }) => void }) {
+  const [name, setName] = useState(was?.name ?? '');
+  const [date, setDate] = useState(was?.date ?? todayISO());
+  const [note, setNote] = useState(was?.note ?? '');
+  const [picked, setPicked] = useState<number[]>(was?.player_ids ?? players.map((p) => p.id));
+  // A player with something written already stays in the report.
+  const locked = (id: number) => !!was?.entries[id];
+  const all = picked.length === players.length;
+  return (
+    <form
+      className="fields stack pp-ms"
+      onSubmit={(e) => {
+        e.preventDefault();
+        // Kept in the roster's order, which is the order they are gone through in.
+        save({ name: name.trim(), note: note.trim(), date, player_ids: players.filter((p) => picked.includes(p.id)).map((p) => p.id) });
+      }}
+    >
+      <Field label="Name">
+        <input className="input" maxLength={120} required autoFocus={!was} placeholder="e.g., Post-tournament" value={name} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <Field label="Date">
+        <input className="input" type="date" value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} />
+      </Field>
+      <Field label="Notes on the milestone (optional)">
+        <textarea className="input" rows={3} maxLength={4000} placeholder="What this report is about, for the team as a whole" value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+      <div className="field">
+        <span className="field-label pp-ms-pick-head">
+          Players ({picked.length} of {players.length})
+          <button type="button" className="link small" onClick={() => setPicked(all ? players.filter((p) => locked(p.id)).map((p) => p.id) : players.map((p) => p.id))}>
+            {all ? 'Clear' : 'Select all'}
+          </button>
+        </span>
+        <div className="pp-ms-pick" role="group" aria-label="Players in this report">
+          {players.map((p) => {
+            const on = picked.includes(p.id);
+            return (
+              <button key={p.id} type="button" className={`chip toggle ${on ? 'on' : ''}`} aria-pressed={on} disabled={locked(p.id)} title={locked(p.id) ? 'Already has a note or ratings in this report' : undefined} onClick={() => setPicked(on ? picked.filter((id) => id !== p.id) : [...picked, p.id])}>
+                {p.number.trim() && <span className="muted">#{p.number.trim()} </span>}
+                {p.name}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="modal-actions">
+        <button type="button" className="btn" onClick={onCancel}>
+          Cancel
+        </button>
+        <button className="btn primary" disabled={busy || !name.trim() || picked.length === 0}>
+          {was ? 'Save' : `Start with ${nameOrCount(players, picked)}`}
+        </button>
+      </div>
+    </form>
+  );
+}
+const nameOrCount = (players: Player[], picked: number[]) => (picked.length === 1 ? (players.find((p) => p.id === picked[0])?.name ?? '1 player') : `${picked.length} players`);
+
+/** One player's turn in a milestone report: a note if there is one to write, and their ratings. */
+function MilestoneStep({ milestone, step, name, scale, skills, latest, busy, onBack, onStop, next }: { milestone: Milestone; step: number; name: string; scale: SkillScale; skills: TeamSkill[]; /** The level each skill was last given. */ latest: Record<string, SkillLevel>; busy: boolean; onBack: () => void; /** Leaves the players for later. */ onStop: () => void; /** Saves what was written and goes on. With nothing, goes on without saving. */ next: (b: { note: string; note_html: string; ratings: Record<string, number> } | null) => void }) {
+  const playerId = milestone.player_ids[step];
+  const was = milestone.entries[playerId];
+  const [html, setHtml] = useState(was ? noteHtml(was) : '');
+  const note = html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').trim();
+  // Ratings given on a scale with a different number of levels cannot be carried onto this one.
+  const [ratings, setRatings] = useState<Record<string, number>>(was && was.top === levels(scale) ? was.ratings : {});
+  const total = milestone.player_ids.length;
+  const last = step + 1 === total;
+  const empty = !note && Object.keys(ratings).length === 0;
+  // Their own entry in this report is not "the last time".
+  const previous = was ? {} : latest;
+  return (
+    <form
+      className="fields stack pp-ms"
+      onSubmit={(e) => {
+        e.preventDefault();
+        // Emptied out, a part that was written before is taken away. Never written, there is nothing to send.
+        next(empty && !was ? null : { note, note_html: note ? html : '', ratings });
+      }}
+    >
+      <div className="pp-ms-step">
+        <span className="pp-av" aria-hidden="true">
+          {initials(name)}
+        </span>
+        <span className="pp-ms-step-who">
+          <strong>{name}</strong>
+          <span className="muted small">
+            Player {step + 1} of {total}
+          </span>
+        </span>
+        <span className="pp-ms-bar" role="img" aria-label={`Player ${step + 1} of ${total}`}>
+          <i style={{ width: `${((step + 1) / total) * 100}%` }} />
+        </span>
+      </div>
+      <div className="field pp-rate-field">
+        <span className="field-label">Skills (rate any, all or none)</span>
+        <RateRows scale={scale} skills={skills} ratings={ratings} onChange={setRatings} previous={previous} />
+      </div>
+      <div className="field pp-note-write short">
+        <span className="field-label">Note (optional)</span>
+        <RichText ariaLabel={`Note for ${name}`} value={html} onChange={setHtml} />
+      </div>
+      <div className="modal-actions">
+        <button type="button" className="btn pp-del" onClick={onStop}>
+          Finish later
+        </button>
+        <button type="button" className="btn" disabled={busy} onClick={onBack}>
+          Back
+        </button>
+        <button className="btn primary" disabled={busy}>
+          {empty && !was ? (last ? 'Skip and finish' : 'Skip') : last ? 'Save and finish' : 'Save and next'}
+        </button>
+      </div>
+    </form>
   );
 }

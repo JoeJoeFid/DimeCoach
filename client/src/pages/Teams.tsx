@@ -1013,6 +1013,8 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
   const [players, setPlayers] = useState<Player[] | null>(null);
   const [pending, setPending] = useState<NewPlayer[] | null>(null);
   const [notice, setNotice] = useState('');
+  /** Where the roster box's heading takes its main button. */
+  const [rosterHead, setRosterHead] = useState<HTMLElement | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const gone = usePendingDeletes();
   const load = useCallback(async () => {
@@ -1217,6 +1219,7 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
       <div className="card">
         <div className="card-head">
           <h2>Roster &amp; profiles {players && <span className="muted">({players.length})</span>}</h2>
+          <span className="pp-head-slot" ref={setRosterHead} />
         </div>
         <Done text={notice} clear={() => setNotice('')} />
         {!app.can('roster') && (
@@ -1234,6 +1237,7 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
             players={players.filter((p) => !gone.has(`player:${p.id}`))}
             canEdit={app.can('roster')}
             canSee={app.can('contacts')}
+            headSlot={rosterHead}
             below={
               app.can('roster') && (
                 <>

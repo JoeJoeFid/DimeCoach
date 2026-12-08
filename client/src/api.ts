@@ -1900,6 +1900,12 @@ export const api = {
   addCheckin: (teamId: number, playerId: number, b: CheckinDraft) => req<PlayerProfile>('POST', `/teams/${teamId}/profiles/${playerId}/checkins`, b),
   saveCheckin: (teamId: number, playerId: number, id: number, b: CheckinDraft) => req<PlayerProfile>('PUT', `/teams/${teamId}/profiles/${playerId}/checkins/${id}`, b),
   deleteCheckin: (teamId: number, playerId: number, id: number) => req<PlayerProfile>('DELETE', `/teams/${teamId}/profiles/${playerId}/checkins/${id}`),
+  milestones: (teamId: number) => req<Milestone[]>('GET', `/teams/${teamId}/milestones`),
+  addMilestone: (teamId: number, b: MilestoneDraft) => req<MilestoneSaved>('POST', `/teams/${teamId}/milestones`, b),
+  saveMilestone: (teamId: number, id: number, b: MilestoneDraft) => req<MilestoneSaved>('PUT', `/teams/${teamId}/milestones/${id}`, b),
+  /** One player's part of a milestone report. With no note and no ratings, their part is taken out. */
+  saveMilestonePlayer: (teamId: number, id: number, playerId: number, b: { note: string; note_html?: string; ratings: Record<string, number> }) => req<MilestoneSaved>('PUT', `/teams/${teamId}/milestones/${id}/players/${playerId}`, b),
+  deleteMilestone: (teamId: number, id: number) => req<MilestoneSaved>('DELETE', `/teams/${teamId}/milestones/${id}`),
   tagVideo: (teamId: number, playerId: number, b: { kind: 'resource' | 'clip'; ref: string }) => req<PlayerProfile>('POST', `/teams/${teamId}/profiles/${playerId}/videos`, b),
   shareTaggedVideo: (teamId: number, playerId: number, id: number, shared: boolean) => req<PlayerProfile>('PUT', `/teams/${teamId}/profiles/${playerId}/videos/${id}`, { shared }),
   untagVideo: (teamId: number, playerId: number, id: number) => req<PlayerProfile>('DELETE', `/teams/${teamId}/profiles/${playerId}/videos/${id}`),
@@ -2151,6 +2157,32 @@ export interface Checkin {
   ratings: Record<string, number>;
   top: number;
   by: string;
+  /** The milestone report it was written in, and that report's name. 0 and '' for one written by itself. */
+  milestone_id?: number;
+  milestone?: string;
+}
+/** A milestone report: a named set of notes and ratings written together for the players a coach picked. */
+export interface Milestone {
+  id: number;
+  name: string;
+  /** The coach's note on the milestone as a whole. */
+  note: string;
+  date: string;
+  by: string;
+  /** The players it is for, in the order they are gone through. */
+  player_ids: number[];
+  /** What has been written for each player so far, by player id. */
+  entries: Record<string, Checkin>;
+}
+export interface MilestoneSaved {
+  id: number;
+  milestones: Milestone[];
+}
+export interface MilestoneDraft {
+  name: string;
+  note: string;
+  date: string;
+  player_ids: number[];
 }
 /** A video a player is tagged in: something from Resources, or a clip from the Filmroom. */
 export interface TaggedVideo {

@@ -2,6 +2,8 @@
 //
 //  - Check-ins: a dated note, with or without ratings of the team's skills. There are no
 //    "sessions": one is written whenever it makes sense, after a practice or at any point in the season.
+//  - Milestone reports: a named set of check-ins written in one sitting for the players a coach
+//    picks ("Post-tournament"), with a note of its own. Each player's part is a check-in like any other.
 //  - Skills and the scale they are rated on are the team's own. The scale is numbers up to a top
 //    of the coach's choosing, or named levels ("Insufficient", "Passable", "Excellent").
 //  - Videos a player is tagged in: something from Resources (an uploaded video or a link), or a
@@ -65,6 +67,21 @@ const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s));
 // same words as plain text, which is what a one-line preview and the roster read.
 for (const [column, ddl] of [['subject', "TEXT NOT NULL DEFAULT ''"], ['note_html', "TEXT NOT NULL DEFAULT ''"]])
   if (!db.prepare('PRAGMA table_info(player_checkins)').all().some((c) => c.name === column)) db.exec(`ALTER TABLE player_checkins ADD COLUMN ${column} ${ddl}`);
+// A milestone report bundles check-ins written together: one for each player it was done for.
+db.exec(`
+CREATE TABLE IF NOT EXISTS profile_milestones (
+  id INTEGER PRIMARY KEY,
+  team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  date TEXT NOT NULL,
+  players_json TEXT NOT NULL DEFAULT '[]',        -- the players it is for, in the order they are gone through
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_profile_milestones_team ON profile_milestones(team_id);
+`);
+if (!db.prepare('PRAGMA table_info(player_checkins)').all().some((c) => c.name === 'milestone_id')) db.exec('ALTER TABLE player_checkins ADD COLUMN milestone_id INTEGER');
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' ' };
 /** The words of a formatted note, a line for each paragraph and list item. */
 const plainOf = (html) =>
@@ -123,9 +140,20 @@ function settingsOf(team) {
   };
 }
 
-const checkinOut = (c) => ({ id: c.id, date: c.date, subject: c.subject || '', note: c.note, note_html: c.note_html || '', ratings: parse(c.ratings_json, {}), top: c.scale_top, by: c.by || '' });
+const checkinOut = (c) => ({ milestone_id: c.milestone_id || 0, milestone: c.milestone || '', id: c.id, date: c.date, subject: c.subject || '', note: c.note, note_html: c.note_html || '', ratings: parse(c.ratings_json, {}), top: c.scale_top, by: c.by || '' });
 const checkinsOf = (playerId) =>
-  all('SELECT c.*, u.name AS by FROM player_checkins c LEFT JOIN users u ON u.id=c.user_id WHERE c.player_id=? ORDER BY c.date DESC, c.id DESC', playerId).map(checkinOut);
+  all('SELECT c.*, u.name AS by, m.name AS milestone FROM player_checkins c LEFT JOIN users u ON u.id=c.user_id LEFT JOIN profile_milestones m ON m.id=c.milestone_id WHERE c.player_id=? ORDER BY c.date DESC, c.id DESC', playerId).map(checkinOut);
+
+/** A milestone report: what it is called, its own note, the players it is for, and what was written for each so far. */
+function milestoneOut(m) {
+  const onTeam = new Set(all('SELECT id FROM players WHERE team_id=?', m.team_id).map((p) => p.id));
+  const entries = {};
+  for (const c of all('SELECT c.*, u.name AS by FROM player_checkins c LEFT JOIN users u ON u.id=c.user_id WHERE c.milestone_id=? ORDER BY c.id', m.id)) if (onTeam.has(c.player_id)) entries[c.player_id] = checkinOut({ ...c, milestone: m.name });
+  const ids = [...new Set([...list(parse(m.players_json, [])).map(Number), ...Object.keys(entries).map(Number)])].filter((id) => onTeam.has(id));
+  return { id: m.id, name: m.name, note: m.note, date: m.date, by: m.by || '', player_ids: ids, entries };
+}
+const milestonesOf = (teamId) =>
+  all('SELECT m.*, u.name AS by FROM profile_milestones m LEFT JOIN users u ON u.id=m.user_id WHERE m.team_id=? ORDER BY m.date DESC, m.id DESC', teamId).map(milestoneOut);
 
 /** The videos a player is tagged in, each with what it is now. One whose resource or clip has gone is left out. */
 function videosOf(team, playerId, resources = resourceList(team.owner_id)) {
@@ -266,6 +294,78 @@ export function mountProfiles(app) {
     if (!p) return;
     run('DELETE FROM player_checkins WHERE id=? AND player_id=?', Number(req.params.cid), p.id);
     res.json(profile(team, p));
+  });
+
+  // Milestone reports. One is made with its name, its note and the players it is for. Then each player's part is saved by itself,
+  // so nothing is lost when the coach stops part of the way through.
+  const milestoneOf = (req, res, team) => {
+    const m = get('SELECT m.*, u.name AS by FROM profile_milestones m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=? AND m.team_id=?', Number(req.params.mid), team.id);
+    if (!m) res.status(404).json({ error: 'That milestone report was not found.' });
+    return m;
+  };
+  const milestoneWords = (team, body) => {
+    const onTeam = new Set(all('SELECT id FROM players WHERE team_id=?', team.id).map((p) => p.id));
+    return {
+      name: str(body.name, 120),
+      note: str(body.note, 4000),
+      date: isDate(body.date) ? body.date : now().slice(0, 10),
+      players: [...new Set(list(body.player_ids).map(Number))].filter((id) => onTeam.has(id)),
+    };
+  };
+  app.get('/api/teams/:id/milestones', (req, res) => {
+    const team = teamOf(req, res);
+    if (team) res.json(milestonesOf(team.id));
+  });
+  app.post('/api/teams/:id/milestones', (req, res) => {
+    const team = teamOf(req, res);
+    if (!team) return;
+    const w = milestoneWords(team, req.body);
+    if (!w.name) return res.status(400).json({ error: 'Give the milestone a name.' });
+    if (!w.players.length) return res.status(400).json({ error: 'Choose at least one player.' });
+    const id = Number(run('INSERT INTO profile_milestones (team_id, user_id, name, note, date, players_json, created_at) VALUES (?,?,?,?,?,?,?)', team.id, req.user.id, w.name, w.note, w.date, JSON.stringify(w.players), now()).lastInsertRowid);
+    res.json({ id, milestones: milestonesOf(team.id) });
+  });
+  app.put('/api/teams/:id/milestones/:mid', (req, res) => {
+    const team = teamOf(req, res);
+    const m = team && milestoneOf(req, res, team);
+    if (!m) return;
+    const w = milestoneWords(team, req.body);
+    if (!w.name) return res.status(400).json({ error: 'Give the milestone a name.' });
+    if (!w.players.length) return res.status(400).json({ error: 'Choose at least one player.' });
+    tx(() => {
+      run('UPDATE profile_milestones SET name=?, note=?, date=?, players_json=? WHERE id=?', w.name, w.note, w.date, JSON.stringify(w.players), m.id);
+      // What was written for each player carries the report's date.
+      run('UPDATE player_checkins SET date=? WHERE milestone_id=?', w.date, m.id);
+    });
+    res.json({ id: m.id, milestones: milestonesOf(team.id) });
+  });
+  // One player's part of a report: a note, ratings, or both. Sent with neither, their part is taken out.
+  app.put('/api/teams/:id/milestones/:mid/players/:pid', (req, res) => {
+    const team = teamOf(req, res);
+    const m = team && milestoneOf(req, res, team);
+    const p = m && playerOf(req, res, team);
+    if (!p) return;
+    const { note, note_html } = noteOf(req.body);
+    const { ratings, top } = cleanRatings(team, req.body.ratings);
+    const was = get('SELECT id FROM player_checkins WHERE milestone_id=? AND player_id=?', m.id, p.id);
+    if (!note && !Object.keys(ratings).length) {
+      if (was) run('DELETE FROM player_checkins WHERE id=?', was.id);
+    } else if (was) run('UPDATE player_checkins SET date=?, note=?, note_html=?, ratings_json=?, scale_top=? WHERE id=?', m.date, note, note_html, JSON.stringify(ratings), top, was.id);
+    else run('INSERT INTO player_checkins (team_id, player_id, user_id, date, subject, note, note_html, ratings_json, scale_top, created_at, milestone_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)', team.id, p.id, req.user.id, m.date, '', note, note_html, JSON.stringify(ratings), top, now(), m.id);
+    const players = list(parse(m.players_json, [])).map(Number);
+    if (!players.includes(p.id)) run('UPDATE profile_milestones SET players_json=? WHERE id=?', JSON.stringify([...players, p.id]), m.id);
+    res.json({ id: m.id, milestones: milestonesOf(team.id) });
+  });
+  // Deleting a report takes what was written in it for each player too.
+  app.delete('/api/teams/:id/milestones/:mid', (req, res) => {
+    const team = teamOf(req, res);
+    const m = team && milestoneOf(req, res, team);
+    if (!m) return;
+    tx(() => {
+      run('DELETE FROM player_checkins WHERE milestone_id=?', m.id);
+      run('DELETE FROM profile_milestones WHERE id=?', m.id);
+    });
+    res.json({ id: 0, milestones: milestonesOf(team.id) });
   });
 
   // Tagging a player in a video: one from Resources, or a clip from the Filmroom.
