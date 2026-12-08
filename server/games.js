@@ -300,9 +300,9 @@ export function mountGames(app) {
     const team = get('SELECT * FROM teams WHERE id=? AND owner_id=?', Number(req.params.id), req.ownerId);
     if (!team) return res.status(404).json({ error: 'Not found' });
     const games = all(
-      "SELECT s.*, p.title AS plan_title, p.date AS plan_date, p.game_json FROM scoresheets s JOIN plans p ON p.id=s.plan_id WHERE s.team_id=? AND s.scope='team' ORDER BY p.date DESC, s.id DESC",
+      "SELECT s.*, p.title AS plan_title, p.date AS plan_date, p.start_time AS plan_time, p.event_uid AS plan_uid, p.game_json FROM scoresheets s JOIN plans p ON p.id=s.plan_id WHERE s.team_id=? AND s.scope='team' ORDER BY p.date DESC, s.id DESC",
       team.id,
-    ).map((s) => ({ ...sheetOut(s), title: s.plan_title, date: s.plan_date, opponent: parse(s.game_json, {}).opponent || '' }));
+    ).map((s) => ({ ...sheetOut(s), title: s.plan_title, date: s.plan_date, start_time: s.plan_time || '', event_uid: s.plan_uid || '', opponent: parse(s.game_json, {}).opponent || '' }));
     const shared = all(
       "SELECT s.*, u.name AS by_name FROM scoresheets s JOIN users u ON u.id=s.user_id WHERE s.team_id=? AND s.scope='personal' AND s.shared_at IS NOT NULL ORDER BY s.date DESC, s.id DESC",
       team.id,
@@ -311,10 +311,10 @@ export function mountGames(app) {
     // reader's own clock decides which of them are over, since the server does not know their time zone.
     const until = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
     const unscored = all(
-      "SELECT id, title, date, start_time, game_json FROM plans WHERE team_id=? AND is_game=1 AND is_template=0 AND date<>'' AND date<=? AND id NOT IN (SELECT plan_id FROM scoresheets WHERE plan_id IS NOT NULL) ORDER BY date DESC, id DESC",
+      "SELECT id, title, date, start_time, event_uid, game_json FROM plans WHERE team_id=? AND is_game=1 AND is_template=0 AND date<>'' AND date<=? AND id NOT IN (SELECT plan_id FROM scoresheets WHERE plan_id IS NOT NULL) ORDER BY date DESC, id DESC",
       team.id,
       until,
-    ).map((p) => ({ plan_id: p.id, title: p.title, date: p.date, start_time: p.start_time || '', opponent: parse(p.game_json, {}).opponent || '' }));
+    ).map((p) => ({ plan_id: p.id, title: p.title, date: p.date, start_time: p.start_time || '', event_uid: p.event_uid || '', opponent: parse(p.game_json, {}).opponent || '' }));
     res.json({ games, shared, unscored, scoring: scoringOf(team), shot_efficiency: shotChart(team) });
   });
   // What the team tracks while scoring. Anyone coaching the team reads it; changing it needs "manage this team".

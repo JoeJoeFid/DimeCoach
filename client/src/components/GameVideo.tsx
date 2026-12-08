@@ -9,6 +9,7 @@ import { api, type GameStream, type StreamList, type StreamPerson } from '../api
 import { measureStreams, uploadSpeed, LIVE_BACK, PICKS, QUALITIES, RUNGS, STRAIN_PIECES, TEST_BYTES, TEST_MS, Stopped, strained, cannotJoin, autoStart, autoStep, autoTested, startAt, testFor, wantsTest, bringInVideo, cameraSize, joinedPlayer, openBroadcast, pieceBroadcaster, pieceFetcher, type Auto, type Bringing, type Broadcaster, type JoinedPlayer, type Quality } from '../video';
 import { BinIcon, Modal, PlayIcon } from './bits';
 import { confirmDialog } from './dialogs';
+import { confirmDeleteVideo } from './deleteVideo';
 import { BroadcastArt, BroadcastHead } from './cx';
 import UploadGauge from './UploadGauge';
 
@@ -1412,7 +1413,7 @@ export default function GameVideo({ teamId, planId, title = '' }: { teamId: numb
   const [casting, setCasting] = useState(false);
   const [watching, setWatching] = useState<GameStream | null>(null);
   const remove = async (v: GameStream) => {
-    if (!(await confirmDialog({ title: 'Delete this video?', body: `${v.title || 'Game video'}, ${day(v.started_at)}. It is gone for good, and its ${mb(v.bytes)} is freed.`, confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirmDeleteVideo(v))) return;
     api.deleteStream(v.id).then(load, () => {});
   };
   const load = useCallback(

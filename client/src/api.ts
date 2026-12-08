@@ -1114,6 +1114,20 @@ export interface GameStream {
   /** The game it is video of. */
   game: { id: number; title: string; date: string } | null;
 }
+/** What else is deleted or changed when a game video is deleted. */
+export interface VideoFallout {
+  clips: { id: number; title: string }[];
+  /** Cuts that use the video or its clips. `emptied`: nothing is left in it afterwards. */
+  cuts: { id: number; title: string; emptied: boolean }[];
+  /** Players tagged in its clips. */
+  players: string[];
+  /** People the video or its clips were shared with. */
+  people: number;
+  /** How many of them are on the team's page for followers. */
+  team_page: number;
+  /** Share links to them that still work. */
+  links: number;
+}
 export interface StreamList {
   can: { watch: boolean; broadcast: boolean; save: boolean; coach: boolean; /** The account's storage is full: a broadcast can go out, and cannot be kept. */ full?: boolean; /** Their plan as a coach does not include broadcasting. */ plan_locked?: boolean };
   live: GameStream[];
@@ -1525,6 +1539,8 @@ export const api = {
   /** Says how long a saved video really runs, for one saved before that was kept. */
   streamLength: (id: number, seconds: number) => req<GameStream>('POST', `/streams/${id}/length`, { seconds }),
   deleteStream: (id: number) => req<{ ok: true }>('DELETE', `/streams/${id}`),
+  /** Everything that goes with a game video when it is deleted. */
+  videoFallout: (id: number) => req<VideoFallout>('GET', `/film/fallout?stream_id=${id}`),
   streamPeople: (teamId: number) => req<{ save: boolean; people: StreamPerson[] }>('GET', `/streams/teams/${teamId}/people`),
   setStreamPerson: (teamId: number, contactId: number, b: { watch?: boolean; broadcast?: boolean }) => req<{ save: boolean; people: StreamPerson[] }>('PUT', `/streams/teams/${teamId}/people/${contactId}`, b),
   adminStreamTeams: () => req<StreamTeam[]>('GET', '/streams/admin/teams'),
@@ -1992,6 +2008,8 @@ export interface UnscoredGame {
   date: string;
   /** "17:30", or empty when the game has no time. */
   start_time: string;
+  /** The calendar event it was made for, when it came from the team calendar. */
+  event_uid?: string;
   opponent: string;
 }
 

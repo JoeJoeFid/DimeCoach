@@ -11,6 +11,7 @@ import { BinIcon, Field, InfoTip, Modal, ShareIcon } from '../components/bits';
 import { FilmBrowser, type FilmKind } from '../components/Browsers';
 import { useFolders } from '../components/Folders';
 import { confirmDialog } from '../components/dialogs';
+import { confirmDeleteVideo } from '../components/deleteVideo';
 import { CutIcon, FilmPlayer, ReelPlayer, canClip, clock, scenes, stripItem } from '../components/Film';
 
 type Tab = 'games' | 'clips' | 'videos';
@@ -76,15 +77,7 @@ export default function Filmroom() {
   };
   /** Deletes a whole game video, with every clip cut from it. */
   const removeVideo = async (v: GameStream) => {
-    const clips = film?.clips.filter((c) => c.stream_id === v.id) ?? [];
-    const used = film?.reels.filter((r) => r.items.some((i) => i.stream_id === v.id || clips.some((c) => c.id === i.clip_id))).length ?? 0;
-    const body = [
-      gameOf(v),
-      `The whole video (${clock(v.seconds)}, recorded ${day(v.started_at)}, from ${v.by || 'a coach'}) is deleted for good.`,
-      clips.length ? `Its ${clips.length === 1 ? 'clip is' : `${clips.length} clips are`} deleted with it${used ? `, and taken out of the ${used === 1 ? 'cut' : `${used} cuts`} that use ${clips.length === 1 && used === 1 ? 'it' : 'them'}` : ''}.` : used ? `It is taken out of the ${used === 1 ? 'cut' : `${used} cuts`} that use it.` : '',
-      'The game itself, its plan and its score are not touched.',
-    ];
-    if (!(await confirmDialog({ title: `Delete the video "${v.title || 'Game video'}"?`, body: body.filter(Boolean).join(' '), confirmLabel: 'Delete video', danger: true }))) return;
+    if (!(await confirmDeleteVideo(v))) return;
     api.deleteStream(v.id).then(() => (setNotice(`The video "${v.title || 'Game video'}" was deleted.`), load()), failed);
   };
   const removeReel = async (r: FilmReel) => {

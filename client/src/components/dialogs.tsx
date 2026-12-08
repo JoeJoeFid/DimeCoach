@@ -4,6 +4,11 @@ import { roomyScreen } from '../util';
 interface ConfirmOptions {
   title: string;
   body?: string;
+  /** A list under the body, with its heading: what else the action takes with it. */
+  pointsTitle?: string;
+  points?: string[];
+  /** A box that has to be ticked before the action can be confirmed. */
+  ack?: string;
   confirmLabel?: string;
   /** Styles the action as destructive and puts the keyboard focus on Cancel. */
   danger?: boolean;
@@ -32,11 +37,13 @@ export const promptDialog = (opts: PromptOptions) =>
 export function DialogHost() {
   const [req, setReq] = useState<Request | null>(null);
   const [text, setText] = useState('');
+  const [agreed, setAgreed] = useState(false);
   const focusRef = useRef<HTMLButtonElement & HTMLInputElement>(null);
 
   useEffect(() => {
     open = (r) => {
       setText(r.kind === 'prompt' ? r.initial || '' : '');
+      setAgreed(false);
       setReq(r);
     };
     return () => {
@@ -54,6 +61,8 @@ export function DialogHost() {
     setReq(null);
   };
   const danger = req.kind === 'confirm' && req.danger;
+  const points = req.kind === 'confirm' ? req.points || [] : [];
+  const ack = req.kind === 'confirm' ? req.ack : undefined;
 
   return (
     <div
@@ -70,11 +79,28 @@ export function DialogHost() {
         aria-labelledby="dialog-title"
         onSubmit={(e) => {
           e.preventDefault();
+          if (ack && !agreed) return;
           finish(true);
         }}
       >
         <h2 id="dialog-title">{req.title}</h2>
         {req.body && <p className="dialog-body">{req.body}</p>}
+        {points.length > 0 && (
+          <div className="dialog-points">
+            {req.kind === 'confirm' && req.pointsTitle && <strong>{req.pointsTitle}</strong>}
+            <ul>
+              {points.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {ack && (
+          <label className="check dialog-ack">
+            <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+            <span>{ack}</span>
+          </label>
+        )}
         {req.kind === 'prompt' && (
           <input ref={focusRef} className="input" aria-label={req.title} value={text} onChange={(e) => setText(e.target.value)} />
         )}
@@ -86,7 +112,7 @@ export function DialogHost() {
             type="submit"
             className={`btn ${danger ? 'danger-solid' : 'primary'}`}
             ref={req.kind === 'confirm' && !danger ? focusRef : undefined}
-            disabled={req.kind === 'prompt' && !text.trim()}
+            disabled={(req.kind === 'prompt' && !text.trim()) || (!!ack && !agreed)}
           >
             {req.confirmLabel || (req.kind === 'prompt' ? 'Save' : 'Confirm')}
           </button>

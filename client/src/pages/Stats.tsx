@@ -7,7 +7,7 @@ import { api, type TrackTeam, type UnscoredGame } from '../api';
 import { useApp } from '../App';
 import PageTitle from '../components/PageTitle';
 import { TopTabs } from '../components/TopTabs';
-import { FromParentsSign, MyStatsSign, SeasonSign, SetupSign } from '../components/TeamSigns';
+import { FromParentsSign, MyStatsSign, SeasonSign, SelectedSign, SetupSign, WaitingSign } from '../components/TeamSigns';
 import { confirmDialog } from '../components/dialogs';
 import ScorePad, { LineText, StatTable } from '../components/ScorePad';
 import StatCharts from '../components/StatCharts';
@@ -241,7 +241,19 @@ export function MyStats() {
 }
 
 /** A game that is over and has no score. */
-type Missing = { plan_id: number; title: string; date: string; opponent: string };
+type Missing = { plan_id: number; title: string; date: string; opponent: string; start_time?: string; event_uid?: string };
+/**
+ * Whether two games on the schedule are one game written down twice: the same day, and the same
+ * calendar event, the same start, or the same name where one of them is not from the calendar.
+ * Two games against one opponent on one day, at different times, are two games.
+ */
+const sameGame = (a: Missing, b: Missing) => {
+  if (a.plan_id === b.plan_id || a.date !== b.date) return false;
+  if (a.event_uid && a.event_uid === b.event_uid) return true;
+  const name = (g: Missing) => (g.opponent || g.title || '').trim().toLowerCase();
+  if (a.start_time && a.start_time === b.start_time) return true;
+  return name(a) !== '' && name(a) === name(b) && (!a.event_uid || !b.event_uid) && (!a.start_time || !b.start_time || a.start_time === b.start_time);
+};
 const gameName = (g: { opponent?: string; title: string }) => (g.opponent ? `vs. ${g.opponent}` : g.title || 'Game');
 
 /** What a game's "..." opens: the game itself, keeping its score, and its video. */
@@ -264,7 +276,7 @@ function NotScored({ games, cheer }: { games: Missing[]; cheer?: boolean }) {
   // With every game scored there is nothing to list. Beside the games, that is said out loud; on its own, nothing is shown.
   if (games.length === 0)
     return cheer ? (
-      <div className="card st-missing st-alldone" role="status">
+      <div className="card st-missing st-alldone st-box" role="status">
         <span className="st-cheer" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M7 4h10v5a5 5 0 0 1-10 0V4z" />
@@ -277,16 +289,27 @@ function NotScored({ games, cheer }: { games: Missing[]; cheer?: boolean }) {
       </div>
     ) : null;
   return (
-    <div className="card st-missing">
-      <strong>
-        Not scored yet <span className="st-miss-count">{games.length}</span>
-      </strong>
-      <span className="muted small">Press one to score it.</span>
+    <div className="card st-missing st-box">
+      <div className="st-box-head">
+        <span className="st-box-icon wait" aria-hidden="true">
+          <WaitingSign />
+        </span>
+        <span className="st-box-title">
+          <strong>
+            Not scored yet <span className="st-miss-count">{games.length}</span>
+          </strong>
+          <span className="muted small">Press one to score it.</span>
+        </span>
+      </div>
       <div className="st-games">
         {games.map((g) => (
           <span key={g.plan_id} className="st-game">
             <Link className="chip st-miss" to={`/plans/${g.plan_id}?view=score`}>
-              {fmtDateShort(g.date)} · {gameName(g)} <span className="st-miss-go">Score it →</span>
+              <span className="st-miss-what">
+                <small>{fmtDateShort(g.date)}</small>
+                <b>{gameName(g)}</b>
+              </span>
+              <span className="st-miss-go">Score it →</span>
             </Link>
             <GameMenu planId={g.plan_id} name={gameName(g)} />
           </span>
@@ -361,10 +384,15 @@ export default function Stats() {
   const unused = (g: Scoresheet) => g.status !== 'final' && g.events.length === 0 && g.us === 0 && g.them === 0;
   const scored = (data?.games ?? []).filter((g) => !unused(g));
   // Games that are over with no score: over is two hours after the start, or the end of the day for a game with no time.
-  const missing: Missing[] = [
+  const everyMissing: Missing[] = [
     ...(data?.unscored ?? []).filter((g) => Date.now() > (g.start_time ? new Date(`${g.date}T${g.start_time}`).getTime() + 2 * 3600000 : new Date(`${g.date}T23:59:59`).getTime())),
-    ...(data?.games ?? []).filter((g) => unused(g) && g.plan_id !== null && g.date <= todayISO()).map((g) => ({ plan_id: g.plan_id as number, title: g.title, date: g.date, opponent: g.opponent || '' })),
+    ...(data?.games ?? []).filter((g) => unused(g) && g.plan_id !== null && g.date <= todayISO()).map((g) => ({ plan_id: g.plan_id as number, title: g.title, date: g.date, opponent: g.opponent || '', start_time: (g as Missing).start_time, event_uid: (g as Missing).event_uid })),
   ].sort((x, y) => y.date.localeCompare(x.date) || y.plan_id - x.plan_id);
+  // A game that was written down twice is asked for once: not at all when its other copy has a score, and
+  // otherwise as the copy from the team calendar, or the older of the two.
+  const scoredGames: Missing[] = scored.filter((g) => g.plan_id !== null).map((g) => ({ plan_id: g.plan_id as number, title: g.title, date: g.date, opponent: g.opponent || '', start_time: (g as Missing).start_time, event_uid: (g as Missing).event_uid }));
+  const better = (a: Missing, b: Missing) => (!!a.event_uid !== !!b.event_uid ? !!a.event_uid : a.plan_id < b.plan_id);
+  const missing = everyMissing.filter((m) => !scoredGames.some((s) => sameGame(m, s)) && !everyMissing.some((o) => sameGame(m, o) && better(o, m)));
   const picked = scored.filter((g) => !out.has(g.id));
   // The season: every picked game added up for each player, with how many games they have a stat in.
   const season = new Map<number, { games: number; line: StatLine }>();
@@ -383,11 +411,17 @@ export default function Stats() {
   };
   /** The games to count, each one pressed in or out. */
   const picker = data && (
-    <div className="card st-pick">
-      <div className="st-pick-head">
-        <strong>
-          Games <span className="muted small">{picked.length} of {scored.length} chosen</span>
-        </strong>
+    <div className="card st-pick st-box">
+      <div className="st-pick-head st-box-head">
+        <span className="st-box-icon" aria-hidden="true">
+          <SelectedSign />
+        </span>
+        <span className="st-box-title">
+          <strong>Selected games</strong>
+          <span className="muted small">
+            {picked.length} of {scored.length} selected. Press a game to count it or leave it out.
+          </span>
+        </span>
         <span className="st-pick-all">
           <button type="button" className="link small" disabled={out.size === 0} onClick={() => setOut(new Set())}>
             All

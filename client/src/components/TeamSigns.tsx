@@ -105,3 +105,19 @@ export const SetupSign = () => (
     <path className="ts-accent" d="M15 9.300a2.800 2.800 0 1 0 0-5.600 2.800 2.800 0 0 0 0 5.600ZM9 14.800a2.800 2.800 0 1 0 0-5.600 2.800 2.800 0 0 0 0 5.600ZM17 20.300a2.800 2.800 0 1 0 0-5.600 2.800 2.800 0 0 0 0 5.600Z" />
   </Sign>
 );
+
+/** Selected games: a list with a tick against it. */
+export const SelectedSign = () => (
+  <Sign>
+    <path d="M12.500 20.500H6A1.500 1.500 0 0 1 4.500 19V5A1.500 1.500 0 0 1 6 3.500h12A1.500 1.500 0 0 1 19.500 5v6.500M8.300 8h7.400M8.300 12h4.200" />
+    <path className="ts-accent-line" d="M13.300 17.600l2.700 2.700 5.200-5.600" strokeWidth="2.400" />
+  </Sign>
+);
+
+/** Not scored yet: a clock, its hands in the accent colour. */
+export const WaitingSign = () => (
+  <Sign>
+    <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z" />
+    <path className="ts-accent-line" d="M12 7v5.300l3.400 2.100" strokeWidth="2.400" />
+  </Sign>
+);

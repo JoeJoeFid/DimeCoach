@@ -241,6 +241,30 @@ export function mountFilm(app) {
     const team = coached(req, res, req.query.team_id);
     if (team) res.json(filmOf(team.id));
   });
+  // Everything that goes when a game video is deleted, so it can be spelled out before anyone agrees to it.
+  app.get('/api/film/fallout', (req, res) => {
+    const s = get('SELECT id, team_id FROM streams WHERE id=?', Number(req.query.stream_id));
+    const team = coached(req, res, s?.team_id);
+    if (!team) return;
+    const clips = all('SELECT id, title FROM film_clips WHERE stream_id=? ORDER BY id', s.id);
+    const ids = clips.map((c) => c.id);
+    const marks = ids.map(() => '?').join(',') || 'NULL';
+    // A share, a link or a spot on the team's page is of the video itself or of one of its clips.
+    const ofIt = `((kind='video' AND ref_id=?) OR (kind='clip' AND ref_id IN (${marks})))`;
+    const cuts = all(
+      `SELECT r.id, r.title, COUNT(*) AS parts, SUM(CASE WHEN i.stream_id=? OR i.clip_id IN (${marks}) THEN 1 ELSE 0 END) AS gone
+       FROM film_reels r JOIN film_reel_items i ON i.reel_id=r.id WHERE r.team_id=? GROUP BY r.id HAVING gone>0 ORDER BY r.title COLLATE NOCASE`,
+      s.id, ...ids, team.id,
+    );
+    res.json({
+      clips: clips.map((c) => ({ id: c.id, title: c.title || 'Clip' })),
+      cuts: cuts.map((r) => ({ id: r.id, title: r.title || 'Cut', emptied: r.gone >= r.parts })),
+      players: all(`SELECT DISTINCT p.name FROM player_videos v JOIN players p ON p.id=v.player_id WHERE v.team_id=? AND v.kind='clip' AND v.ref IN (${marks}) ORDER BY p.name COLLATE NOCASE`, team.id, ...ids.map(String)).map((p) => p.name),
+      people: get(`SELECT COUNT(DISTINCT contact_id) AS n FROM film_shares WHERE team_id=? AND ${ofIt}`, team.id, s.id, ...ids).n,
+      team_page: get(`SELECT COUNT(*) AS n FROM film_team_shares WHERE team_id=? AND ${ofIt}`, team.id, s.id, ...ids).n,
+      links: get(`SELECT COUNT(*) AS n FROM film_links WHERE team_id=? AND expires_at>? AND ${ofIt}`, team.id, nowIso(), s.id, ...ids).n,
+    });
+  });
 
   // --- Sharing ---
   /** Whether the person asking is kept from seeing the team's list of parents, family and friends. */
