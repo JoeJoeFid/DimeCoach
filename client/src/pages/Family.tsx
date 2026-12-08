@@ -1404,12 +1404,22 @@ function Schedule({ days, today, teamId, availability, onMarks, onAway, preview 
   const { on, drawn } = useDayPeek();
   const sorted = [...days].sort((a, b) => a.date.localeCompare(b.date) || (a.start_time || '').localeCompare(b.start_time || ''));
   const nextKey = sorted.find((d) => d.date >= today)?.key;
-  // The list opens at what is next, as a coach's does.
+  const lastKey = sorted[sorted.length - 1]?.key;
+  // The list opens with what is next in the middle of the screen, as a coach's does: the past above it, the rest of
+  // the season below. With nothing still to come it opens at the last thing on it. Pressing Schedule again while
+  // here brings it back to the middle.
   const nextRow = useRef<HTMLLIElement>(null);
+  const lastRow = useRef<HTMLLIElement>(null);
+  const snapped = useRef('');
+  const visit = useLocation().key;
   useEffect(() => {
-    if (view === 'list') nextRow.current?.scrollIntoView({ block: 'center' });
+    const where = `${teamId}:${view}:${visit}`;
+    if (view !== 'list' || sorted.length === 0 || snapped.current === where) return;
+    snapped.current = where;
+    // Two frames on, so the rows and the heading that sticks above them have been laid out.
+    requestAnimationFrame(() => requestAnimationFrame(() => (nextRow.current ?? lastRow.current)?.scrollIntoView({ block: 'center' })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view]);
+  }, [view, teamId, visit, sorted.length]);
   const row = (d: FamilyDay) => {
     const day = new Date(`${d.date}T12:00:00`);
     const isNext = d.key === nextKey;
@@ -1417,7 +1427,7 @@ function Schedule({ days, today, teamId, availability, onMarks, onAway, preview 
     const final = d.score?.status === 'final' ? d.score : null;
     const { onClick } = on(d);
     return (
-      <li key={d.key} ref={isNext ? nextRow : undefined} className={`plan-row ps-row ${d.date < today ? 'done' : ''} ${isNext ? 'next' : ''}`} aria-current={isNext ? 'true' : undefined}>
+      <li key={d.key} ref={isNext ? nextRow : d.key === lastKey ? lastRow : undefined} className={`plan-row ps-row ${d.date < today ? 'done' : ''} ${isNext ? 'next' : ''}`} aria-current={isNext ? 'true' : undefined}>
         <span className="ps-date">
           <span className="ps-dow">{day.toLocaleDateString(undefined, { weekday: 'short' })}</span>
           <strong>{day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</strong>
