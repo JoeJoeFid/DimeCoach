@@ -5,6 +5,7 @@ import { api, type Audience, type GameStream, type TeamPost } from '../api';
 import GameVideo from '../components/GameVideo';
 import { Modal } from '../components/bits';
 import { AudiencePick, DEFAULT_AUDIENCE, audienceWords, confirmRemove } from './TeamFamily';
+import { PicturePick, PostPictures, uploadPictures } from '../components/PostPictures';
 import InviteAsks from '../components/InviteAsks';
 import { useApp } from '../App';
 import type { Plan, ScheduleEvent, Tag, Team } from '../types';
@@ -732,6 +733,7 @@ function Announcements({ teamId }: { teamId: number }) {
   const [error, setError] = useState('');
   const [posted, setPosted] = useState(false);
   const [sendTo, setSendTo] = useState<Audience[]>(DEFAULT_AUDIENCE);
+  const [pictures, setPictures] = useState<File[]>([]);
   useEffect(() => {
     setNews(null);
     setError('');
@@ -742,9 +744,10 @@ function Announcements({ teamId }: { teamId: number }) {
     if (!body.trim() || busy || sendTo.length === 0) return;
     setBusy(true);
     try {
-      setNews((await api.teamFamilyPost(teamId, { kind: 'news', title: title.trim(), body: body.trim(), to: sendTo })).news);
+      setNews((await api.teamFamilyPost(teamId, { kind: 'news', title: title.trim(), body: body.trim(), to: sendTo, images: await uploadPictures(pictures) })).news);
       setTitle('');
       setBody('');
+      setPictures([]);
       setError('');
       setPosted(true);
       window.setTimeout(() => setPosted(false), 4000);
@@ -793,6 +796,7 @@ function Announcements({ teamId }: { teamId: number }) {
                 </button>
               </header>
               <p>{p.body}</p>
+              <PostPictures postId={p.id} images={p.images} small />
             </article>
           ))}
         </div>
@@ -800,6 +804,7 @@ function Announcements({ teamId }: { teamId: number }) {
           <input className="input" maxLength={120} aria-label="Headline" placeholder="Headline (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
           <textarea className="input" rows={3} maxLength={4000} aria-label="Announcement" placeholder="Write a message to the team…" value={body} onChange={(e) => setBody(e.target.value)} />
           <AudiencePick value={sendTo} onChange={setSendTo} />
+          <PicturePick files={pictures} onChange={setPictures} disabled={busy} />
           {error && <p className="error small">{error}</p>}
           <div className="dash-news-send">
             {posted && (

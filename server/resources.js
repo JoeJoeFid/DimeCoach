@@ -38,7 +38,7 @@ const hostOf = (url) => {
 };
 
 /** Everything attached somewhere in this workspace, as flat rows of {kind, url | file_id, label, use}. */
-function attachments(ownerId) {
+export function attachments(ownerId) {
   const found = [];
   // `teams` is who the thing it is attached to belongs to: the teams of a drill's or a play's sport, or a practice's own team.
   const take = (use, { images, videos, links }, teams = []) => {

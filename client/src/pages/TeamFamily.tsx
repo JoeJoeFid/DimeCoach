@@ -1,6 +1,7 @@
 // What a team's parents, family and friends see on the team's page, as its coaches set it:
 // which parts each kind of follower gets, the plays and resources picked out for them, and what
 // the coaches write to them.
+import { PicturePick, PostPictures, uploadPictures } from '../components/PostPictures';
 import { Fragment, useEffect, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, previewPath, PREVIEW_FROM_KEY, type Audience, type FamilyKind, type FamilySection, type FamilySettings, type TeamPost, type StreamPerson } from '../api';
@@ -203,6 +204,7 @@ export function FamilyPageCard({ team, canEdit }: { team: Team; canEdit: boolean
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [sendTo, setSendTo] = useState<Audience[]>(DEFAULT_AUDIENCE);
+  const [pictures, setPictures] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     setData(null);
@@ -236,9 +238,10 @@ export function FamilyPageCard({ team, canEdit }: { team: Team; canEdit: boolean
   };
   const post = async (e: FormEvent) => {
     e.preventDefault();
-    if (await act(() => api.teamFamilyPost(team.id, { kind: 'news', title, body, to: sendTo }))) {
+    if (await act(async () => api.teamFamilyPost(team.id, { kind: 'news', title, body, to: sendTo, images: await uploadPictures(pictures) }))) {
       setTitle('');
       setBody('');
+      setPictures([]);
     }
   };
   const posts = data.news;
@@ -359,6 +362,7 @@ export function FamilyPageCard({ team, canEdit }: { team: Team; canEdit: boolean
             <input className="input" maxLength={120} aria-label="Headline" placeholder="Headline (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
             <textarea className="input" rows={3} maxLength={4000} aria-label="Message" placeholder="What do the team’s parents, family and friends need to know?" value={body} onChange={(e) => setBody(e.target.value)} />
             <AudiencePick value={sendTo} onChange={setSendTo} />
+            <PicturePick files={pictures} onChange={setPictures} disabled={busy} />
             <div className="modal-actions">
               <button className="btn primary" disabled={busy || !body.trim() || sendTo.length === 0}>
                 Post announcement
@@ -379,6 +383,7 @@ export function FamilyPageCard({ team, canEdit }: { team: Team; canEdit: boolean
               {p.title && <h3>{p.title}</h3>}
               {!!p.audience?.length && <span className="muted small">Sent to {audienceWords(p.audience)}</span>}
               <p>{p.body}</p>
+              <PostPictures postId={p.id} images={p.images} />
             </article>
           ))}
         </>

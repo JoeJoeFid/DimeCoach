@@ -310,6 +310,9 @@ export interface CommunityNewsItem {
   to_people?: { id: number; name: string }[];
   /** An announcement from a team's coaches, marked as team news in the list. */
   team_news?: boolean;
+  /** The pictures sent with that announcement, and the post they are fetched by. */
+  post_id?: number;
+  images?: number[];
   /** A community's post or share: its number, so a link can open the very thing. */
   ref_id?: number;
   share_kind?: ShareKind;
@@ -1015,6 +1018,8 @@ export interface TeamPost {
   mine: boolean;
   /** An announcement: the groups it went out to. Empty for one from before that was asked. */
   audience?: Audience[];
+  /** The pictures sent with it, as file ids. */
+  images?: number[];
 }
 /** A group an announcement can go out to. */
 export type Audience = 'coach' | FamilyKind;
@@ -1813,7 +1818,7 @@ export const api = {
   teamContacts: (teamId: number) => req<TeamContacts>('GET', `/teams/${teamId}/contacts`),
   teamFamily: (teamId: number) => req<FamilySettings>('GET', `/teams/${teamId}/family`),
   saveTeamFamily: (teamId: number, b: { access?: Partial<Record<FamilyKind, Partial<Record<FamilySection, boolean>>>>; plays?: number[]; drills?: number[]; resources?: string[] }) => req<FamilySettings>('PUT', `/teams/${teamId}/family`, b),
-  teamFamilyPost: (teamId: number, b: { kind: 'news' | 'board'; title: string; body: string; /** An announcement: the groups it goes out to. */ to?: Audience[] }) => req<FamilySettings>('POST', `/teams/${teamId}/family/posts`, b),
+  teamFamilyPost: (teamId: number, b: { kind: 'news' | 'board'; title: string; body: string; /** An announcement: the groups it goes out to. */ to?: Audience[]; /** Pictures sent with it: uploaded files, by id. */ images?: number[] }) => req<FamilySettings>('POST', `/teams/${teamId}/family/posts`, b),
   deleteTeamFamilyPost: (teamId: number, postId: number) => req<FamilySettings>('DELETE', `/teams/${teamId}/family/posts/${postId}`),
   /** Turns an account that only follows teams into one that can coach too. Refused unless it is marked as paid. */
   /** Asks the system administrators to turn coaching on for this account. `already` when they were asked in the last day. */

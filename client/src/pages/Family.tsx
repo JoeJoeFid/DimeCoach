@@ -24,6 +24,7 @@ import { FollowedTeams, NEW_TEAM_KEY } from '../components/TeamPicker';
 import { NAV_ICONS, UserActions, UserMenu, OldAddress } from '../App';
 import BottomNav, { BottomRow, type BottomItem } from '../components/BottomNav';
 import Inbox from '../components/Inbox';
+import { PostPictures } from '../components/PostPictures';
 import Waiting from '../components/Waiting';
 import { MyStats } from './Stats';
 import { StatTable } from '../components/ScorePad';
@@ -1553,6 +1554,7 @@ function Post({ post }: { post: TeamPost }) {
       </header>
       {post.title && <h3>{post.title}</h3>}
       <p>{post.body}</p>
+      <PostPictures postId={post.id} images={post.images} />
     </article>
   );
 }

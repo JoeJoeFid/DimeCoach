@@ -31318,3 +31318,95 @@ a.has-video:hover {
   align-items: flex-start;
   font-weight: 600;
 }
+
+/* Pictures sent with an announcement: choosing them, and showing them where it is read. */
+.post-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.post-pick-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.post-pick-list,
+.post-pics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.post-pick-list {
+  flex-basis: 100%;
+}
+.post-pick-list li {
+  position: relative;
+}
+.post-pick-list img {
+  display: block;
+  width: 64px;
+  height: 64px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  object-fit: cover;
+}
+.post-pick-list li button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.post-pics {
+  margin-top: 10px;
+  white-space: normal;
+}
+.post-pics button {
+  display: block;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: none;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.post-pics img {
+  display: block;
+  width: 132px;
+  height: 132px;
+  object-fit: cover;
+}
+.post-pics.one img {
+  width: auto;
+  height: auto;
+  max-width: min(100%, 420px);
+  max-height: 320px;
+}
+.post-pics.small {
+  margin-top: 6px;
+  gap: 6px;
+}
+.post-pics.small img,
+.post-pics.small.one img {
+  width: 44px;
+  height: 44px;
+}
+.post-pic-full {
+  display: block;
+  max-width: 100%;
+  max-height: 74vh;
+  margin: 0 auto;
+  border-radius: 8px;
+}

@@ -10,10 +10,10 @@ import path from 'node:path';
 import { all, db, dbPath, get, run } from './db.js';
 import { sharedOpening, withoutOpening } from './calendar.js';
 import { drillView, planView, playView } from './communities.js';
-import { resourceList, forTeam } from './resources.js';
+import { attachments, resourceList, forTeam } from './resources.js';
 import { sharedPlayerVideos } from './profiles.js';
 import { filmFor } from './film.js';
-import { sendUpload } from './images.js';
+import { deleteUpload, sendUpload } from './images.js';
 import { coachesOfTeam, deliver, followersOfTeam } from './inbox.js';
 import { mention, mentionedIn, notify } from './notices.js';
 import { sendMail } from './mailer.js';
@@ -75,6 +75,8 @@ CREATE INDEX IF NOT EXISTS idx_team_posts ON team_posts(team_id, kind, id);
 addColumn('team_posts', 'audience', "TEXT NOT NULL DEFAULT ''");
 // The message an announcement went out as, so taking the announcement down takes it out of people's Messages too.
 addColumn('team_posts', 'message_id', 'INTEGER');
+// The pictures sent with an announcement: the ids of uploaded files, in the order they were added.
+addColumn('team_posts', 'images_json', "TEXT NOT NULL DEFAULT '[]'");
 
 export const FAMILY_KINDS = ['parent', 'family', 'friend'];
 // There was a message board once ('board'). It is gone: people talk in the team's chat. What was written on it is kept.
@@ -153,7 +155,17 @@ const sportOf = (team) => team.score_sport || get('SELECT name FROM sports WHERE
 /** The sport a team is shown as: its name and its ball. The same as its sport unless the system administrator changed only those. */
 const sportShown = (team) => team.sport_label || get('SELECT name FROM sports WHERE id=?', team.sport_id)?.name || '';
 const audienceOf = (p) => String(p.audience || '').split(',').filter(Boolean);
-const postOut = (p, userId) => ({ id: p.id, kind: p.kind, title: p.title, body: p.body, author: p.author, role: p.role, at: p.created_at, mine: p.user_id === userId, audience: audienceOf(p) });
+/** The pictures that went with a post, as file ids. */
+export const postImages = (p) => {
+  try {
+    const ids = JSON.parse(p?.images_json || '[]');
+    return Array.isArray(ids) ? ids.map(Number).filter(Number.isInteger) : [];
+  } catch {
+    return [];
+  }
+};
+const MAX_POST_IMAGES = 6;
+const postOut = (p, userId) => ({ id: p.id, kind: p.kind, title: p.title, body: p.body, author: p.author, role: p.role, at: p.created_at, mine: p.user_id === userId, audience: audienceOf(p), images: postImages(p) });
 /** A team's posts of one kind, newest first. With `as`, only the announcements that went out to that kind of follower; one from before audiences is for everyone. */
 const postsOf = (teamId, kind, userId, as = '') =>
   all('SELECT * FROM team_posts WHERE team_id=? AND kind=? ORDER BY id DESC LIMIT 200', teamId, kind)
@@ -186,7 +198,12 @@ function addPost(team, user, role, kind, b, base = '') {
   const audience = kind === 'news' ? (Array.isArray(b.to) ? AUDIENCES.filter((a) => b.to.includes(a)) : ['coach', 'parent']) : [];
   if (kind === 'news' && audience.length === 0) return 'Choose who the announcement goes out to.';
   const title = kind === 'news' ? str(b.title, 120).trim() : '';
-  const postId = run('INSERT INTO team_posts (team_id, user_id, author, role, kind, title, body, created_at, audience) VALUES (?,?,?,?,?,?,?,?,?)', team.id, user.id, user.name, role, kind, title, body, nowIso(), audience.join(',')).lastInsertRowid;
+  // Pictures go with an announcement only, and only ones uploaded to the team's own account.
+  const images =
+    kind === 'news' && Array.isArray(b.images)
+      ? [...new Set(b.images.map(Number).filter(Number.isInteger))].filter((id) => get("SELECT 1 AS ok FROM images WHERE id=? AND owner_id=? AND mime LIKE 'image/%'", id, team.owner_id)).slice(0, MAX_POST_IMAGES)
+      : [];
+  const postId = run('INSERT INTO team_posts (team_id, user_id, author, role, kind, title, body, created_at, audience, images_json) VALUES (?,?,?,?,?,?,?,?,?,?)', team.id, user.id, user.name, role, kind, title, body, nowIso(), audience.join(','), JSON.stringify(images)).lastInsertRowid;
   if (kind === 'news') {
     const to = new Set([...(audience.includes('coach') ? coachesOfTeam(team) : []), ...followersOfTeam(team).filter((p) => audience.includes(p.kind))].map((p) => p.id));
     to.delete(user.id);
@@ -220,6 +237,17 @@ function removePost(teamId, postId) {
     }
   }
   run('DELETE FROM team_posts WHERE id=?', p.id);
+  // Its pictures were uploaded for it and go with it, unless something else has come to use the same file.
+  const team = get('SELECT owner_id FROM teams WHERE id=?', teamId);
+  const images = postImages(p);
+  if (team && images.length) {
+    const used = new Set([
+      ...attachments(team.owner_id).map((a) => a.file_id),
+      ...all('SELECT file_id FROM resources WHERE owner_id=? AND file_id IS NOT NULL', team.owner_id).map((r) => r.file_id),
+      ...all("SELECT p.images_json FROM team_posts p JOIN teams t ON t.id=p.team_id WHERE t.owner_id=? AND p.images_json<>'[]'", team.owner_id).flatMap(postImages),
+    ]);
+    for (const id of images) if (!used.has(id)) deleteUpload(id, team.owner_id);
+  }
 }
 
 /**
@@ -735,6 +763,25 @@ ${publicBase(req)}/system`, automatic: true }).catch(() => {});
     const t = shared && get("SELECT data, mime FROM link_thumbs WHERE owner_id=? AND url=? AND state='ok'", f.team.owner_id, url);
     if (!t?.data) return res.status(404).end();
     res.set({ 'Content-Type': t.mime || 'image/jpeg', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400' }).send(Buffer.from(t.data));
+  });
+  // A picture sent with an announcement, for anyone the announcement is for: whoever wrote it, everyone it
+  // was sent to, the team's coaches, and its followers of the kinds it went out to.
+  app.get('/api/family/news/:postId/files/:fileId', (req, res) => {
+    const p = get("SELECT * FROM team_posts WHERE id=? AND kind='news'", Number(req.params.postId));
+    const fileId = Number(req.params.fileId);
+    const team = p && postImages(p).includes(fileId) && get('SELECT * FROM teams WHERE id=? AND deleted_at IS NULL', p.team_id);
+    const me = req.user.id;
+    const audience = team ? audienceOf(p) : [];
+    const may =
+      team &&
+      (p.user_id === me ||
+        (p.message_id && !!get('SELECT 1 AS ok FROM direct_recipients WHERE message_id=? AND user_id=?', p.message_id, me)) ||
+        coachesOfTeam(team).some((c) => c.id === me) ||
+        isSystemAdmin(req.user) ||
+        followersOfTeam(team).some((f) => f.id === me && (audience.length === 0 || audience.includes(f.kind)) && settingsOf(team).access?.[f.kind]?.news));
+    const file = may && get("SELECT filename, mime, store FROM images WHERE id=? AND owner_id=? AND mime LIKE 'image/%'", fileId, team.owner_id);
+    if (!file) return res.status(404).json({ error: 'Not found' });
+    sendUpload(req, res, file, 'private, max-age=3600');
   });
   // A picture or video the coach shared with the team's followers. Files are private otherwise.
   app.get('/api/family/teams/:id/files/:fileId', (req, res) => {

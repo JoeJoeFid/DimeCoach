@@ -122,6 +122,17 @@ if (!db.prepare('PRAGMA table_info(direct_messages)').all().some((c) => c.name =
 const brief = (people) => people.map((p) => ({ id: p.id, name: p.name }));
 const namesTo = (messageId) => all('SELECT u.id, u.name FROM direct_recipients r JOIN users u ON u.id=r.user_id WHERE r.message_id=? ORDER BY u.name COLLATE NOCASE', messageId);
 
+/** The pictures that went with a team's announcement, for the message it went out as: the post they are fetched by, and their ids. */
+function picturesOf(d) {
+  if (d.tag !== 'news') return {};
+  try {
+    const p = get("SELECT id, images_json FROM team_posts WHERE message_id=? AND images_json<>'[]'", d.id);
+    const images = p ? JSON.parse(p.images_json).map(Number).filter(Number.isInteger) : [];
+    return images.length ? { post_id: p.id, images } : {};
+  } catch {
+    return {};
+  }
+}
 /** What other people wrote to this person, in the shape the Messages page lists. */
 export const directFor = (userId) =>
   all(
@@ -130,7 +141,7 @@ export const directFor = (userId) =>
     userId,
   ).map((d) => ({
     key: `dm-${d.id}`, id: d.id, kind: 'direct', community_id: 0, community: '', at: d.created_at, by: d.by_name, by_id: d.from_id,
-    title: d.subject || '(no subject)', text: snippet(d.body), body: d.body, link: '', unread: !d.read_at, team_news: d.tag === 'news', ...(() => {
+    title: d.subject || '(no subject)', text: snippet(d.body), body: d.body, link: '', unread: !d.read_at, team_news: d.tag === 'news', ...picturesOf(d), ...(() => {
       const to = namesTo(d.id);
       return { to: to.map((p) => p.name), to_people: brief(to) };
     })(),
@@ -139,7 +150,7 @@ export const directFor = (userId) =>
 const sentBy = (userId) =>
   all('SELECT * FROM direct_messages WHERE from_id=? AND sender_deleted=0 ORDER BY id DESC LIMIT 100', userId).map((d) => ({
     key: `sent-${d.id}`, id: d.id, kind: 'sent', community_id: 0, community: '', at: d.created_at, by: 'You', by_id: userId,
-    title: d.subject || '(no subject)', text: snippet(d.body), body: d.body, link: '', unread: false, to: namesTo(d.id).map((p) => p.name), to_people: brief(namesTo(d.id)),
+    title: d.subject || '(no subject)', text: snippet(d.body), body: d.body, link: '', unread: false, to: namesTo(d.id).map((p) => p.name), to_people: brief(namesTo(d.id)), ...picturesOf(d),
   }));
 /** The lines a person took out of their inbox, by key ("post-12"). */
 /** The community posts and shares this person has opened one by one. */

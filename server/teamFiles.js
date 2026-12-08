@@ -31,6 +31,10 @@ export function teamOnlyFiles(team) {
     const a = parse(p.attachments_json, {});
     for (const f of [...list(a.images), ...list(a.videos)]) if (Number(f.id)) elsewhere.add(Number(f.id));
   }
+  // Pictures sent with a team's announcements are that team's.
+  if (raw.get("SELECT 1 AS ok FROM pragma_table_info('team_posts') WHERE name='images_json'"))
+    for (const p of raw.all("SELECT p.images_json, p.team_id FROM team_posts p JOIN teams t ON t.id=p.team_id WHERE t.owner_id=? AND p.images_json<>'[]'", owner))
+      for (const id of list(parse(p.images_json, [])).map(Number).filter(Boolean)) (p.team_id === team.id ? mine : elsewhere).add(id);
   // In Resources: filed under this team alone it is the team's. Filed under nobody it is every team's.
   const filed = new Map();
   for (const t of raw.all('SELECT res_key, team_id FROM resource_teams WHERE owner_id=?', owner)) (filed.get(t.res_key) || filed.set(t.res_key, []).get(t.res_key)).push(t.team_id);
