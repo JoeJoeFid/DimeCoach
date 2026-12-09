@@ -87,9 +87,16 @@ export default function RosterProfiles({ team, players, canEdit, canSee, onSave,
         )}
         {canSee && canEdit && summary && players.length > 0 && headSlot &&
           createPortal(
-            <button type="button" className="btn primary" title="Notes and ratings for several players in one sitting, kept together under a name" onClick={() => setMilestones('new')}>
-              + New milestone report
-            </button>,
+            <>
+              <button type="button" className="btn primary" title="Notes and ratings for several players in one sitting, kept together under a name" onClick={() => setMilestones('new')}>
+                + New milestone report
+              </button>
+              <button type="button" className="btn icon-btn" aria-label="Skills and scale" title="Skills and scale: what the team's players are rated on" onClick={() => setSettings(true)}>
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1M15 9.200a2.200 2.200 0 1 0 0-4.400 2.200 2.200 0 0 0 0 4.400ZM9 14.200a2.200 2.200 0 1 0 0-4.400 2.200 2.200 0 0 0 0 4.400ZM17 19.200a2.200 2.200 0 1 0 0-4.400 2.200 2.200 0 0 0 0 4.400Z" />
+                </svg>
+              </button>
+            </>,
             headSlot,
           )}
         {error && <p className="error">{error}</p>}
@@ -157,13 +164,6 @@ export default function RosterProfiles({ team, players, canEdit, canSee, onSave,
       </div>
       {open && (
         <div className="pp-side">
-          {canSee && canEdit && summary && (
-            <div className="pp-side-bar">
-              <button type="button" className="btn small" title="What the team's players are rated on, and the scale" onClick={() => setSettings(true)}>
-                Skills and scale
-              </button>
-            </div>
-          )}
         <ProfilePanel
           team={team}
           player={open}

@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { SportMarks } from './SportIcon';
 
-const Sign = ({ children }: { children: ReactNode }) => (
+export const Sign = ({ children }: { children: ReactNode }) => (
   <svg className="toptabs-sign team-sign" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.700" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {children}
   </svg>
@@ -162,5 +162,79 @@ export const SystemSign = () => (
   <Sign>
     <path d="M12 18.300a6.300 6.300 0 1 0 0-12.600 6.300 6.300 0 0 0 0 12.600ZM12 2.500v3.200M12 18.300v3.200M2.500 12h3.200M18.300 12h3.200M5.300 5.300l2.300 2.300M16.400 16.400l2.300 2.300M5.300 18.700l2.300-2.300M16.400 7.600l2.300-2.300" />
     <path className="ts-accent" d="M12 14.300a2.300 2.300 0 1 0 0-4.600 2.300 2.300 0 0 0 0 4.600Z" />
+  </Sign>
+);
+
+// ---- The signed-out page's list of what the app does, drawn the same way.
+
+/** Practice plans: a clipboard, its clip in the accent colour. */
+export const PracticeSign = () => (
+  <Sign>
+    <path d="M6.500 5h11A1.500 1.500 0 0 1 19 6.500v13a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 5 19.500v-13A1.500 1.500 0 0 1 6.500 5ZM8.500 11.500h7M8.500 15h7M8.500 18.200h4" />
+    <path className="ts-accent" d="M9.300 3h5.400v3.400H9.300Z" />
+  </Sign>
+);
+
+/** Drills: a cone in the accent colour, on the floor. */
+export const DrillSign = () => (
+  <Sign>
+    <path d="M3.500 20.500h17" />
+    <path className="ts-accent" d="M12 3.500l4.800 14H7.200Z" />
+  </Sign>
+);
+
+/** Playbook: an X, a run drawn from it, and an O in the accent colour. */
+export const PlaybookSign = () => (
+  <Sign>
+    <path d="M3.500 4l4 4M7.500 4l-4 4M5.500 20.500c0-5.500 4.300-9 12.500-10.300M15.300 6.800l3.400 3.300-3.200 3.300" />
+    <path className="ts-accent" d="M17.500 21a2.800 2.800 0 1 0 0-5.600 2.800 2.800 0 0 0 0 5.600Z" />
+  </Sign>
+);
+
+/** Filmroom: a screen, the play button on it in the accent colour. */
+export const FilmSign = () => (
+  <Sign>
+    <path d="M4.500 5h15A1.500 1.500 0 0 1 21 6.500v11a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 17.500v-11A1.500 1.500 0 0 1 4.500 5Z" />
+    <path className="ts-accent" d="M10 8.800l5.300 3.200-5.300 3.200Z" />
+  </Sign>
+);
+
+/** Live games: a camera, its light on in the accent colour. */
+export const LiveSign = () => (
+  <Sign>
+    <path d="M4.500 7.500h9A1.500 1.500 0 0 1 15 9v6a1.500 1.500 0 0 1-1.500 1.500h-9A1.500 1.500 0 0 1 3 15V9a1.500 1.500 0 0 1 1.500-1.500ZM15 11l6-3v8l-6-3" />
+    <path className="ts-accent" d="M7.800 13.800a1.800 1.800 0 1 0 0-3.600 1.800 1.800 0 0 0 0 3.600Z" />
+  </Sign>
+);
+
+/** Stats: three bars, the tallest in the accent colour. */
+export const StatsSign = () => (
+  <Sign>
+    <path d="M4 20.500v-5.500h3.600v5.500ZM10.200 20.500v-9.500h3.600v9.500Z" />
+    <path className="ts-accent" d="M16.400 20.500v-16H20v16Z" />
+  </Sign>
+);
+
+/** Schedule: a calendar, one day on it in the accent colour. */
+export const ScheduleSign = () => (
+  <Sign>
+    <path d="M5.500 5.500h13A1.500 1.500 0 0 1 20 7v12a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 19V7a1.500 1.500 0 0 1 1.500-1.500ZM4 10h16M8.500 3.500V7M15.500 3.500V7" />
+    <path className="ts-accent" d="M12.800 13.300h3.700V17h-3.700Z" />
+  </Sign>
+);
+
+/** Team chat: a speech bubble, and the answer to it in the accent colour. */
+export const ChatSign = () => (
+  <Sign>
+    <path d="M3 4.500h12v8H8.300L5 15.300V12.500H3Z" />
+    <path className="ts-accent" d="M12.500 12.500H21v6h-1.800V21l-2.900-2.500h-3.800Z" />
+  </Sign>
+);
+
+/** Announcements: a megaphone, the sound of it in the accent colour. */
+export const AnnounceSign = () => (
+  <Sign>
+    <path d="M3 10v4h3.500l7 4.500v-13L6.500 10ZM6.500 14l1 5.500h2.300" />
+    <path className="ts-accent-line" d="M16.800 9.500c1.100 1.300 1.100 3.700 0 5M19.300 7c2.300 2.700 2.300 7.300 0 10" strokeWidth="2.200" />
   </Sign>
 );

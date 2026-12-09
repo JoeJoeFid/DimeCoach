@@ -1,10 +1,27 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentType } from 'react';
 import type { Play } from '../types';
 import { COURT, Ball, Court, VIEW_PAD, courtHeight } from './PlayDiagram';
 import SportIcon from './SportIcon';
 import { SPORT_CHOICES } from '../sports';
+import { AnnounceSign, ChatSign, DrillSign, FamilySign, FilmSign, LiveSign, OrganizationsSign, PlaybookSign, PracticeSign, RosterSign, ScheduleSign, StatsSign } from './TeamSigns';
 
 const TICKER = ['Dynamic warm-up', 'Shell drill', 'Ground ball triangles', 'Routes on air', 'Give and go', 'Cutoffs and relays', 'Form tackling', 'Free throws', 'Live batting practice', 'Special teams', 'Water break', 'Late-game situations'];
+
+/** What the app does, each with a sign drawn like the ones on the app's own tabs. */
+const FEATURES: [string, ComponentType][] = [
+  ['Practice plans', PracticeSign],
+  ['Drills', DrillSign],
+  ['Playbook', PlaybookSign],
+  ['Schedule', ScheduleSign],
+  ['Filmroom', FilmSign],
+  ['Live games', LiveSign],
+  ['Stats and scoring', StatsSign],
+  ['Player profiles', RosterSign],
+  ['Team chat', ChatSign],
+  ['Announcements', AnnounceSign],
+  ['Family page', FamilySign],
+  ['Organizations', OrganizationsSign],
+];
 
 export function useReducedMotion() {
   const [reduced, setReduced] = useState(() => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -168,7 +185,7 @@ function HeroVideo({ still }: { still: boolean }) {
       autoPlay={!still}
       controls={still}
       preload={still ? 'none' : 'metadata'}
-      aria-label="A half-minute look at Dime Coach: the dashboard, building a practice, drills and plays, the printed practice, the roster with families, team chat, what parents see, and stats"
+      aria-label="A short look at Dime Coach: the dashboard, building a practice, drills and plays, the printed practice, the roster with families, team chat, what parents see, and stats"
       onClick={
         still
           ? undefined
@@ -198,7 +215,14 @@ export default function AuthHero() {
         <h2 className="hero-title">
           Your whole season, <em>one place.</em>
         </h2>
-        <p className="hero-lead">Practices, plays, schedule, team chat and stats. Everyone knows what comes next.</p>
+        <ul className="hero-feats" aria-label="What Dime Coach does">
+          {FEATURES.map(([name, FeatureSign]) => (
+            <li key={name}>
+              <FeatureSign />
+              {name}
+            </li>
+          ))}
+        </ul>
         <HeroVideo still={still} />
         {/* The sports a team can be made for, as their balls. */}
         <ul className="hero-balls" aria-label="Sports you can make a team for">

@@ -976,8 +976,15 @@ app.use((err, _req, res, _next) => {
 // --- Static client --------------------------------------------------------
 const dist = path.join(root, 'dist');
 if (fs.existsSync(dist)) {
-  app.use(express.static(dist));
-  app.use((_req, res) => res.sendFile(path.join(dist, 'index.html')));
+  // The page itself is sent from here, not as a plain file: the picture a pasted link shows needs its full address.
+  app.use(express.static(dist, { index: false }));
+  const shell = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
+  app.use((req, res) => {
+    const base = String(process.env.PP_PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || publicBase(req)).replace(/\/+$/, '');
+    // An address that is not plainly one is left out, and the picture's address stays as written.
+    const page = /^https?:\/\/[a-z0-9.:[\]-]+$/i.test(base) ? shell.replace('content="/media/', `content="${base}/media/`) : shell;
+    res.type('html').set('Cache-Control', 'no-cache').send(page);
+  });
 }
 
 const port = Number(process.env.PORT) || 4780;

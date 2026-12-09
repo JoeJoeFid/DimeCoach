@@ -30,6 +30,11 @@ export function AuthShell({
     <div className="landing">
       <AuthHero />
       <main className="landing-side">
+        {/* On a phone the form comes first, so the name goes above it. */}
+        <div className="brand landing-brand">
+          <span className="brand-mark" aria-hidden="true" />
+          Dime Coach
+        </div>
         <div className="auth-card">
           {tab && onTab && (
             <div className="auth-tabs" role="group" aria-label="Sign in or sign up">
@@ -57,6 +62,14 @@ export function AuthShell({
         </div>
         <div className="landing-foot">
           <ThemeToggle />
+          <p className="landing-legal">
+            <a href="/terms" target="_blank" rel="noopener">
+              Terms of Service
+            </a>
+            <a href="/privacy" target="_blank" rel="noopener">
+              Privacy Policy
+            </a>
+          </p>
         </div>
       </main>
     </div>
@@ -318,7 +331,7 @@ function Login({ registrationOpen, canReset, onSignedIn }: { registrationOpen: b
     onSignedIn();
   });
   return (
-    <AuthShell title="Welcome back, Coach" lead="Sign in to get to your practices and plays." tab="in">
+    <AuthShell title="Welcome back" lead="Sign in to get to your team." tab="in">
       <form className="fields stack" onSubmit={submit}>
         {error && <p className="error">{error}</p>}
         <Field label="Email">
