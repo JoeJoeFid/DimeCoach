@@ -185,7 +185,7 @@ function HeroVideo({ still }: { still: boolean }) {
       autoPlay={!still}
       controls={still}
       preload={still ? 'none' : 'metadata'}
-      aria-label="A short look at Dime Coach: the dashboard, building a practice, drills and plays, the printed practice, the roster with families, team chat, what parents see, and stats"
+      aria-label="A short look at Dime Coach: the dashboard, drills and plays, building a practice, printing or sending it, team chat, what parents see, broadcasting a game, cutting film into highlights, and stats"
       onClick={
         still
           ? undefined
