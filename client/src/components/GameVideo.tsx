@@ -645,15 +645,35 @@ export function useFullScreen(frame: RefObject<HTMLDivElement | null>, _video?: 
   };
   return [full || fill, toggle];
 }
+/** The speeds a video can be watched at. */
+const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+/** The speed last chosen, kept while the page is open, so it holds from one clip to the next. */
+let chosenSpeed = 1;
 /**
- * Play or pause, and sound on or off, on the picture of a video being watched. The sound is the
- * video's own setting, so it holds from one piece to the next.
+ * Play or pause, sound on or off, and slower or faster, on the picture of a video being watched.
+ * The sound and the speed are the video's own settings, so they hold from one piece to the next.
+ * `speed` is left off while watching live, where there is nothing ahead to watch faster.
  */
-export function PlayButtons({ video, playing, onToggle }: { video: RefObject<HTMLVideoElement | null>; playing: boolean; /** Left out where there is nothing to play or pause just now. */ onToggle?: () => void }) {
+export function PlayButtons({ video, playing, onToggle, speed = true }: { video: RefObject<HTMLVideoElement | null>; playing: boolean; /** Left out where there is nothing to play or pause just now. */ onToggle?: () => void; speed?: boolean }) {
   const [muted, setMuted] = useState(false);
   useEffect(() => {
     if (video.current) video.current.muted = muted;
   }, [muted, video]);
+  const [rate, setRate] = useState(chosenSpeed);
+  useEffect(() => {
+    const el = video.current;
+    if (!el) return;
+    const r = speed ? rate : 1;
+    // The default rate is what the player goes back to after each new piece, and after being held still (a rate of nought).
+    el.defaultPlaybackRate = r;
+    if (el.playbackRate !== 0) el.playbackRate = r;
+  }, [rate, speed, video]);
+  const step = (by: number) => {
+    const i = SPEEDS.indexOf(rate);
+    const to = by === 0 ? 1 : SPEEDS[Math.max(0, Math.min((i < 0 ? 3 : i) + by, SPEEDS.length - 1))];
+    chosenSpeed = to;
+    setRate(to);
+  };
   // The space bar plays and pauses, as it does everywhere video is watched: with the player in hand (anything in it pressed last),
   // or with nothing on the page in hand at all. Not while typing, and not while a question is being asked over the page.
   const toggle = useRef(onToggle);
@@ -703,6 +723,19 @@ export function PlayButtons({ video, playing, onToggle }: { video: RefObject<HTM
           {muted ? <path d="M16 9.5l5 5M21 9.5l-5 5" /> : <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" />}
         </svg>
       </button>
+      {speed && (
+        <span className="gv-speed" role="group" aria-label="Playback speed">
+          <button type="button" aria-label="Slower" title="Slower" disabled={rate <= SPEEDS[0]} onClick={() => step(-1)}>
+            −
+          </button>
+          <button type="button" className="gv-speed-now" aria-label={`Speed ${rate} times. Press for normal speed`} title="Back to normal speed" onClick={() => step(0)}>
+            {rate}×
+          </button>
+          <button type="button" aria-label="Faster" title="Faster" disabled={rate >= SPEEDS[SPEEDS.length - 1]} onClick={() => step(1)}>
+            +
+          </button>
+        </span>
+      )}
     </div>
   );
 }
@@ -1002,7 +1035,7 @@ function JoinedVideo({ stream, onGone, onFail, full, toggleFull }: { stream: Gam
         )}
         {waiting && playing && !over && <span className="gv-wait">Waiting for the next few seconds…</span>}
         {over && <span className="gv-wait">This broadcast has ended.</span>}
-        {!over && <PlayButtons video={video} playing={playing} onToggle={playing ? pause : play} />}
+        {!over && <PlayButtons video={video} playing={playing} onToggle={playing ? pause : play} speed={!(live && start.follow)} />}
         <FullButton full={full} onClick={toggleFull} />
       </div>
       {!over && <SeekBar at={secs} ahead={ahead} meta={meta} behind={live && !start.follow && at < meta.segments - LIVE_BACK - 2} onSeek={seek} onLive={toLive} />}
@@ -1164,7 +1197,7 @@ function PieceVideo({ stream, onGone, why, full, toggleFull, go }: { stream: Gam
         )}
         {waiting && playing && <span className="gv-wait">Waiting for the next few seconds…</span>}
         {over && <span className="gv-wait">This broadcast has ended.</span>}
-        {!over && <PlayButtons video={video} playing={playing} onToggle={playing ? pause : play} />}
+        {!over && <PlayButtons video={video} playing={playing} onToggle={playing ? pause : play} speed={!live} />}
         <FullButton full={full} onClick={toggleFull} />
       </div>
       {!over && <SeekBar at={at * meta.segment_seconds + off} meta={meta} behind={live && !follow && at < meta.segments - 3} onSeek={seek} onLive={toLive} />}

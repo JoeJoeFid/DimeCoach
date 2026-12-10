@@ -493,6 +493,12 @@ export default function PlanEditor() {
   );
   const coachNotes = (
     <>
+      {plan.event_notes && (
+        <div className="event-notes">
+          <span className="field-label">From the calendar</span>
+          <p>{plan.event_notes}</p>
+        </div>
+      )}
       {gameMode ? (
         // On a game the box they sit in is already headed "Coach notes".
         styled ? (

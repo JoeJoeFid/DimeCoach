@@ -8,6 +8,7 @@ import { postReactions, settingsOf, slugOf } from './family.js';
 import { publicBase } from './invites.js';
 import { mailerStatus, sendMail } from './mailer.js';
 import { pushTo } from './push.js';
+import { isSystemAdmin } from './auth.js';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS direct_messages (
@@ -263,6 +264,28 @@ export function mountInbox(app, inbox) {
     // An email goes as well only when the sender ticked it, and never to someone who has turned those off.
     if (req.body.email === true) emailRecipients(req.user, to, subject, publicBase(req));
     res.json({ ok: true, sent: sentBy(req.user.id) });
+  });
+  // Feedback about Dime Coach itself, from the button at the top of every page. It goes to the system administrators
+  // as a message from the person, marked as feedback, so they can answer it like any other.
+  app.post('/api/messages/feedback', (req, res) => {
+    const body = str(req.body.body, 4000).trim();
+    if (!body) return res.status(400).json({ error: 'Write your feedback first.' });
+    const kind = str(req.body.kind, 60).replace(/\s+/g, ' ').trim() || 'General feedback';
+    const page = str(req.body.page, 200).replace(/\s+/g, ' ').trim();
+    if (tooMany(req.user.id)) return res.status(429).json({ error: 'You have sent a lot of messages in the last hour. Try again a little later.' });
+    const admins = all("SELECT * FROM users WHERE status='active'").filter(isSystemAdmin).map((u) => u.id);
+    // An administrator trying it out gets their own, so there is something to see.
+    const others = admins.filter((id) => id !== req.user.id);
+    const to = others.length ? others : admins;
+    if (!to.length) return res.status(503).json({ error: 'There is nobody to send feedback to yet.' });
+    deliver(req.user, to, {
+      subject: `[Feedback] ${kind}`,
+      body: `${body}
+
+Sent with the Feedback button${page ? `, from ${page}` : ''}.`,
+      title: (name) => `Feedback from ${name}`,
+    });
+    res.json({ ok: true });
   });
   app.post('/api/messages/direct/:id/read', (req, res) => {
     readDirect(req.user.id, Number(req.params.id));

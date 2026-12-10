@@ -901,7 +901,8 @@ export function joinedPlayer(el: HTMLVideoElement, stream: GameStream, from: num
   // `opening` is the opening part the player was last given: the next piece may need another.
   const st = { next: from, segments: stream.segments, live: stream.status === 'live', busy: false, closed: false, sb: null as SourceBuffer | null, opening: -1, sought: !opts.offset, done: false, hold: follow && stream.status === 'live', shape: '', turnAt: -1, turnSaid: false };
   // Held still, not paused: the person pressed play and it stays pressed.
-  el.playbackRate = st.hold ? 0 : 1;
+  // The speed the person chose is the element's default rate (see PlayButtons), so "on it goes" is at that speed.
+  el.playbackRate = st.hold ? 0 : el.defaultPlaybackRate;
   if (st.hold) onChange({ waiting: true });
   // Where each piece begins on the player's own clock, noted as it is fed in: what turns the clock into a mark.
   const starts = new Map<number, number>();
@@ -1052,14 +1053,14 @@ export function joinedPlayer(el: HTMLVideoElement, stream: GameStream, from: num
       // Enough in hand, or no more coming: on it goes.
       if (st.hold && (ahead(sb) >= CUSHION || !st.live)) {
         st.hold = false;
-        el.playbackRate = 1;
+        el.playbackRate = el.defaultPlaybackRate;
         onChange({ waiting: false });
       }
       // Watching live with little in hand: a touch slow until it is topped up. Not for someone who went back to see something again.
       if (!st.hold) {
         const have = ahead(sb);
-        if (!st.live || !follow || have >= FULL) el.playbackRate = 1;
-        else if (have < LOW) el.playbackRate = SLOW;
+        if (!st.live || !follow || have >= FULL) el.playbackRate = el.defaultPlaybackRate;
+        else if (have < LOW) el.playbackRate = SLOW * el.defaultPlaybackRate;
       }
       // A video that is over is told so, and plays out what it has.
       if ((!st.live || opts.end) && st.next >= upto() && ms.readyState === 'open' && !sb.updating) ms.endOfStream();
@@ -1157,7 +1158,7 @@ export function joinedPlayer(el: HTMLVideoElement, stream: GameStream, from: num
       return false;
     },
     close: () => {
-      el.playbackRate = 1;
+      el.playbackRate = el.defaultPlaybackRate;
       st.closed = true;
       window.clearTimeout(opened);
       window.clearInterval(timer);

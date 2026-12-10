@@ -42,6 +42,7 @@ import PrintView from './pages/PrintView';
 import Library from './pages/Library';
 import Tags from './pages/Tags';
 import Teams from './pages/Teams';
+import Feedback from './components/Feedback';
 import { FamilyApp, FamilyHome, FamilyTeamPage } from './pages/Family';
 import ImportPlans from './pages/ImportPlans';
 import Playbook from './pages/Playbook';
@@ -835,6 +836,7 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
             )}
           />
           <main className="main">
+            <Feedback />
             {waiting}
             <Routes>
               <Route path="/org/:id" element={<CommunityPage />} />
@@ -953,6 +955,7 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
           />
           {/* The sport of the team being worked on: page titles show its ball beside them. */}
           <main className="main" data-sport={state.team ? (sportKind(state.sportShown) ?? 'other') : undefined}>
+            <Feedback />
             {state.access && <SharedBar />}
             {waiting}
             {routes}

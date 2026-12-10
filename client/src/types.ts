@@ -273,6 +273,8 @@ export interface Plan {
   id: number;
   /** The calendar event it was made for, if any, by that event's own name. */
   event_uid?: string;
+  /** The details that event came with, from the calendar or schedule file it is from. */
+  event_notes?: string;
   team_id: number;
   kind: PlanKind;
   title: string;

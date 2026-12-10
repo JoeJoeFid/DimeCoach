@@ -32291,3 +32291,102 @@ a.has-video:hover {
     grid-template-columns: 96px minmax(0, 1fr);
   }
 }
+
+/* ---------- Feedback, at the top right of every page ---------- */
+.main {
+  position: relative;
+}
+.feedback-btn {
+  position: absolute;
+  top: 10px;
+  right: 16px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 11px;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  cursor: pointer;
+}
+.feedback-btn:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+/* On a phone the title runs the width of the page, so only the sign is left. */
+@media (max-width: 720px) {
+  .feedback-btn {
+    top: 6px;
+    right: 8px;
+    padding: 0 8px;
+  }
+  .feedback-btn span {
+    display: none;
+  }
+}
+@media print {
+  .feedback-btn {
+    display: none;
+  }
+}
+
+/* ---------- Watching video: slower and faster ---------- */
+.gv-speed {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+}
+.gv-speed button {
+  min-width: 34px;
+  min-height: 40px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.gv-speed button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.gv-speed .gv-speed-now {
+  min-width: 46px;
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- A plan made for a calendar event: the details the event came with ---------- */
+.event-notes {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2, transparent);
+}
+.event-notes p {
+  margin: 4px 0 0;
+  max-height: 14em;
+  overflow-y: auto;
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* The calendar's pop-up keeps the line breaks of an event's details, and shows more of them. */
+.cal-peek-notes {
+  -webkit-line-clamp: 8;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

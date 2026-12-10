@@ -1590,6 +1590,7 @@ export const api = {
   /** Deletes a chat from this person's own list, with what was said in it. Everyone else keeps it. */
   chatDelete: (id: number) => req<ChatList>('DELETE', `/chat/${id}`),
   messagesSent: () => req<CommunityNewsItem[]>('GET', '/messages/sent'),
+  sendFeedback: (b: { kind: string; body: string; page: string }) => req<{ ok: true }>('POST', '/messages/feedback', b),
   sendMessage: (b: { to: number[]; subject: string; body: string; reply_to?: number; /** Also email the people it goes to. */ email?: boolean }) => req<{ ok: true; sent: CommunityNewsItem[] }>('POST', '/messages/send', b),
   readDirect: (id: number) => req<CommunityNews>('POST', `/messages/direct/${id}/read`, {}),
   deleteMessages: (keys: string[]) => req<{ news: CommunityNews; sent: CommunityNewsItem[] }>('POST', '/messages/delete', { keys }),

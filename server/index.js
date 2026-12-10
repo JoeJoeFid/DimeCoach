@@ -756,7 +756,11 @@ const planOut = (p, withItems = true) => ({
   game: parse(p.game_json, {}) || {},
   assigned: parse(p.assigned_json, []), updated_at: p.updated_at,
   ...(withItems
-    ? { items: all('SELECT * FROM plan_items WHERE plan_id=? ORDER BY position, id', p.id).map(itemOut) }
+    ? {
+        // What the calendar or schedule file says about the event this was made for: shown with the plan, and not the coach's to change here.
+        event_notes: p.event_uid && p.team_id ? get('SELECT notes FROM events WHERE team_id=? AND uid=?', p.team_id, p.event_uid)?.notes || '' : '',
+        items: all('SELECT * FROM plan_items WHERE plan_id=? ORDER BY position, id', p.id).map(itemOut),
+      }
     : {}),
 });
 const ownPlan = (req, planId) => get('SELECT * FROM plans WHERE id=? AND owner_id=?', id(planId), req.ownerId);
