@@ -557,7 +557,7 @@ function scheduleOf(team, can) {
   const since = new Date();
   since.setDate(since.getDate() - 60);
   const from = isoDay(since);
-  const opening = sharedOpening(all("SELECT title FROM events WHERE team_id=? AND uid NOT LIKE 'league-%'", team.id).map((r) => r.title));
+  const opening = sharedOpening(all("SELECT title FROM events WHERE team_id=? AND uid NOT LIKE 'league-%' AND uid NOT LIKE 'file-%'", team.id).map((r) => r.title));
   const today = isoDay(new Date());
   // Put together the way a coach's own calendar is (buildSchedule in client/src/schedule.ts), so a
   // parent is told the same day, time and place the coach sees. A calendar event that has a practice
@@ -575,10 +575,12 @@ function scheduleOf(team, can) {
     const short = withoutOpening(ev.title, opening);
     // A game only pairs with a plan made for it (same title), so a practice on game day stays separate.
     // A plan made for this event is its plan, whatever it has been renamed or moved to. One made before plans remembered that goes by day and title.
+    // An event from an uploaded file stands by itself: only a plan made for it is its plan.
+    const byDay = !String(ev.uid).startsWith('file-');
     const planned =
       list.find((e) => e.uid && e.uid === ev.uid && !e.event) ||
-      filledFirst.find((e) => !e.uid && e.date === ev.date && !e.event && (e.title === short || e.title === ev.title)) ||
-      (ev.kind !== 'game' ? filledFirst.find((e) => !e.uid && e.date === ev.date && !e.event) : undefined);
+      (byDay ? filledFirst.find((e) => !e.uid && e.date === ev.date && !e.event && (e.title === short || e.title === ev.title)) : undefined) ||
+      (byDay && ev.kind !== 'game' ? filledFirst.find((e) => !e.uid && e.date === ev.date && !e.event) : undefined);
     if (planned) {
       planned.event = true;
       planned.alt = `e${ev.id}`;

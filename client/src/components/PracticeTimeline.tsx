@@ -25,7 +25,7 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
   const team = app.team!;
   const navigate = useNavigate();
   const today = todayISO();
-  const linked = !!team.calendar_url || !!team.community_id;
+  const linked = !!team.calendar_url || !!team.community_id || !!team.file_events;
   const [events, setEvents] = useState<ScheduleEvent[]>(() => (linked ? lastEvents.get(team.id) ?? [] : []));
   const [error, setError] = useState('');
   // Whether the team's calendar has been read yet, so an empty schedule is not announced too soon.
@@ -78,7 +78,7 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
   };
 
   useEffect(() => {
-    if (!team.calendar_url && !team.community_id) {
+    if (!team.calendar_url && !team.community_id && !team.file_events) {
       setEvents([]);
       setRead(true);
       return;
@@ -100,7 +100,7 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
       alive = false;
     };
     // Only when the team or its link changes, not on every sync timestamp update.
-  }, [team.id, team.calendar_url, team.community_id]);
+  }, [team.id, team.calendar_url, team.community_id, team.file_events]);
 
   // Blank plans left behind for today or earlier get no card, so "next up" is the next real event.
   const entries = useMemo(() => withoutDuplicateBlanks(buildSchedule(plans, events).filter((e) => !isStrayBlank(e, today))), [plans, events, today]);

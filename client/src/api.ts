@@ -1,6 +1,6 @@
 import type { GameEvent, ScoreState, ScoringConfig, Scoresheet } from './scoring';
 import type { GameShots } from './shots';
-import type { Drill, ImportDraft, InviteInfo, Item, Plan, PlanKind, PlanSummary, Play, Player, Resource, ScheduleEvent, SharedTeam, Sport, StaffMember, Tag, Team, TeamAccess, TeamInvite, TeamPerms } from './types';
+import type { Drill, FileChoice, FileEvent, ImportDraft, InviteInfo, Item, Plan, PlanKind, PlanSummary, Play, Player, Resource, ScheduleEvent, SharedTeam, Sport, StaffMember, Tag, Team, TeamAccess, TeamInvite, TeamPerms } from './types';
 
 /** Fired when the server says the session is gone, so the app can show the sign-in screen. */
 export const SIGNED_OUT_EVENT = 'practiceplan:signed-out';
@@ -1819,6 +1819,10 @@ export const api = {
   /** Takes a calendar event off the schedule here. It stays on the calendar it came from. */
   deleteEvent: (teamId: number, eventId: number) => req<{ ok: boolean }>('DELETE', `/teams/${teamId}/events/${eventId}`),
   followEvent: (teamId: number, eventId: number) => req<{ ok: boolean }>('POST', `/teams/${teamId}/events/${eventId}/follow`, {}),
+  readScheduleFile: (teamId: number, text: string) => req<{ items: FileEvent[] }>('POST', `/teams/${teamId}/calendar/file/read`, { text, tz: timeZone() }),
+  importScheduleFile: (teamId: number, text: string, choices: Record<string, FileChoice>) =>
+    req<{ added: number; replaced: number; skipped: number; team: Team }>('POST', `/teams/${teamId}/calendar/file/import`, { text, choices, tz: timeZone() }),
+  clearScheduleFiles: (teamId: number) => req<{ team: Team }>('DELETE', `/teams/${teamId}/calendar/file`),
   events: (teamId: number, from: string) => req<ScheduleEvent[]>('GET', `/teams/${teamId}/events?from=${from}`),
 
   players: (teamId: number) => req<Player[]>('GET', `/teams/${teamId}/players`),

@@ -93,21 +93,64 @@ export function classify(title) {
   return 'other';
 }
 
-/** `teamZone` is where the team is, for times the calendar gives in UTC. A zone the calendar names for itself comes first. */
-export function parseIcs(text, teamZone = '') {
+const DAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+const dayAfter = (iso, n) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+/**
+ * The days an event that repeats falls on, from its first day and its RRULE. Daily and weekly rules are
+ * followed, for a year at most and 200 times at most. Any other rule gives the first day alone.
+ */
+export function repeatDays(first, rule) {
+  const parts = Object.fromEntries(String(rule || '').split(';').map((p) => p.split('=').map((x) => x.trim().toUpperCase())).filter((p) => p.length === 2));
+  if (parts.FREQ !== 'DAILY' && parts.FREQ !== 'WEEKLY') return [first];
+  const every = Math.max(1, parseInt(parts.INTERVAL, 10) || 1);
+  const count = parseInt(parts.COUNT, 10) || 0;
+  const untilRaw = /^(\d{4})(\d{2})(\d{2})/.exec(parts.UNTIL || '');
+  const last = dayAfter(first, 366);
+  const until = untilRaw && `${untilRaw[1]}-${untilRaw[2]}-${untilRaw[3]}` < last ? `${untilRaw[1]}-${untilRaw[2]}-${untilRaw[3]}` : last;
+  const startDay = new Date(`${first}T00:00:00Z`).getUTCDay();
+  // The weekdays it falls on. A rule that names none repeats on the day it started.
+  const named = (parts.BYDAY || '').split(',').map((d) => DAY_CODES.indexOf(d.replace(/^[+-]?\d+/, ''))).filter((d) => d >= 0);
+  const days = parts.FREQ === 'WEEKLY' ? (named.length ? named : [startDay]) : null;
+  const out = [];
+  for (let n = 0; n <= 366 && out.length < 200; n++) {
+    const day = dayAfter(first, n);
+    if (day > until) break;
+    if (count && out.length >= count) break;
+    if (days) {
+      // Weeks are counted from the week the event started in.
+      const week = Math.floor((n + startDay) / 7);
+      if (week % every !== 0 || !days.includes((startDay + n) % 7)) continue;
+    } else if (n % every !== 0) continue;
+    out.push(day);
+  }
+  return out.length ? out : [first];
+}
+
+/**
+ * `teamZone` is where the team is, for times the calendar gives in UTC. A zone the calendar names for itself comes first.
+ * With `repeats`, an event that repeats daily or weekly is given once for each day it falls on.
+ */
+export function parseIcs(text, teamZone = '', { repeats = false } = {}) {
   if (!/BEGIN:VCALENDAR/i.test(text)) throw new CalendarError('That link did not return a calendar. Check that it is the calendar subscription link.');
   // Long lines are folded onto continuation lines that start with a space or tab.
   const lines = text.replace(/\r\n/g, '\n').replace(/\n[ \t]/g, '').split('\n');
   const named = validZone((/^X-WR-TIMEZONE:(.+)$/im.exec(text) || [])[1]);
   const zone = named && !isUtc(named) ? named : validZone(teamZone);
   const events = [];
+  // One day of a repeating event that the file gives again by itself, changed or called off: left out of the run.
+  const moved = new Set();
   let cur = null;
   for (const line of lines) {
     if (/^BEGIN:VEVENT/i.test(line)) cur = {};
     else if (/^END:VEVENT/i.test(line)) {
+      if (repeats && cur?.uid && cur.instead) moved.add(`${cur.uid}|${cur.instead.date}`);
       if (cur?.start && cur.status !== 'CANCELLED') {
         const title = cur.summary || 'Event';
-        events.push({
+        const one = {
           uid: cur.uid || `${cur.start.date}T${cur.start.time}-${title}`,
           title,
           kind: classify(title),
@@ -116,7 +159,10 @@ export function parseIcs(text, teamZone = '') {
           end_time: cur.end && cur.end.date === cur.start.date ? cur.end.time : '',
           location: cur.location || '',
           notes: cur.description || '',
-        });
+        };
+        if (repeats && cur.instead) events.push({ ...one, uid: `${one.uid}-${cur.instead.date}` });
+        else if (repeats && cur.rrule) events.push({ ...one, run: { uid: cur.uid || one.uid, days: repeatDays(one.date, cur.rrule).filter((d) => !(cur.skip || []).includes(d)) } });
+        else events.push(one);
       }
       cur = null;
     } else if (cur) {
@@ -131,9 +177,13 @@ export function parseIcs(text, teamZone = '') {
       else if (name === 'STATUS') cur.status = value.trim().toUpperCase();
       else if (name === 'DTSTART') cur.start = parseWhen(value, zone);
       else if (name === 'DTEND') cur.end = parseWhen(value, zone);
+      else if (name === 'RRULE') cur.rrule = value.trim();
+      else if (name === 'RECURRENCE-ID') cur.instead = parseWhen(value, zone);
+      else if (name === 'EXDATE') cur.skip = [...(cur.skip || []), ...value.split(',').map((v) => parseWhen(v, zone)?.date).filter(Boolean)];
     }
   }
-  return events;
+  if (!repeats) return events;
+  return events.flatMap(({ run, ...ev }) => (run ? run.days.filter((d) => !moved.has(`${run.uid}|${d}`)).map((d) => ({ ...ev, uid: `${ev.uid}-${d}`, date: d })) : [ev]));
 }
 
 /** Accepts the webcal:// links that calendar apps hand out as well as plain https. */

@@ -466,6 +466,8 @@ addColumn('teams', 'deleted_by', 'INTEGER');
 addColumn('teams', 'play_sport_id', 'INTEGER');
 addColumn('teams', 'score_sport', "TEXT DEFAULT ''");
 addColumn('teams', 'game_sport', "TEXT DEFAULT ''");
+// How many events on the team's schedule came from schedule files a coach uploaded.
+addColumn('teams', 'file_events', 'INTEGER DEFAULT 0');
 // The plan for a game: lineup, keys, play sheet and the rest. It sits beside the practice items on
 // the same plan, so turning a practice into a game and back loses nothing on either side.
 addColumn('plans', 'game_json', "TEXT DEFAULT '{}'");

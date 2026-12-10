@@ -30,10 +30,12 @@ export function buildSchedule(plans: Plan[], events: ScheduleEvent[]): ScheduleE
   for (const ev of events) {
     // A game only pairs with a plan made for it (same title), so a practice on game day stays separate.
     // A plan made for this event is its plan, whatever it has since been renamed or moved to. One made before plans remembered their event goes by day and title.
+    // An event from an uploaded file stands by itself: only a plan made for it is its plan. What it looked like on the schedule was settled when it was uploaded.
+    const byDay = !String(ev.uid ?? '').startsWith('file-');
     const planned =
       (ev.uid ? list.find((e) => e.plan?.event_uid === ev.uid && !e.event) : undefined) ||
-      filledFirst.find((e) => e.plan && !e.plan.event_uid && e.date === ev.date && !e.event && (e.title === ev.title || e.title === ev.full_title)) ||
-      (ev.kind !== 'game' ? filledFirst.find((e) => e.plan && !e.plan.event_uid && e.date === ev.date && !e.event) : undefined);
+      (byDay ? filledFirst.find((e) => e.plan && !e.plan.event_uid && e.date === ev.date && !e.event && (e.title === ev.title || e.title === ev.full_title)) : undefined) ||
+      (byDay && ev.kind !== 'game' ? filledFirst.find((e) => e.plan && !e.plan.event_uid && e.date === ev.date && !e.event) : undefined);
     if (planned) planned.event = ev;
     else list.push({ key: `e${ev.id}`, date: ev.date, time: ev.start_time, kind: ev.kind, title: ev.title, location: ev.location, event: ev });
   }

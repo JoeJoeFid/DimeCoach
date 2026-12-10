@@ -99,7 +99,7 @@ export default function Plans({ kind }: { kind: PlanKind }) {
   const teamId = team!.id;
   const hasCalendar = kind === 'practice' && !!team!.calendar_url;
   // A team that belongs to an organization has its league games on its calendar, linked or not.
-  const hasEvents = hasCalendar || (kind === 'practice' && !!team!.community_id);
+  const hasEvents = hasCalendar || (kind === 'practice' && (!!team!.community_id || !!team!.file_events));
   /** Whether any practice or game has been made here yet. */
   const built = (plans || []).some((p) => !p.is_template);
 

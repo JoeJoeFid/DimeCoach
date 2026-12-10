@@ -17,6 +17,7 @@ import PageTitle from '../components/PageTitle';
 import { fmtSynced, roomyScreen } from '../util';
 import { SPORT_CHOICES, sportKind, surfaceWord } from '../sports';
 import { confirmDialog } from '../components/dialogs';
+import ScheduleUpload from '../components/ScheduleUpload';
 import { FamilyPageCard, usePortalPreview } from './TeamFamily';
 import { deleteLater, usePendingDeletes, Done } from '../components/toasts';
 
@@ -1211,6 +1212,7 @@ function TeamPanel({ team, onError }: { team: Team; onError: (msg: string) => vo
       {tab === 'schedule' && (
         <fieldset className="plain" disabled={!app.can('schedule')}>
           <CalendarCard team={team} />
+          <ScheduleUpload team={team} />
         </fieldset>
       )}
 

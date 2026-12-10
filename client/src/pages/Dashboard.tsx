@@ -134,11 +134,11 @@ function useGames(team: Team, plans: Plan[]) {
   const navigate = useNavigate();
   const today = todayISO();
   const [events, setEvents] = useState<ScheduleEvent[]>([]);
-  const [read, setRead] = useState(!team.calendar_url && !team.community_id);
+  const [read, setRead] = useState(!team.calendar_url && !team.community_id && !team.file_events);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   useEffect(() => {
-    if (!team.calendar_url && !team.community_id) return;
+    if (!team.calendar_url && !team.community_id && !team.file_events) return;
     let alive = true;
     api
       .events(team.id, today)
@@ -147,7 +147,7 @@ function useGames(team: Team, plans: Plan[]) {
     return () => {
       alive = false;
     };
-  }, [team.id, team.calendar_url, team.community_id, today]);
+  }, [team.id, team.calendar_url, team.community_id, team.file_events, today]);
   const games = buildSchedule(plans.filter((p) => !p.is_template), events).filter((e) => e.kind === 'game' && e.date >= today);
   const pick = async (e: ScheduleEntry) => {
     if (busy) return;

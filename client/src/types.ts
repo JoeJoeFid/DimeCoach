@@ -18,6 +18,8 @@ export interface Team {
   /** Calendar subscription link (GameChanger and similar), or ''. */
   calendar_url: string;
   calendar_synced_at: string;
+  /** How many events on its schedule came from schedule files a coach uploaded. */
+  file_events?: number;
   /** Set when the team belongs to an organization, which puts its league games on the team's calendar. */
   community_id?: number | null;
   /** How the team names its positions, comma separated, or '' to use the sport's usual names. */
@@ -28,6 +30,32 @@ export interface Team {
   logo?: string;
 }
 /** A game, practice or other event read from the team's linked calendar. */
+/** One event of an uploaded schedule file, and what on the schedule it looks like, if anything. */
+export interface FileEvent {
+  key: string;
+  kind: 'practice' | 'game' | 'other';
+  title: string;
+  date: string;
+  start_time: string;
+  end_time: string;
+  location: string;
+  past: boolean;
+  match: {
+    /** Where the one on the schedule came from: the linked calendar, an earlier upload, the organization, or a practice or game made here. */
+    source: 'calendar' | 'upload' | 'league' | 'plan';
+    kind: 'practice' | 'game' | 'other';
+    title: string;
+    date: string;
+    start_time: string;
+    end_time: string;
+    location: string;
+    /** Nothing would change by replacing it. */
+    same: boolean;
+    can_replace: boolean;
+    can_both: boolean;
+  } | null;
+}
+export type FileChoice = 'replace' | 'skip' | 'both';
 export interface ScheduleEvent {
   id: number;
   /** Its own name on the calendar it came from: what a plan made for it remembers it by. */

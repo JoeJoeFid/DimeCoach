@@ -32170,3 +32170,124 @@ a.has-video:hover {
     margin: 4px 0 0;
   }
 }
+
+/* ---------- Adding a schedule file: what may already be on the schedule ---------- */
+.dup-sum {
+  margin: 0 0 10px;
+}
+.dup-past {
+  margin-bottom: 14px;
+}
+.dup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 8px;
+}
+.dup-head h3 {
+  margin: 0;
+  font-size: 0.98rem;
+}
+.dup-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.dup-row {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) minmax(0, 1fr) 232px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.dup-when {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: 0.9rem;
+}
+.dup-tag {
+  font-size: 0.72rem;
+  font-weight: 650;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  color: var(--ink-2);
+}
+.dup-tag.differs {
+  background: var(--warn);
+  color: #1c1400;
+}
+.dup-pick {
+  justify-self: end;
+}
+.dup-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+.dup-label {
+  font-size: 0.7rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.dup-diff {
+  align-self: flex-start;
+  padding: 0 5px;
+  margin-left: -5px;
+  border-radius: 5px;
+  background: var(--warn-soft);
+}
+.dup-new {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.dup-new summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.dup-new ul {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.dup-new li {
+  display: grid;
+  grid-template-columns: 104px 84px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  padding: 5px 0;
+  font-size: 0.88rem;
+  border-bottom: 1px solid var(--line);
+}
+@media (max-width: 720px) {
+  .dup-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .dup-when {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+  }
+  .dup-pick {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .dup-new li {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+}
