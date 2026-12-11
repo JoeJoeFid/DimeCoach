@@ -20,6 +20,12 @@ export const PREVIEW_FROM_KEY = 'pp.previewFrom';
 // back if it was left untouched, checks that nothing was written since.
 let writes = 0;
 export const writesSoFar = () => writes;
+/** Told of every change that was saved: how it was sent, and where to. The team setup checklist ticks itself from these. */
+const writeHeard = new Set<(method: string, url: string) => void>();
+export function onWrite(fn: (method: string, url: string) => void) {
+  writeHeard.add(fn);
+  return () => void writeHeard.delete(fn);
+}
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   if (previewing && method !== 'GET' && url !== '/auth/logout') throw new Error('This is a preview. Nothing you do here is saved.');
   // Saying that someone is here is not a change to anything.
@@ -41,6 +47,14 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
     }
     throw new Error(msg);
   }
+  if (method !== 'GET')
+    for (const fn of writeHeard) {
+      try {
+        fn(method, url.split('?')[0]);
+      } catch {
+        // A listener's trouble is not the caller's.
+      }
+    }
   return res.json();
 }
 
@@ -158,7 +172,7 @@ export interface User {
   /** An account that follows teams as a parent, family or a friend, and coaches nothing. */
   follower: boolean;
   /** Personal display preferences, saved with the account. */
-  prefs: { heat_color?: string; /** True once the welcome tour has been finished or skipped. */ tour_done?: boolean; /** True once the introduction to drawing plays has been seen. */ play_intro_done?: boolean; /** No email when someone names them with "@". */ mention_email_off?: boolean; /** No email when someone sends them a message. */ message_email_off?: boolean; /** Not offered as someone to write a message to. */ hide_in_to?: boolean };
+  prefs: { /** The team setup checklist was taken away for good. */ quick_off?: boolean; /** For each team the checklist is up for, by its id, what has been ticked. */ quick?: Record<string, string[]>; heat_color?: string; /** True once the welcome tour has been finished or skipped. */ tour_done?: boolean; /** True once the introduction to drawing plays has been seen. */ play_intro_done?: boolean; /** No email when someone names them with "@". */ mention_email_off?: boolean; /** No email when someone sends them a message. */ message_email_off?: boolean; /** Not offered as someone to write a message to. */ hide_in_to?: boolean };
 }
 /** An account's subscription: whether it is paid, from when until when, and everything that has happened to it, newest first. */
 export interface Subscription {
@@ -1436,7 +1450,7 @@ export const api = {
   acceptWelcome: (b: { token: string; name: string; first_name?: string; last_name?: string; password: string; understood?: boolean; terms?: boolean; privacy?: boolean }) => req<{ ok: true; user: User }>('POST', '/auth/welcome', b),
   inviteInfo: (token: string) => req<InviteInfo>('GET', `/auth/invite?token=${encodeURIComponent(token)}`),
   acceptTeamInvite: (b: { token: string; name?: string; first_name?: string; last_name?: string; password?: string; understood?: boolean; terms?: boolean; privacy?: boolean }) => req<{ ok: true; existing?: boolean; user?: User }>('POST', '/auth/invite/accept', b),
-  savePrefs: (prefs: { heat_color?: string | null; tour_done?: boolean; play_intro_done?: boolean; mention_email_off?: boolean; message_email_off?: boolean; hide_in_to?: boolean }) => req<{ user: User }>('PUT', '/auth/prefs', prefs),
+  savePrefs: (prefs: { heat_color?: string | null; tour_done?: boolean; play_intro_done?: boolean; mention_email_off?: boolean; message_email_off?: boolean; hide_in_to?: boolean; quick_off?: boolean; quick?: Record<string, string[] | null> }) => req<{ user: User }>('PUT', '/auth/prefs', prefs),
   setName: (name: string, parts?: { first: string; last: string }) => req<{ user: User }>('PUT', '/auth/profile', { name, first_name: parts?.first, last_name: parts?.last }),
   changePassword: (current: string, next: string) => req<{ user: User }>('POST', '/auth/password', { current, next }),
 

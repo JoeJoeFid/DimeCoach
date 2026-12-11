@@ -10,8 +10,6 @@ import { useApp } from '../App';
 import type { Plan, ScheduleEvent, Tag, Team } from '../types';
 import PracticeTimeline from '../components/PracticeTimeline';
 import { BroadcastHead, BroadcastQuiet, broadcastScene, NewsIcon, SubTabs } from '../components/cx';
-import { DrillArt, RosterArt, TimelineArt } from '../components/Tour';
-import { sportKind } from '../sports';
 import { buildSchedule, type ScheduleEntry } from '../schedule';
 import { HEAT_BASE, HEAT_PRESETS, PERIODS, SCOPES, heatRamp, fmtDateShort, periodBounds, scopeOf, targetFor, type Period, type TargetScope, fmtDateTiny, fmtDuration, parseClock, planMinutes, todayISO } from '../util';
 
@@ -235,7 +233,7 @@ function BroadcastPick({ team, plans, onClose }: { team: Team; plans: Plan[]; on
 }
 
 export default function Dashboard() {
-  const { team, sportTags, sport, can } = useApp();
+  const { team, sportTags, can } = useApp();
   const [plans, setPlans] = useState<Plan[] | null>(null);
   const [error, setError] = useState('');
   const [period, setPeriodState] = useState<Period>(() => {
@@ -364,7 +362,6 @@ export default function Dashboard() {
   const n = stats.perPlan.length;
   // Nothing planned at all, as opposed to nothing in the chosen period. Empty shells from a calendar do not count.
   const fresh = !(plans || []).some((p) => !p.is_template && !p.is_game && p.items.some((i) => i.kind === 'item'));
-  const kind = sportKind(sport?.name) ?? 'basketball';
   // The calendar offer leads for a first-timer who has not linked one and is allowed to.
   const linkFirst = !!team && !team.calendar_url && can('schedule');
   const withTargets = stats.rows.filter((r) => r.gap !== null);
@@ -422,92 +419,6 @@ export default function Dashboard() {
     </div>
   );
 
-  /** The three steps to a first practice: a small picture, a few words and the way in. */
-  const steps = (
-    <section className="start-steps" aria-label="Getting started">
-      <h2>Three steps to your first practice</h2>
-      <ol>
-        <li>
-          <RosterArt sport={kind} />
-          <h3>
-            <span className="start-num" aria-hidden="true">
-              1
-            </span>
-            Build your roster
-          </h3>
-          <Link className="btn small" to="/teams">
-            Add players
-          </Link>
-        </li>
-        <li>
-          <DrillArt sport={kind} />
-          <h3>
-            <span className="start-num" aria-hidden="true">
-              2
-            </span>
-            Add drills
-          </h3>
-          <Link className="btn small" to="/library">
-            Go to drills
-          </Link>
-        </li>
-        <li>
-          <TimelineArt sport={kind} />
-          <h3>
-            <span className="start-num" aria-hidden="true">
-              3
-            </span>
-            Plan a practice or game
-          </h3>
-          <Link className="btn small primary" to="/practices?new=1">
-            Plan one
-          </Link>
-        </li>
-      </ol>
-    </section>
-  );
-  const nextIcon = (d: string) => (
-    <span className="start-next-art" aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-        <path d={d} />
-      </svg>
-    </span>
-  );
-  /** What comes after the first practice: the parts of the app a new coach has not met yet. */
-  const nextLevel = (
-    <section className="start-steps start-next" aria-label="More to try">
-      <h2>Take your game to the next level</h2>
-      <ol>
-        <li>
-          {nextIcon('M5 5l4 4M9 5L5 9M19 15a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0ZM8 17c3-1 4-4 4-7s2-4 6-4M15.500 4 18 6l-2.500 2')}
-          <h3>Draw plays</h3>
-          <Link className="btn small" to="/playbook">
-            Open the playbook
-          </Link>
-        </li>
-        <li>
-          {nextIcon('M4 8h11v9H4ZM15 11l5-2.500v8L15 14M7.500 11.500h.01')}
-          <h3>Broadcast a live game</h3>
-          {mayBroadcast ? (
-            <button type="button" className="btn small" onClick={() => setPickGame(true)}>
-              Pick a game
-            </button>
-          ) : (
-            <Link className="btn small" to="/practices">
-              Go to the schedule
-            </Link>
-          )}
-        </li>
-        <li>
-          {nextIcon('M4 5h16v14H4ZM4 9h16M8 13h4M8 16h7')}
-          <h3>Build your portal</h3>
-          <Link className="btn small" to="/teams?tab=access">
-            Set who sees what
-          </Link>
-        </li>
-      </ol>
-    </section>
-  );
   /** What the schedule box holds for a team with nothing on its schedule: that it is empty, said large, and the ways to fill it. */
   const emptyBoard = (
     <div className="start-box">
@@ -535,8 +446,6 @@ export default function Dashboard() {
           </Link>
         </section>
       )}
-      {steps}
-      {nextLevel}
     </div>
   );
 

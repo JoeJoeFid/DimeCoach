@@ -7,7 +7,7 @@ import { seedIfEmpty, seedSport } from './seed.js';
 import { ImportError, analyzePlan, claudeStatus, manualPrompt, parseDraft } from './ai.js';
 import { findRepeats, readScheduleFile, sameDetails } from './scheduleFile.js';
 import { CalendarError, fetchCalendar, normalizeCalendarUrl, sharedOpening, validZone, withoutOpening } from './calendar.js';
-import { coachLibraryShown, mountAuth, requireImport, isSystemAdmin } from './auth.js';
+import { coachLibraryShown, mountAuth, requireImport, isSystemAdmin, startQuick } from './auth.js';
 import { mountCoachLibrary } from './coachLibrary.js';
 import { mountCommunities } from './communities.js';
 import { mountOrgPublic, mountOrgs } from './orgs.js';
@@ -166,6 +166,8 @@ app.post('/api/teams', (req, res) => {
     'INSERT INTO teams (owner_id, sport_id, name, season, notes) VALUES (?,?,?,?,?)',
     req.ownerId, id(b.sport_id), str(b.name).trim(), str(b.season), str(b.notes),
   );
+  // Whoever made it gets the setup checklist for it.
+  if (req.user?.id) startQuick(req.user.id, Number(r.lastInsertRowid));
   res.json(get(`SELECT ${TEAM_COLS} FROM teams WHERE id=?`, Number(r.lastInsertRowid)));
 });
 app.put('/api/teams/:id', (req, res) => {

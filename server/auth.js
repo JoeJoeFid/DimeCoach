@@ -136,7 +136,28 @@ function prefsOf(u) {
   if (stored.mention_email_off === true) prefs.mention_email_off = true;
   if (stored.message_email_off === true) prefs.message_email_off = true;
   if (stored.hide_in_to === true) prefs.hide_in_to = true;
+  // The team setup checklist: taken away for good, and for each team it is up for, what has been ticked.
+  if (stored.quick_off === true) prefs.quick_off = true;
+  const quick = quickOf(stored.quick);
+  if (Object.keys(quick).length) prefs.quick = quick;
   return prefs;
+}
+const QUICK_KEYS = ['calendar', 'roster', 'drills', 'plan', 'plays', 'portal', 'broadcast'];
+/** The checklist's ticks by team, with anything unexpected dropped: { "12": ["roster", "drills"] }. */
+function quickOf(given) {
+  const out = {};
+  if (!given || typeof given !== 'object' || Array.isArray(given)) return out;
+  for (const [team, list] of Object.entries(given).slice(-40))
+    if (/^\d{1,12}$/.test(team) && Array.isArray(list)) out[team] = QUICK_KEYS.filter((k) => list.includes(k));
+  return out;
+}
+/** Puts the setup checklist up for a team just made, for the person who made it. */
+export function startQuick(userId, teamId) {
+  const u = get('SELECT * FROM users WHERE id=?', userId);
+  if (!u) return;
+  const prefs = prefsOf(u);
+  prefs.quick = { ...(prefs.quick || {}), [String(teamId)]: [] };
+  run('UPDATE users SET prefs_json=? WHERE id=?', JSON.stringify(prefs), userId);
 }
 /**
  * The one account that runs the whole system. It is named by email address, not by a setting
@@ -816,6 +837,21 @@ export function mountAuth(app) {
         if (req.body[key] === true) prefs[key] = true;
         else delete prefs[key];
       }
+    if ('quick_off' in req.body) {
+      if (req.body.quick_off === true) prefs.quick_off = true;
+      else delete prefs.quick_off;
+    }
+    // One team's ticks at a time: a list sets them, and null takes the checklist down for that team.
+    if (req.body.quick && typeof req.body.quick === 'object' && !Array.isArray(req.body.quick)) {
+      const all = { ...(prefs.quick || {}) };
+      for (const [team, list] of Object.entries(req.body.quick).slice(0, 40)) {
+        if (list === null) delete all[team];
+        else all[team] = list;
+      }
+      const quick = quickOf(all);
+      if (Object.keys(quick).length) prefs.quick = quick;
+      else delete prefs.quick;
+    }
     run('UPDATE users SET prefs_json=? WHERE id=?', JSON.stringify(prefs), req.user.id);
     res.json({ user: userOut(get('SELECT * FROM users WHERE id=?', req.user.id)) });
   });

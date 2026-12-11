@@ -9,6 +9,7 @@ import { NameFields, splitName, type NameParts } from './components/bits';
 import { Done, ToastHost, flushDeletes } from './components/toasts';
 import { ThemeToggle } from './theme';
 import Tour from './components/Tour';
+import QuickStart from './components/QuickStart';
 import TeamPicker from './components/TeamPicker';
 import SportIcon from './components/SportIcon';
 import BottomNav from './components/BottomNav';
@@ -961,6 +962,7 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
             {routes}
           </main>
           {touring && <Tour onClose={endTour} />}
+          {!state.orgMode && <QuickStart />}
         </div>
       )}
     </Ctx.Provider>
@@ -1177,7 +1179,15 @@ function SharedBar() {
 }
 
 function Account({ onChanged }: { onChanged: () => void }) {
-  const { user } = useApp();
+  const { user, team } = useApp();
+  const navigate = useNavigate();
+  const quickShown = !!team && !user.prefs.quick_off && user.prefs.quick?.[String(team.id)] !== undefined;
+  const showQuick = () =>
+    team &&
+    api
+      .savePrefs({ quick_off: false, quick: { [String(team.id)]: user.prefs.quick?.[String(team.id)] ?? [] } })
+      .then(() => (onChanged(), navigate('/', { state: { quick: 'open' } })))
+      .catch(() => {});
   const [name, setName] = useState(user.name);
   const [parts, setParts] = useState<NameParts | undefined>(undefined);
   const [state, setState] = useState<{ busy?: boolean; error?: string; saved?: boolean }>({});
@@ -1264,6 +1274,15 @@ function Account({ onChanged }: { onChanged: () => void }) {
             <h2>Messages</h2>
             <MessageSettings user={user} onChanged={onChanged} />
           </div>
+          {team && !user.follower && (
+            <div className="card account-card">
+              <h2>Team setup checklist</h2>
+              <p className="muted small">{quickShown ? `The checklist is showing for ${team.name}, on the right edge of each page.` : `The step-by-step checklist for getting a team ready. It is not showing for ${team.name}.`}</p>
+              <button type="button" className="btn" onClick={showQuick}>
+                {quickShown ? 'Open the checklist' : 'Show the checklist again'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

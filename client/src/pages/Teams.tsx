@@ -916,6 +916,8 @@ export function NewTeam({ onClose, onCreated }: { onClose: () => void; onCreated
       const sid = have?.id ?? (await api.createSport(chosen)).id;
       const t = await api.createTeam({ name, season, sport_id: sid });
       await app.reload();
+      // The new team's setup checklist is kept with the account.
+      app.refreshUser();
       onCreated(t);
     } catch (e) {
       setError((e as Error).message);
