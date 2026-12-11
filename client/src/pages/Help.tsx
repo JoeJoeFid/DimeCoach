@@ -33,9 +33,9 @@ const TOPICS: Topic[] = [
     group: 'Getting started',
     title: 'The three steps to your first practice',
     steps: [
+      'Build your roster on the Team page: add players by name, or upload a spreadsheet.',
       'Build a few reusable drills on the Drills page.',
-      'Create a practice and add your drills to it, along with anything else such as breaks or custom items.',
-      'Refine it: attach plays, tag items with categories to see where the time goes, and share it with other coaches.',
+      'Plan a practice or game: add your drills to a practice, along with anything else such as breaks or custom items.',
     ],
     tip: '"Take the tour" in the menu under your name walks through this on screen.',
     words: 'begin start new first how tutorial tour',

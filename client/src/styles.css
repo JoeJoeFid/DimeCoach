@@ -32395,3 +32395,35 @@ a.has-video:hover {
 .gv-player .gv-screen video {
   cursor: pointer;
 }
+
+/* ---------- Getting started: the roster picture, three choices in the tour, and what to try next ---------- */
+.tour-roster time {
+  min-width: 2.6em;
+}
+.roster-art {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+.tour-choices {
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+.start-next {
+  margin-top: 6px;
+}
+.start-steps.start-next > ol > li {
+  grid-template-columns: 44px minmax(0, 1fr);
+}
+.start-next-art {
+  grid-row: 1 / 3;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--ink);
+}

@@ -118,6 +118,42 @@ function StepsArt() {
     </div>
   );
 }
+/** A team's roster: a few players, each with a number and where they play. */
+const ROSTER: [string, string, string][] = [
+  ['4', 'Avery J.', 'Guard'],
+  ['11', 'Sam R.', 'Forward'],
+  ['23', 'Jordan K.', 'Guard'],
+  ['30', 'Casey M.', 'Center'],
+  ['42', 'Riley T.', 'Forward'],
+];
+export function RosterArt({ sport }: { sport: SportKind }) {
+  return (
+    <ul className="tour-art tour-timeline tour-roster">
+      {ROSTER.map(([num, name, spot]) => (
+        <li key={num}>
+          <time>#{num}</time>
+          <span>{name}</span>
+          {sport === 'basketball' && <span className="tour-chip custom">{spot}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+/** The roster as the first choice shows it: the players listed, and one more being added. */
+function RosterChoiceArt() {
+  return (
+    <div className="choice-art roster-art" aria-hidden="true">
+      <span className="da-label">Roster</span>
+      {ROSTER.slice(0, 4).map(([num, name]) => (
+        <span className="da-row" key={num}>
+          <time>#{num}</time>
+          {name}
+        </span>
+      ))}
+      <span className="da-row da-break">+ Add a player</span>
+    </div>
+  );
+}
 /** A practice built from drills, a play, a break and something typed in on the spot. */
 export function TimelineArt({ sport }: { sport: SportKind }) {
   const [warm, teach, play] = EXAMPLES[sport];
@@ -162,7 +198,9 @@ function ShellsArt() {
 
 // --- Steps ------------------------------------------------------------------
 
-type Path = 'practices' | 'playbook';
+type Path = 'roster' | 'practices' | 'playbook';
+/** The order they are offered in. */
+const ORDER: Path[] = ['roster', 'practices', 'playbook'];
 interface Step {
   id: string;
   /** What to light up: a link in the menu, or a button on the page. Nothing means a card in the middle. */
@@ -182,11 +220,34 @@ const nav = (to: string) => `.side-nav a[href="${to}"]`;
 const PAGE_BUTTON = '.page-head .head-actions .btn.primary';
 /** The first card: nothing lit, and a choice of what to be shown. */
 const CHOOSE: Step = { id: 'choose', title: 'Welcome to Dime Coach', text: 'What would you like to do first? Pick one for a short look around.' };
-const PATHS: Record<Path, { label: string; blurb: string; other: string; steps: Step[] }> = {
+const PATHS: Record<Path, { label: string; blurb: string; /** What the button that leads to it from the end of another says. */ offer: string; steps: Step[] }> = {
+  roster: {
+    label: 'Build your team roster',
+    blurb: 'Add your players so they are ready for every practice and game.',
+    offer: 'Show me the roster',
+    steps: [
+      {
+        id: 'team',
+        target: nav('/teams'),
+        route: '/teams',
+        title: 'Your team starts with its roster',
+        text: 'The Team page holds your players. Add each one by name, then open a player to fill in the rest.',
+        points: ['Already have them in a spreadsheet? Upload it as a CSV or Excel file.'],
+        art: (sport) => <RosterArt sport={sport} />,
+      },
+      {
+        id: 'family',
+        route: '/teams?tab=family',
+        needsTeam: true,
+        title: 'Then add the families',
+        text: 'The "Parents & family" tab is where the people who follow the team are kept, so the schedule and what you share can reach them.',
+      },
+    ],
+  },
   practices: {
     label: 'Plan practices',
     blurb: 'Build practices from drills you write once and reuse.',
-    other: 'Show me the playbook',
+    offer: 'Show me practices',
     steps: [
       {
         id: 'drills',
@@ -237,7 +298,7 @@ const PATHS: Record<Path, { label: string; blurb: string; other: string; steps: 
   playbook: {
     label: 'Build a playbook',
     blurb: 'Draw your plays step by step and watch them run.',
-    other: 'Show me practices',
+    offer: 'Show me the playbook',
     steps: [
       {
         id: 'playbook',
@@ -299,13 +360,13 @@ export default function Tour({ onClose }: { onClose: () => void }) {
   const sport = sportKind(app.sport?.name) ?? 'basketball';
   const hasTeam = !!app.team;
   const [path, setPath] = useState<Path | null>(null);
-  // Which of the two have been shown, so the last card only offers the one not seen yet.
+  // Which have been shown, so the last card only offers one not seen yet.
   const [seen, setSeen] = useState<Path[]>([]);
   const steps = useMemo(() => (path ? [...PATHS[path].steps.filter((s) => !s.needsTeam || hasTeam), DONE] : [CHOOSE]), [path, hasTeam]);
   const [index, setIndex] = useState(0);
   const step = steps[Math.min(index, steps.length - 1)];
   const last = !!path && index >= steps.length - 1;
-  const other: Path | null = path && !seen.includes(path === 'practices' ? 'playbook' : 'practices') ? (path === 'practices' ? 'playbook' : 'practices') : null;
+  const other: Path | null = (path && ORDER.find((p) => p !== path && !seen.includes(p))) || null;
   const [spot, setSpot] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [view, setView] = useState({ w: window.innerWidth, h: window.innerHeight });
   const card = useRef<HTMLDivElement>(null);
@@ -390,7 +451,7 @@ export default function Tour({ onClose }: { onClose: () => void }) {
     if (h && h !== cardHeight) setCardHeight(h);
   });
 
-  const width = Math.min(path ? CARD_WIDTH : 820, view.w - EDGE * 2);
+  const width = Math.min(path ? CARD_WIDTH : 1080, view.w - EDGE * 2);
   const height = cardHeight || 420;
   let at: CSSProperties;
   // While the next page settles the card stays where it was, instead of visiting the middle on its way.
@@ -432,6 +493,11 @@ export default function Tour({ onClose }: { onClose: () => void }) {
           )}
           {!path && (
             <div className="tour-choices">
+              <button type="button" className="tour-choice" onClick={() => start('roster')}>
+                <strong>{PATHS.roster.label}</strong>
+                <span className="muted small">{PATHS.roster.blurb}</span>
+                <RosterChoiceArt />
+              </button>
               <button type="button" className="tour-choice" onClick={() => start('practices')}>
                 <strong>{PATHS.practices.label}</strong>
                 <span className="muted small">{PATHS.practices.blurb}</span>
@@ -468,7 +534,7 @@ export default function Tour({ onClose }: { onClose: () => void }) {
             <>
               {other && (
                 <button type="button" className="btn" onClick={() => start(other)}>
-                  {PATHS[path!].other}
+                  {PATHS[other].offer}
                 </button>
               )}
               <button type="button" className="btn primary" onClick={() => leave(hasTeam ? '/' : '/teams')}>
