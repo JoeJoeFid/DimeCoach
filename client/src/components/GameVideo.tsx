@@ -646,7 +646,7 @@ export function useFullScreen(frame: RefObject<HTMLDivElement | null>, _video?: 
   return [full || fill, toggle];
 }
 /** The speeds a video can be watched at. */
-const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const SPEEDS = [0.25, 0.5, 0.75, 1, 1.1, 1.25, 1.5, 1.75, 2];
 /** The speed last chosen, kept while the page is open, so it holds from one clip to the next. */
 let chosenSpeed = 1;
 /**
@@ -670,17 +670,22 @@ export function PlayButtons({ video, playing, onToggle, speed = true }: { video:
   }, [rate, speed, video]);
   const step = (by: number) => {
     const i = SPEEDS.indexOf(rate);
-    const to = by === 0 ? 1 : SPEEDS[Math.max(0, Math.min((i < 0 ? 3 : i) + by, SPEEDS.length - 1))];
+    const to = by === 0 ? 1 : SPEEDS[Math.max(0, Math.min((i < 0 ? SPEEDS.indexOf(1) : i) + by, SPEEDS.length - 1))];
     chosenSpeed = to;
     setRate(to);
   };
+  // The arrow keys, left and right, are slower and faster: only where the speed can be changed.
+  const faster = useRef<((by: number) => void) | null>(null);
+  faster.current = speed ? step : null;
   // The space bar plays and pauses, as it does everywhere video is watched: with the player in hand (anything in it pressed last),
   // or with nothing on the page in hand at all. Not while typing, and not while a question is being asked over the page.
   const toggle = useRef(onToggle);
   toggle.current = onToggle;
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key !== ' ' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !toggle.current) return;
+      const arrow = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if (arrow ? !faster.current : e.key !== ' ' || e.repeat || !toggle.current) return;
       const el = video.current;
       const frame = el?.closest('.gv-player');
       const on = e.target as HTMLElement | null;
@@ -690,10 +695,13 @@ export function PlayButtons({ video, playing, onToggle, speed = true }: { video:
       const loose = (on === document.body || on === document.documentElement) && document.querySelector('.gv-player video') === el;
       if (!mine && !loose) return;
       if (on.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(on.tagName) && (on as HTMLInputElement).type !== 'range') return;
+      // On the bar that moves through the video, the arrows move through it.
+      if (arrow && on.tagName === 'INPUT') return;
       if (document.querySelector('[role="dialog"], [role="alertdialog"]') && !frame.closest('[role="dialog"], [role="alertdialog"]')) return;
       // A button in the player that has just been pressed would otherwise be pressed again by the space bar.
       e.preventDefault();
-      toggle.current();
+      if (arrow) faster.current?.(arrow);
+      else toggle.current?.();
     };
     const up = (e: KeyboardEvent) => {
       // A button acts when the space bar is let go: stopped here, for one inside the player, so it is not pressed as well.
@@ -1026,7 +1034,7 @@ function JoinedVideo({ stream, onGone, onFail, full, toggleFull }: { stream: Gam
   return (
     <>
       <div className={`gv-screen ${live ? 'live' : ''}`}>
-        <video ref={video} playsInline data-n={at} data-joined="" onPlay={() => setPlaying(true)} onPause={() => video.current && !video.current.ended && setPlaying(false)} />
+        <video ref={video} playsInline data-n={at} data-joined="" onClick={() => !over && (playing ? pause() : play())} onPlay={() => setPlaying(true)} onPause={() => video.current && !video.current.ended && setPlaying(false)} />
         {live && !over && <span className="gv-badge">LIVE</span>}
         {!playing && !over && (
           <button type="button" className="gv-play" onClick={play} aria-label="Play">
@@ -1188,7 +1196,7 @@ function PieceVideo({ stream, onGone, why, full, toggleFull, go }: { stream: Gam
   return (
     <>
       <div className={`gv-screen ${live ? 'live' : ''}`}>
-        <video ref={video} playsInline onEnded={next} onError={next} onTimeUpdate={onTime} onPlay={() => setPlaying(true)} onPause={() => video.current && !video.current.ended && setPlaying(false)} />
+        <video ref={video} playsInline onClick={() => !over && (playing ? pause() : play())} onEnded={next} onError={next} onTimeUpdate={onTime} onPlay={() => setPlaying(true)} onPause={() => video.current && !video.current.ended && setPlaying(false)} />
         {live && !over && <span className="gv-badge">LIVE</span>}
         {!playing && !over && (
           <button type="button" className="gv-play" onClick={play} aria-label="Play">

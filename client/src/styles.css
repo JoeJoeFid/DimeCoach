@@ -32390,3 +32390,8 @@ a.has-video:hover {
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+
+/* The picture of a video being watched is pressed to play and pause. */
+.gv-player .gv-screen video {
+  cursor: pointer;
+}
