@@ -7,7 +7,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../api';
 import { periodName, type Scoresheet } from '../scoring';
-import { attemptsOf, efficiency, hasOrder, sections, streaks, tally, type Attempt, type GameShots, type ShotKind, type Tally } from '../shots';
+import { CLOSE_FEET, attemptsOf, efficiency, hasOrder, ranges, sections, streaks, tally, type Attempt, type GameShots, type RangeRow, type ShotKind, type Tally } from '../shots';
+import { hoopsOf } from '../levels';
 import { fmtDateShort } from '../util';
 import { COURT, Court } from './PlayDiagram';
 
@@ -356,6 +357,9 @@ function ShotMap({ list, nameOf, teamName, halvesOf }: { list: Attempt[]; nameOf
     return <p className="muted">No shots have a spot marked here. Turn on "Shot placement" under Scoring setup and the pad asks where each shot was taken.</p>;
   const t = tally(placed);
   const drawn = placed.filter((a) => a.path && a.path.length > 1);
+  const byRange = ranges(field);
+  /** The range being pointed at below the court: its part of the floor is tinted. */
+  const [zone, setZone] = useState<RangeRow['key'] | null>(null);
   return (
     <>
       {drawn.length > 0 && (
@@ -367,6 +371,11 @@ function ShotMap({ list, nameOf, teamName, halvesOf }: { list: Attempt[]; nameOf
       )}
       <svg className={`shot-map play-svg ${lit ? 'focusing' : ''}`} viewBox={`0 0 ${COURT.width} ${COURT.half}`} role="img" aria-label={`Shot map: ${placed.length} shots with a spot marked, ${t.fgm} made.`} onClick={() => setFocus(null)}>
         <Court court="half" flipped={false} />
+        {/* Kept inside the court: the close circle would otherwise show behind the baseline. */}
+        <clipPath id="shot-zone-clip">
+          <rect x={0} y={0} width={COURT.width} height={COURT.half} />
+        </clipPath>
+        {zone && <path className="shot-zone" fillRule="evenodd" clipPath="url(#shot-zone-clip)" d={ZONES[zone]} />}
         {/* How each shooter got to the spot, from the small dot where they set off. Under the shots, so the dots stay clear. */}
         {moves &&
           drawn.map((a) => (
@@ -412,10 +421,37 @@ function ShotMap({ list, nameOf, teamName, halvesOf }: { list: Attempt[]; nameOf
         {placed.length} of {field.length} field goal attempts have a spot marked: {of(t.fgm, t.fga)} made, threes {of(t.tpm, t.tpa)}.
         {moves && ' Each line runs from where the player set off, the small dot, to where the shot went up.'}
       </p>
+      <h3 className="shot-range-title">By range</h3>
+      <div className="shot-ranges">
+        {byRange.rows.map((r) => (
+          <div key={r.key} className={`shot-range ${zone === r.key ? 'on' : ''}`} onMouseEnter={() => setZone(r.key)} onMouseLeave={() => setZone(null)} onClick={() => setZone(zone === r.key ? null : r.key)}>
+            <span className="shot-range-name">
+              {RANGE_WORDS[r.key][0]} <span className="muted">{RANGE_WORDS[r.key][1]}</span>
+            </span>
+            <b>{r.tried ? `${Math.round((r.made / r.tried) * 100)}%` : '–'}</b>
+            <span className="muted small">{r.tried ? of(r.made, r.tried) : 'No shots'}</span>
+          </div>
+        ))}
+      </div>
+      <p className="muted small shot-note">
+        Long is every 3 point attempt. A 2 point shot is close or mid by where its spot was marked
+        {byRange.unplaced > 0 && `; ${byRange.unplaced} with no spot ${byRange.unplaced === 1 ? 'is' : 'are'} left out`}.
+      </p>
       {tip.box}
     </>
   );
 }
+/** Each range's part of the half court, for tinting it. Two shapes in one path leave the inner one out. */
+const ZONES = (() => {
+  const { width: W, half: H, basketY: by } = COURT;
+  const { threeR: r, corner } = hoopsOf();
+  const cx = W / 2;
+  const meet = by + Math.sqrt(Math.max(0, r * r - corner * corner));
+  const inside = `M ${cx - corner} 0 L ${cx - corner} ${meet} A ${r} ${r} 0 0 0 ${cx + corner} ${meet} L ${cx + corner} 0 Z`;
+  const near = `M ${cx - CLOSE_FEET} ${by} a ${CLOSE_FEET} ${CLOSE_FEET} 0 1 0 ${CLOSE_FEET * 2} 0 a ${CLOSE_FEET} ${CLOSE_FEET} 0 1 0 ${-CLOSE_FEET * 2} 0 Z`;
+  return { close: near, mid: `${inside} ${near}`, long: `M 0 0 H ${W} V ${H} H 0 Z ${inside}` };
+})();
+const RANGE_WORDS = { close: ['Close', `0 to ${CLOSE_FEET} ft`], mid: ['Mid', `${CLOSE_FEET} ft to the 3 point line`], long: ['Long', '3 point'] } as const;
 
 type View = 'run' | 'grid' | 'map' | 'volume';
 /**

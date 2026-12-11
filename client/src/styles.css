@@ -32435,9 +32435,9 @@ a.has-video:hover {
   z-index: 60;
   display: flex;
   justify-content: flex-end;
-  background: rgb(10 10 12 / 0.28);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
+  background: rgb(10 10 12 / 0.36);
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
 }
 .qs-panel {
   --qs-ink: #f3f3ef;
@@ -32748,4 +32748,67 @@ a.has-video:hover {
   .qs-back {
     display: none;
   }
+}
+
+/* The setup checklist: a line opens in place to say more and lead on. */
+.qs-more {
+  grid-column: 2;
+  padding: 0 12px 12px 56px;
+}
+.qs-more p {
+  margin: 0 0 10px;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--qs-dim);
+}
+@media (max-width: 720px) {
+  .qs-more {
+    grid-column: 1 / -1;
+    padding-left: 12px;
+  }
+}
+
+/* Shot map: makes and attempts by how far out the shot was taken. */
+.shot-range-title {
+  margin: 16px 0 8px;
+  font-size: 0.95rem;
+}
+.shot-ranges {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.shot-range {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.shot-range-name {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.shot-range-name .muted {
+  font-weight: 400;
+}
+.shot-range b {
+  font-family: var(--mono);
+  font-size: 1.35rem;
+}
+
+.shot-zone {
+  fill: var(--accent);
+  fill-opacity: 0.3;
+  stroke: none;
+  pointer-events: none;
+}
+.shot-range {
+  cursor: default;
+  transition: border-color 0.12s, background 0.12s;
+}
+.shot-range.on {
+  border-color: var(--accent-edge);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }

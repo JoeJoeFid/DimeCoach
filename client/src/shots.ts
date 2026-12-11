@@ -186,3 +186,37 @@ export function efficiency(games: GameShots[], on: { two: boolean; three: boolea
   const attempts = rows.reduce((n, r) => n + r.attempts, 0);
   return { rows, average: attempts ? rows.reduce((n, r) => n + r.points, 0) / attempts : null };
 }
+
+/** A two point shot from nearer the basket than this many feet is a close one. */
+export const CLOSE_FEET = 8;
+/** The half court the spots are shares of, in feet, and where its basket is. */
+const SPOT_COURT = { width: 50, depth: 42, basketX: 25, basketY: 5.25 };
+/** How far from the basket a marked spot is, in feet. */
+export const feetFromBasket = (x: number, y: number) => Math.hypot(x * SPOT_COURT.width - SPOT_COURT.basketX, y * SPOT_COURT.depth - SPOT_COURT.basketY);
+
+export interface RangeRow {
+  key: 'close' | 'mid' | 'long';
+  made: number;
+  tried: number;
+}
+/**
+ * Field goals by how far out they were taken. Long is every three point attempt, marked or not:
+ * the scorer already said it was from behind the line. A two is close or mid by its marked spot,
+ * so a two with no spot cannot be placed and is counted in `unplaced` instead.
+ */
+export function ranges(list: Attempt[]): { rows: RangeRow[]; unplaced: number } {
+  const rows: RangeRow[] = [{ key: 'close', made: 0, tried: 0 }, { key: 'mid', made: 0, tried: 0 }, { key: 'long', made: 0, tried: 0 }];
+  let unplaced = 0;
+  for (const a of list) {
+    if (a.kind === 1) continue;
+    let row: RangeRow;
+    if (a.kind === 3) row = rows[2];
+    else if (a.x === undefined || a.y === undefined) {
+      unplaced++;
+      continue;
+    } else row = feetFromBasket(a.x, a.y) < CLOSE_FEET ? rows[0] : rows[1];
+    row.tried++;
+    if (a.made) row.made++;
+  }
+  return { rows, unplaced };
+}

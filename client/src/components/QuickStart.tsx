@@ -13,7 +13,7 @@ interface Item {
   title: string;
   /** Under the title in the list. */
   line: string;
-  /** In the box for the one picked. */
+  /** Shown when the line is opened. */
   about: string;
   go: string;
   to: string;
@@ -191,7 +191,6 @@ export default function QuickStart() {
 
   if (!active || touring) return null;
   const setupDone = SETUP.filter((i) => done.includes(i.key)).length;
-  const current = ALL.find((i) => i.key === picked) ?? SETUP.find((i) => !done.includes(i.key)) ?? NEXT.find((i) => !done.includes(i.key)) ?? SETUP[0];
   const go = (item: Item) => {
     setOpen(false);
     navigate(item.to);
@@ -210,12 +209,13 @@ export default function QuickStart() {
   };
   const row = (item: Item) => {
     const ticked = done.includes(item.key);
+    const shown = picked === item.key;
     return (
-      <li key={item.key} className={`qs-row ${current.key === item.key ? 'on' : ''} ${ticked ? 'done' : ''}`}>
+      <li key={item.key} className={`qs-row ${shown ? 'on' : ''} ${ticked ? 'done' : ''}`}>
         <button type="button" className="qs-check" role="checkbox" aria-checked={ticked} aria-label={`${item.title}: ${ticked ? 'done' : 'not done'}`} onClick={() => tick(item.key, !ticked)}>
           {ticked && <Icon d="M6.500 12.500l3.500 3.500 7.500-8" size={16} />}
         </button>
-        <button type="button" className="qs-pick" aria-current={current.key === item.key ? 'true' : undefined} onClick={() => setPicked(item.key)}>
+        <button type="button" className="qs-pick" aria-expanded={shown} onClick={() => setPicked(shown ? null : item.key)}>
           <span className="qs-ico">
             <Icon d={item.icon} />
           </span>
@@ -226,8 +226,16 @@ export default function QuickStart() {
             </strong>
             <small>{item.line}</small>
           </span>
-          <Icon d="M9.500 6l6 6-6 6" size={16} />
+          <Icon d={shown ? 'M6 9.500l6 6 6-6' : 'M9.500 6l6 6-6 6'} size={16} />
         </button>
+        {shown && (
+          <div className="qs-more">
+            <p>{item.about}</p>
+            <button type="button" className="qs-go" onClick={() => go(item)}>
+              {item.go} <Icon d="M5 12h14M13 6l6 6-6 6" size={16} />
+            </button>
+          </div>
+        )}
       </li>
     );
   };
@@ -277,23 +285,6 @@ export default function QuickStart() {
             <ul className="qs-list">{SETUP.map(row)}</ul>
             <h3 className="qs-sub">Take things to the next level</h3>
             <ul className="qs-list">{NEXT.map(row)}</ul>
-            <section className="qs-detail" aria-live="polite">
-              <span className="qs-art">
-                <Icon d={current.icon} size={44} />
-              </span>
-              <div>
-                <h3>{current.title}</h3>
-                <p>{current.about}</p>
-                <div className="qs-acts">
-                  <button type="button" className="qs-go" onClick={() => go(current)}>
-                    {current.go} <Icon d="M5 12h14M13 6l6 6-6 6" size={16} />
-                  </button>
-                  <button type="button" className="qs-mark-done" onClick={() => tick(current.key, !done.includes(current.key))}>
-                    {done.includes(current.key) ? 'Mark as not done' : 'Mark as complete'}
-                  </button>
-                </div>
-              </div>
-            </section>
             <footer className="qs-foot">
               <button type="button" onClick={never} title="Takes the checklist and its tab away. It can be brought back on your account page.">
                 Do not show this again

@@ -1,7 +1,7 @@
 // Run with "npm test". Node reads the TypeScript file directly.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COLD_MISSES, RUN_MAKES, attemptsOf, efficiency, hasOrder, sections, streaks, tally } from './shots.ts';
+import { COLD_MISSES, RUN_MAKES, attemptsOf, efficiency, hasOrder, ranges, sections, streaks, tally } from './shots.ts';
 
 let n = 0;
 const ev = (type, player = 1, period = 1, side = 'us') => ({ id: `e${n++}`, side, player, type, period, clock: null, at: n });
@@ -107,4 +107,13 @@ test('only twos, and only threes', () => {
 
 test('both kinds off: nothing to count', () => {
   assert.deepEqual(efficiency(season, { two: false, three: false }), { rows: [], average: null });
+});
+
+test('field goals are split into close, mid and long', () => {
+  const at = (type, x, y) => ({ ...ev(type), ...(x === undefined ? {} : { x, y }) });
+  // The basket is at the middle, 5.25 ft up a 42 ft half court. 7 ft out is close; 9 ft out is mid.
+  const list = attemptsOf([at('m2', 0.5, (5.25 + 7) / 42), at('x2', 0.5, (5.25 + 9) / 42), at('m2', (25 + 9) / 50, 5.25 / 42), at('m3'), at('x3', 0.5, 0.7), at('x2'), at('m1')]);
+  const r = ranges(list);
+  assert.deepEqual(r.rows.map((x) => [x.key, x.made, x.tried]), [['close', 1, 1], ['mid', 1, 2], ['long', 1, 2]]);
+  assert.equal(r.unplaced, 1);
 });
