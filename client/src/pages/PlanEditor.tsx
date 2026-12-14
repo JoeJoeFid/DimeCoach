@@ -56,6 +56,18 @@ export default function PlanEditor() {
   const app = useApp();
 
   const [plan, setPlan] = useState<Plan | null>(null);
+  // Whether this person may broadcast this team's games: a game then has a Broadcast tab.
+  const [mayBroadcast, setMayBroadcast] = useState(false);
+  const castTeam = plan?.is_game && !plan.is_template ? plan.team_id : 0;
+  useEffect(() => {
+    setMayBroadcast(false);
+    if (!castTeam) return;
+    let gone = false;
+    api.streams(castTeam).then((l) => !gone && setMayBroadcast(l.can.broadcast), () => {});
+    return () => {
+      gone = true;
+    };
+  }, [castTeam]);
   const [players, setPlayers] = useState<Player[]>([]);
   // On a phone the details are one line until asked for, so the schedule comes first.
   const [headOpen, setHeadOpen] = useState(false);
@@ -254,7 +266,7 @@ export default function PlanEditor() {
   );
   // Which part of a game is showing. It is in the address, so a link can open the score or the video.
   const askedView = searchParams.get('view');
-  const gameView: 'plan' | 'score' | 'video' = gameMode && (askedView === 'score' || askedView === 'video') ? askedView : 'plan';
+  const gameView: 'plan' | 'score' | 'video' | 'broadcast' = gameMode && (askedView === 'score' || askedView === 'video' || askedView === 'broadcast') ? askedView : 'plan';
   const listPath = isHomework ? '/homework' : '/practices';
   const mins = planMinutes(plan, tagIds);
   const total = mins.work + mins.breaks;
@@ -660,7 +672,7 @@ export default function PlanEditor() {
       >
         {/* A game has three parts: what is planned, keeping score, and its video. */}
         {gameMode && (
-          <SubTabs<'plan' | 'score' | 'video'>
+          <SubTabs<'plan' | 'score' | 'video' | 'broadcast'>
             boxed
             label="Parts of the game"
             value={gameView}
@@ -669,11 +681,16 @@ export default function PlanEditor() {
               ['plan', 'Plan'],
               ['score', 'Score'],
               ['video', 'Video'],
+              // Straight to this device's camera, for someone who may broadcast the team's games.
+              ...(mayBroadcast ? [['broadcast', 'Broadcast'] as ['broadcast', string]] : []),
             ]}
           />
         )}
         {gameMode && gameView === 'score' && <ScoreGameView planId={plan.id} />}
-        {gameMode && gameView === 'video' && <GameVideo teamId={plan.team_id} planId={plan.id} title={plan.title || (plan.game?.opponent ? `vs. ${plan.game.opponent}` : 'Game')} />}
+        {/* Watching and broadcasting are one thing on the page, so a broadcast under way is not lost by looking at the other tab. */}
+        {gameMode && (gameView === 'video' || gameView === 'broadcast') && (
+          <GameVideo teamId={plan.team_id} planId={plan.id} title={plan.title || (plan.game?.opponent ? `vs. ${plan.game.opponent}` : 'Game')} cast={gameView === 'broadcast'} onCastEnd={() => setSearchParams({ view: 'video' }, { replace: true })} />
+        )}
         <div hidden={gameView !== 'plan'} className={`plan-top ${plan.is_template ? 'alone' : ''}`}>
         <div className={`card plan-head ${headOpen ? 'open' : ''} ${gameMode ? 'game' : ''}`}>
           <button type="button" className="head-brief" onClick={() => setHeadOpen(!headOpen)} aria-expanded={headOpen}>

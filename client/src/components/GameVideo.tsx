@@ -59,7 +59,7 @@ function fileName(title: string, type: string, part = 0) {
  * Sends this device's camera out to the team. It opens on the camera's picture with what to
  * decide before going live: whether the video is kept, where, and whether sound goes out.
  */
-function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: number; planId?: number; title: string; canSave: boolean; /** Saving is off because the account's storage is full. */ full?: boolean; onDone: (note: string) => void }) {
+function Broadcast({ teamId, planId, title, when, canSave, full, onDone }: { teamId: number; planId?: number; title: string; /** When the game is, said beside its name. */ when?: string; canSave: boolean; /** Saving is off because the account's storage is full. */ full?: boolean; onDone: (note: string) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [media, setMedia] = useState<MediaStream | null>(null);
   const [facing, setFacing] = useState<'environment' | 'user'>('environment');
@@ -377,6 +377,15 @@ function Broadcast({ teamId, planId, title, canSave, full, onDone }: { teamId: n
   const kept = keep === 'both' ? 'saved to this device and to Dime Coach' : keep === 'site' ? 'saved to Dime Coach' : keep === 'device' ? 'saved to this device' : '';
   return (
     <div className="gv-cast card">
+      {/* Which game this is, before anything goes out and all the while it does. */}
+      <p className={`gv-cast-what ${live ? 'live' : ''}`}>
+        <span className="gv-cast-dot" aria-hidden="true" />
+        <span>
+          <span className="gv-cast-say">{live ? 'You are broadcasting' : 'You are about to broadcast'}</span>
+          <strong>{title || 'A game'}</strong>
+          {when && <span className="muted small">{when}</span>}
+        </span>
+      </p>
       <div className={`gv-screen ${live ? 'live' : ''} ${filled ? 'fill' : ''}`}>
         <video ref={video} autoPlay muted playsInline />
         {live && (
@@ -598,7 +607,8 @@ export function StreamPlayer({ stream, onGone }: { stream: GameStream; onGone?: 
 }
 
 type Fullable = HTMLElement & { webkitRequestFullscreen?: () => void };
-type FullDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void };
+type FullDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void; webkitFullscreenEnabled?: boolean };
+type Lockable = ScreenOrientation & { lock?: (how: string) => Promise<void>; unlock?: () => void };
 /**
  * Filling the whole screen with a player, and coming back. Where the browser will fill the screen
  * with part of a page, that is used. An iPhone will only do it for a video by itself, in a player
@@ -611,7 +621,20 @@ export function useFullScreen(frame: RefObject<HTMLDivElement | null>, _video?: 
   const [fill, setFill] = useState(false);
   useEffect(() => {
     const d = document as FullDoc;
-    const changed = () => setFull(!!frame.current && (d.fullscreenElement ?? d.webkitFullscreenElement ?? null) === frame.current);
+    const changed = () => {
+      const on = !!frame.current && (d.fullscreenElement ?? d.webkitFullscreenElement ?? null) === frame.current;
+      setFull(on);
+      // The browser gave the whole screen after all: laying it over the page as well is not needed.
+      if (on) setFill(false);
+      // A game is wider than it is tall: a phone that will be turned on its side for it, is. One that will not, is left as it is held.
+      const o = screen.orientation as Lockable | undefined;
+      try {
+        if (on) o?.lock?.('landscape').catch(() => {});
+        else o?.unlock?.();
+      } catch {
+        // Not something this browser does.
+      }
+    };
     document.addEventListener('fullscreenchange', changed);
     document.addEventListener('webkitfullscreenchange', changed);
     return () => {
@@ -638,10 +661,16 @@ export function useFullScreen(frame: RefObject<HTMLDivElement | null>, _video?: 
     const el = frame.current as Fullable | null;
     if (fill) return setFill(false);
     if (d.fullscreenElement ?? d.webkitFullscreenElement) return void (d.exitFullscreen ? d.exitFullscreen() : d.webkitExitFullscreen?.());
-    // Refused (an iPhone that has the word for it but will not do it): laid over the page instead.
-    if (el?.requestFullscreen) return void el.requestFullscreen().catch(() => setFill(true));
-    if (el?.webkitRequestFullscreen) return el.webkitRequestFullscreen();
-    setFill(true);
+    // Where the browser has no full screen to give, says it has none, refuses, or says nothing and does nothing
+    // (an iPhone, one way or another): the player is laid over the whole page instead. The button always does something.
+    const ask = el?.requestFullscreen ? () => el.requestFullscreen() : el?.webkitRequestFullscreen ? () => el.webkitRequestFullscreen!() : null;
+    if (!ask || (d.fullscreenEnabled ?? d.webkitFullscreenEnabled) === false) return setFill(true);
+    try {
+      Promise.resolve(ask()).catch(() => setFill(true));
+    } catch {
+      return setFill(true);
+    }
+    window.setTimeout(() => !(d.fullscreenElement ?? d.webkitFullscreenElement) && setFill(true), 500);
   };
   return [full || fill, toggle];
 }
@@ -930,6 +959,41 @@ function SeekBar({ at, meta, behind, onSeek, onLive, ahead }: { at: number; meta
   );
 }
 
+/**
+ * Asks how far a live broadcast has got, every two seconds, until told to stop. Only the server
+ * saying the broadcast is not there any more counts as it being gone. A question that got no answer
+ * (a weak connection, the server busy for a moment) is simply asked again: it is no sign the
+ * broadcast has ended, and the viewer is left watching what they have.
+ */
+function followStream(id: number, onMeta: (s: GameStream) => void, onGone: () => void): () => void {
+  let stopped = false;
+  let asking = false;
+  const ask = () => {
+    // One question at a time: on a slow connection they would otherwise pile up, and answer out of order.
+    if (asking) return;
+    asking = true;
+    api
+      .stream(id)
+      .then(
+        (s) => !stopped && onMeta(s),
+        (e) => {
+          const status = (e as { status?: number })?.status;
+          if (!stopped && (status === 404 || status === 403)) {
+            stopped = true;
+            window.clearInterval(t);
+            onGone();
+          }
+        },
+      )
+      .finally(() => (asking = false));
+  };
+  const t = window.setInterval(ask, 2000);
+  return () => {
+    stopped = true;
+    window.clearInterval(t);
+  };
+}
+
 /** A video whose pieces join up, played as one. */
 function JoinedVideo({ stream, onGone, onFail, full, toggleFull }: { stream: GameStream; onGone?: () => void; /** Given up on: why, and whether it was playing. */ onFail: (why: string, playing: boolean) => void; full: boolean; toggleFull: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -960,8 +1024,7 @@ function JoinedVideo({ stream, onGone, onFail, full, toggleFull }: { stream: Gam
   // How far the stream has got, asked again while it is live.
   useEffect(() => {
     if (meta.status !== 'live') return;
-    const t = window.setInterval(() => api.stream(stream.id).then(setMeta, () => (setOver(true), onGone?.())), 2000);
-    return () => window.clearInterval(t);
+    return followStream(stream.id, setMeta, () => (setOver(true), onGone?.()));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stream.id, meta.status]);
   useEffect(() => {
@@ -1071,8 +1134,7 @@ function PieceVideo({ stream, onGone, why, full, toggleFull, go }: { stream: Gam
   // How far the stream has got, asked again while it is live.
   useEffect(() => {
     if (meta.status !== 'live') return;
-    const t = window.setInterval(() => api.stream(stream.id).then(setMeta, () => (setOver(true), onGone?.())), 2000);
-    return () => window.clearInterval(t);
+    return followStream(stream.id, setMeta, () => (setOver(true), onGone?.()));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stream.id, meta.status]);
   // The piece to show: fetched whole, then played. The player itself never holds a connection
@@ -1447,7 +1509,7 @@ export function GameVideoCard({ stream: s, onPlay, playLabel = 'Play', children 
  * `planId` it is that game's alone. Without one it is whatever the team has live, and a broadcast
  * started here is filed under the team's game of the day.
  */
-export default function GameVideo({ teamId, planId, title = '' }: { teamId: number; planId?: number; title?: string }) {
+export default function GameVideo({ teamId, planId, title = '', when, cast, onCastEnd }: { teamId: number; planId?: number; title?: string; /** When the game is, for the broadcast screen. */ when?: string; /** Asked to go straight to broadcasting from this device. */ cast?: boolean; /** The broadcast asked for with `cast` is over, or was called off. */ onCastEnd?: () => void }) {
   const [list, setList] = useState<StreamList | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -1479,6 +1541,11 @@ export default function GameVideo({ teamId, planId, title = '' }: { teamId: numb
       window.clearInterval(timer);
     };
   }, [load]);
+  // Asked to broadcast, and allowed to: straight to the camera.
+  const mayCast = !!list?.can.broadcast;
+  useEffect(() => {
+    if (cast && mayCast) setCasting(true);
+  }, [cast, mayCast]);
   if (!list) return error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>;
   const { can } = list;
   const ofGame = (s: GameStream) => !planId || s.plan_id === planId;
@@ -1502,12 +1569,14 @@ export default function GameVideo({ teamId, planId, title = '' }: { teamId: numb
           teamId={teamId}
           planId={planId}
           title={title}
+          when={when}
           canSave={can.save}
           full={can.full}
           onDone={(note) => {
             setCasting(false);
             setNotice(note);
             load();
+            onCastEnd?.();
           }}
         />
       ) : (

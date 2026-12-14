@@ -149,12 +149,12 @@ function useGames(team: Team, plans: Plan[]) {
   const games = buildSchedule(plans.filter((p) => !p.is_template), events).filter((e) => e.kind === 'game' && e.date >= today);
   const pick = async (e: ScheduleEntry) => {
     if (busy) return;
-    if (e.plan) return navigate(`/plans/${e.plan.id}?view=video`);
+    if (e.plan) return navigate(`/plans/${e.plan.id}?view=broadcast`);
     setBusy(e.key);
     setError('');
     try {
       const p = await api.createPlan({ team_id: team.id, kind: 'practice', title: e.title, is_game: true, date: e.date, start_time: e.time || undefined, location: e.location, event_id: e.event?.id });
-      navigate(`/plans/${p.id}?view=video`);
+      navigate(`/plans/${p.id}?view=broadcast`);
     } catch (err) {
       setError((err as Error).message);
       setBusy('');

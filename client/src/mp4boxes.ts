@@ -96,6 +96,37 @@ export function shapeOf(init: Uint8Array): string {
   return '';
 }
 /**
+ * A copy of a recording's opening part that says its picture is to be shown turned this far
+ * clockwise. For a recorder that does not say so itself: some phones record the picture as the
+ * camera's sensor lies, whichever way the phone is held, and leave the turn out. Everything that
+ * plays the video goes by what is written here. The opening part is handed back as it was when it
+ * has no picture track to mark.
+ */
+export function turnedInit(init: Uint8Array, turn: 0 | 90 | 180 | 270): Uint8Array {
+  const id = videoTrack(init);
+  for (const [top, a, z] of boxesIn(init, 0, init.length)) {
+    if (top !== 'moov') continue;
+    for (const [name, ta, tz] of boxesIn(init, a, z)) {
+      if (name !== 'trak') continue;
+      for (const [inner, ia, iz] of boxesIn(init, ta, tz)) {
+        if (inner !== 'tkhd') continue;
+        const m = ia + (init[ia] === 1 ? 52 : 40);
+        if (iz - m < 44 || sizeAt(init, ia + (init[ia] === 1 ? 20 : 12)) !== id) continue;
+        const out = init.slice();
+        const put = (at: number, v: number) => new DataView(out.buffer).setInt32(m + at, v);
+        const ONE = 0x10000;
+        // The four numbers that turn it, then how far it is moved so that it is still in view once turned: by its own width or height.
+        const [p, q, r, s] = turn === 90 ? [0, ONE, -ONE, 0] : turn === 180 ? [-ONE, 0, 0, -ONE] : turn === 270 ? [0, -ONE, ONE, 0] : [ONE, 0, 0, ONE];
+        const [w, h] = [sizeAt(init, m + 36) | 0, sizeAt(init, m + 40) | 0];
+        const [x, y] = turn === 90 ? [h, 0] : turn === 180 ? [w, h] : turn === 270 ? [0, w] : [0, 0];
+        put(0, p), put(4, q), put(8, 0), put(12, r), put(16, s), put(20, 0), put(24, x), put(28, y), put(32, 0x40000000);
+        return out;
+      }
+    }
+  }
+  return init;
+}
+/**
  * When a piece of a recording begins and ends, in seconds from the recording's start, read from the
  * piece and the recording's opening part. `ends` is -1 when the piece does not say how long each of
  * its pictures lasts, and both are when it does not say when it begins.

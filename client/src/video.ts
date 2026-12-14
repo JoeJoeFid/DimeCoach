@@ -18,7 +18,8 @@
 // and hear how it is getting on. Another way of broadcasting later would be another `Broadcaster`.
 import { api, type GameStream } from './api';
 import { QUALITIES, type Quality } from './castQuality';
-import { spanOf, cutter, framesIn, shapeOf, videoTrack } from './mp4boxes';
+import { spanOf, cutter, framesIn, shapeOf, turnedInit, videoTrack } from './mp4boxes';
+import { LOOK, turnBetween, type Turn } from './upright';
 import { Unfit, fileSource, prepareVideo } from './mp4file';
 
 /** How a broadcast is getting on: pieces that have gone out, and pieces still waiting to. */
@@ -56,6 +57,68 @@ const onTurn = (then: () => void) => {
     screen.orientation?.removeEventListener?.('change', then);
   };
 };
+
+/** A small square of greys of what a video is showing now, or nothing when it is showing nothing or cannot be read. */
+function greyOf(v: HTMLVideoElement): Uint8Array | null {
+  if (!v.videoWidth) return null;
+  try {
+    const c = document.createElement('canvas');
+    c.width = c.height = LOOK;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (!g) return null;
+    g.drawImage(v, 0, 0, LOOK, LOOK);
+    const px = g.getImageData(0, 0, LOOK, LOOK).data;
+    const out = new Uint8Array(LOOK * LOOK);
+    for (let i = 0; i < out.length; i++) out[i] = (px[i * 4] * 2 + px[i * 4 + 1] * 5 + px[i * 4 + 2]) >> 3;
+    return out;
+  } catch {
+    return null;
+  }
+}
+/** The first picture of a recording, from its opening part and first fragment, as a small square of greys. Nothing when it cannot be played here in a moment. */
+function firstPicture(init: Uint8Array, frag: Uint8Array, type: string): Promise<Uint8Array | null> {
+  return new Promise((done) => {
+    const v = document.createElement('video');
+    v.muted = true;
+    v.playsInline = true;
+    v.preload = 'auto';
+    v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+    document.body.appendChild(v);
+    const url = URL.createObjectURL(new Blob([init as BlobPart, frag as BlobPart], { type }));
+    let over = false;
+    const end = (out: Uint8Array | null) => {
+      if (over) return;
+      over = true;
+      window.clearTimeout(timer);
+      v.pause();
+      v.removeAttribute('src');
+      v.load();
+      v.remove();
+      URL.revokeObjectURL(url);
+      done(out);
+    };
+    const timer = window.setTimeout(() => end(null), 2500);
+    const grab = () => end(greyOf(v));
+    v.onerror = () => end(null);
+    const framed = v as HTMLVideoElement & { requestVideoFrameCallback?: (then: () => void) => number };
+    if (framed.requestVideoFrameCallback) framed.requestVideoFrameCallback(grab);
+    else v.ontimeupdate = () => v.currentTime > 0 && grab();
+    v.src = url;
+    v.play().catch(() => {});
+  });
+}
+/**
+ * How far an iPhone or iPad's back camera records its picture turned from the way the device is held, where
+ * that could not be seen by looking: its sensor lies as the device does when held on its side with the camera
+ * end to the left. Nothing for any other device or camera, and nothing where the shape of the recording does
+ * not bear it out (`swapped`: the recording is tall where the picture seen is wide, or the other way about).
+ */
+function sensorTurn(camera: MediaStream | null, swapped: boolean): Turn {
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (!apple || camera?.getVideoTracks()[0]?.getSettings().facingMode !== 'environment') return 0;
+  const want = ((((90 - turnedTo()) % 360) + 360) % 360) as Turn;
+  return (want % 180 !== 0) === swapped ? want : 0;
+}
 
 export interface Broadcaster {
   start: () => void;
@@ -516,19 +579,50 @@ export function openBroadcast(camera: () => MediaStream | null, type: string, qu
       return false;
     }
     const cut = cutter();
+    // What the broadcaster is shown as this recorder begins, taken as soon as the eye has a picture: the recording is held against it.
+    const seen = { grey: null as Uint8Array | null, tall: false, tries: 0 };
+    const look = () => {
+      seen.grey = greyOf(eye);
+      seen.tall = eye.videoHeight > eye.videoWidth;
+      if (!seen.grey && (seen.tries += 1) < 12) window.setTimeout(look, 100);
+    };
+    look();
+    // The opening part waits for the first fragment after it, so that a picture can be had out of the two.
+    let opening: Uint8Array | null = null;
+    /**
+     * The opening part, saying which way up its picture goes where the recorder left that out. The first picture of
+     * the recording is held against what the broadcaster was shown, and the turn that makes them match is written in.
+     */
+    const upright = async (init: Uint8Array, frag: Uint8Array) => {
+      const shape = shapeOf(init);
+      // It says it is turned already, or cannot be read: left as it is.
+      if (!shape.startsWith('0')) return init;
+      let turn: Turn | null = null;
+      const raw = seen.grey && (await firstPicture(init, frag, mp4));
+      if (raw && seen.grey) {
+        const m = turnBetween(raw, seen.grey);
+        if (m.sure) turn = m.turn;
+      }
+      if (turn === null) turn = sensorTurn(m, shape.endsWith('tall') !== seen.tall && !!seen.grey);
+      return turn ? turnedInit(init, turn) : init;
+    };
     rec.ondataavailable = (e) => {
       st.reading = st.reading.then(async () => {
         for (const c of cut(new Uint8Array(await e.data.arrayBuffer()))) {
           if (c.kind === 'unfit') known(false);
           else if (c.kind === 'init') {
-            const part = new Blob([c.bytes as BlobPart], { type: mp4 });
             st.track = videoTrack(c.bytes);
-            if (st.out) {
-              kept?.push([part]);
-              st.out.init(part);
-            } else st.first = part;
-            known(true);
+            opening = c.bytes;
           } else {
+            if (opening) {
+              const part = new Blob([(await upright(opening, c.bytes)) as BlobPart], { type: mp4 });
+              opening = null;
+              if (st.out) {
+                kept?.push([part]);
+                st.out.init(part);
+              } else st.first = part;
+              known(true);
+            }
             kept?.at(-1)?.push(new Blob([c.bytes as BlobPart]));
             st.made += framesIn(c.bytes, st.track);
             st.parts.push(c.bytes);

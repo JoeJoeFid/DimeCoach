@@ -5,7 +5,7 @@ import { Done } from '../components/toasts';
 import NextUpBoard from '../components/NextUpBoard';
 import MonthGrid from '../components/MonthGrid';
 import { SCHEDULE_ICONS, ScheduleIcon, ScheduleShell, type ScheduleViewMode } from '../components/ScheduleShell';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { SharedPlay } from '../api';
 import Chat, { useChatUnread } from '../components/Chat';
@@ -201,6 +201,13 @@ const PREVIEW_AS: [FamilyKind, string][] = [
   ['friend', 'Friend'],
 ];
 /** A part of the page that is each person's own, and so has nothing to show in a preview. */
+/** The sign for broadcasting: a dot with waves going out from it. */
+const CastIcon = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM8.100 15.900a5.500 5.500 0 0 1 0-7.800M15.900 8.100a5.500 5.500 0 0 1 0 7.800M5.300 18.700a9.500 9.500 0 0 1 0-13.400M18.700 5.300a9.500 9.500 0 0 1 0 13.400" />
+  </svg>
+);
+
 function NotInPreview({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="empty">
@@ -613,6 +620,12 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
   const openChat = (chatId: number) => go('chat', chatId ? { chat: String(chatId) } : {});
   const today = todayISO();
   const liveNow = !!data.video.live || !!data.live_game;
+  // For someone who may broadcast: today's game, there to start from wherever the page talks about broadcasting.
+  const mayCast = !!data.video.broadcast && !preview;
+  const gameToday = mayCast ? data.schedule.find((d) => castable(d, today) && d.date === today) : undefined;
+  const castGame = (day: FamilyDay) => go('video', { mode: 'video', cast: day.key });
+  // The game being broadcast, when it was started from a game: the video is filed under it, and the broadcast screen names it.
+  const castDay = mayCast ? data.schedule.find((d) => d.key === params.get('cast')) : undefined;
   // Drawn in two places: in its usual one, and above the schedule, where a tablet or phone shows it while something is live.
   const liveCard = (hasVideo || hasPlays) && (
             <section className={`card cx-card fam-now ${data.video.live || data.live_game ? 'on' : ''}`} aria-label="Broadcast">
@@ -621,11 +634,17 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
                 <BroadcastQuiet title="Nothing is live right now." court={broadcastScene(team.sport_label || team.sport)}>
                   <span className="muted small">A game's video or play by play shows here the moment it starts.</span>
                   {/* Someone who may send a game's video starts from here. */}
-                  {data.video.broadcast && (
-                    <button type="button" className="btn small" onClick={() => go('video', { mode: 'video' })}>
-                      Broadcast a game
-                    </button>
-                  )}
+                  {data.video.broadcast &&
+                    (gameToday ? (
+                      <button type="button" className="btn cast-btn" onClick={() => castGame(gameToday)}>
+                        <CastIcon />
+                        Broadcast {gameToday.title}
+                      </button>
+                    ) : (
+                      <button type="button" className="btn small" onClick={() => go('video', { mode: 'video' })}>
+                        Broadcast a game
+                      </button>
+                    ))}
                 </BroadcastQuiet>
               ) : (
                 <ul className="fam-now-list">
@@ -661,6 +680,7 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
             );
 
   return framed(
+    <CastGame.Provider value={mayCast ? castGame : null}>
     <div className="page cx fam">
       {/* The heading a coach's pages have: the logo, the sport's ball, the team's name, its season and its record. */}
       <div className="page-head fam-head">
@@ -779,7 +799,16 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
                   </button>
                 </div>
               )}
-              {mode === 'plays' ? <LivePlays teamId={id} teamName={team.name} /> : preview ? <NotInPreview title="Game video">{data.video.broadcast ? 'A game’s video plays here while it is being broadcast, and this person can broadcast one themselves.' : 'A game’s video plays here while it is being broadcast.'} It is left out of the preview.</NotInPreview> : <GameVideo teamId={team.id} />}
+              {mode === 'plays' ? <LivePlays teamId={id} teamName={team.name} /> : preview ? <NotInPreview title="Game video">{data.video.broadcast ? 'A game’s video plays here while it is being broadcast, and this person can broadcast one themselves.' : 'A game’s video plays here while it is being broadcast.'} It is left out of the preview.</NotInPreview> : (
+                <GameVideo
+                  teamId={team.id}
+                  planId={castDay?.key.startsWith('p') ? Number(castDay.key.slice(1)) : undefined}
+                  title={(castDay ?? gameToday)?.title}
+                  when={castDay ?? gameToday ? whenOf((castDay ?? gameToday)!, today) : undefined}
+                  cast={!!castDay}
+                  onCastEnd={() => go('video', { mode: 'video' })}
+                />
+              )}
             </>
           );
         })()}
@@ -827,7 +856,8 @@ export function FamilyTeamPage({ frame }: { /** Present for an account that only
           </section>
         </div>
       )}
-    </div>,
+    </div>
+    </CastGame.Provider>,
     team,
     tabs,
     tab,
@@ -1073,10 +1103,27 @@ function DayPeek({ day, at }: { day: FamilyDay; at: { left: number; right: numbe
 /** A practice or game opened: everything the coach lets this person see about it. */
 /** "Final 42–38", or "Live · Q2 · 20–18" while a game is being scored. '' for anything without a score. */
 const scoreText = (d: FamilyDay) => (d.score ? `${d.score.status === 'final' ? 'Final' : `Live · ${partName(scoringOfCode(d.score.sport), d.score.period, d.score.halves)}`} · ${d.score.us}–${d.score.them}` : '');
+/**
+ * Broadcasting a game from its box of details, for someone the coaches have let broadcast. Nothing for
+ * anyone else. A game with a plan can be started any day from today on. One that is only on the
+ * calendar is filed by its date, so it can only be started on its own day.
+ */
+const CastGame = createContext<((day: FamilyDay) => void) | null>(null);
+const castable = (day: FamilyDay, today: string) => day.kind === 'game' && !(day.score?.status === 'final') && (day.key.startsWith('p') ? day.date >= today : day.date === today);
+/** When a game is, in a few words. */
+const whenOf = (day: FamilyDay, today: string) => [day.date === today ? 'Today' : fmtDateShort(day.date), day.start_time && fmtClock(parseClock(day.start_time)), day.location].filter(Boolean).join(' · ');
+
 function DayDetails({ day, onClose }: { day: FamilyDay; onClose: () => void }) {
+  const castGame = useContext(CastGame);
   return (
     <Modal title={day.title} onClose={onClose}>
       <div className="fam-details">
+        {castGame && castable(day, todayISO()) && (
+          <button type="button" className="btn cast-btn fam-cast" onClick={() => (onClose(), castGame(day))}>
+            <CastIcon />
+            Broadcast this game
+          </button>
+        )}
         <p className="fam-details-kind">
           <span className={`kind ${day.kind === 'other' ? '' : day.kind}`}>{KIND_WORD[day.kind]}</span>
           <strong>{new Date(`${day.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</strong>
@@ -1185,6 +1232,7 @@ function useDayPeek() {
 /** The top of the page: what is next and the schedule beside it, as on a coach's dashboard, with each thing opened to be read. */
 function HomeBoard({ days, today, sport, onFull }: { days: FamilyDay[]; today: string; sport: string; onFull: () => void }) {
   const { on, drawn } = useDayPeek();
+  const castGame = useContext(CastGame);
   const sorted = [...days].sort((a, b) => a.date.localeCompare(b.date) || (a.start_time || '').localeCompare(b.start_time || ''));
   return (
     <>
@@ -1196,9 +1244,18 @@ function HomeBoard({ days, today, sport, onFull }: { days: FamilyDay[]; today: s
         state={(e) => (e.src.score ? <span className={`fam-score-pill ${e.src.score.status}`}>{scoreText(e.src)}</span> : null)}
         note={(e) => e.src.summary && <div className="muted small">{plural(e.src.summary.items.length, 'part')}</div>}
         actions={(e) => (
-          <button type="button" className="btn primary" onClick={on(e.src).onClick}>
-            View details
-          </button>
+          <>
+            <button type="button" className="btn primary" onClick={on(e.src).onClick}>
+              View details
+            </button>
+            {/* For someone who may broadcast: straight to this game's broadcast. */}
+            {castGame && castable(e.src, today) && (
+              <button type="button" className="btn cast-btn" onClick={() => castGame(e.src)}>
+                <CastIcon />
+                Broadcast
+              </button>
+            )}
+          </>
         )}
         way={(e) => ({ onClick: on(e.src).onClick, title: 'See the details' })}
         fullSchedule={{ onClick: onFull }}

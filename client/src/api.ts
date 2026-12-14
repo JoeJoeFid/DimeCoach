@@ -45,7 +45,8 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
     } catch {
       /* keep the generic message */
     }
-    throw new Error(msg);
+    // What the server answered goes with it, for a caller that must tell "no" from "could not be reached".
+    throw Object.assign(new Error(msg), { status: res.status });
   }
   if (method !== 'GET')
     for (const fn of writeHeard) {

@@ -45,12 +45,14 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
   }, [team.id, plans]);
   // The games that have saved video, by their plan: marked on their lines.
   const [filmed, setFilmed] = useState<Set<number>>(new Set());
+  /** Whether this person may broadcast the team's games: the big card of a game then has a button for it. */
+  const [mayBroadcast, setMayBroadcast] = useState(false);
   useEffect(() => {
     let alive = true;
     api
       .streams(team.id)
-      .then((r) => alive && setFilmed(new Set(r.saved.map((s) => s.plan_id).filter((n): n is number => !!n))))
-      .catch(() => alive && setFilmed(new Set()));
+      .then((r) => alive && (setFilmed(new Set(r.saved.map((s) => s.plan_id).filter((n): n is number => !!n))), setMayBroadcast(r.can.broadcast)))
+      .catch(() => alive && (setFilmed(new Set()), setMayBroadcast(false)));
     return () => {
       alive = false;
     };
@@ -108,10 +110,12 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
   const nothing = read && entries.length === 0;
   useEffect(() => onEmpty?.(nothing), [nothing]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const planEvent = async (e: Entry) => {
+  /** Opens the thing's plan, making it first for something that so far is only on the calendar. `video` goes straight to a game's broadcast. */
+  const planEvent = async (e: Entry, video = false) => {
     try {
-      const p = await api.createPlan({ team_id: team.id, kind: 'practice', title: e.kind === 'game' ? e.title : 'Practice', is_game: e.kind === 'game', date: e.date, start_time: e.time || undefined, location: e.location, event_id: e.event?.id });
-      navigate(`/plans/${p.id}`, { state: { fresh: true } });
+      const p = e.plan ?? (await api.createPlan({ team_id: team.id, kind: 'practice', title: e.kind === 'game' ? e.title : 'Practice', is_game: e.kind === 'game', date: e.date, start_time: e.time || undefined, location: e.location, event_id: e.event?.id }));
+      if (video) navigate(`/plans/${p.id}?view=broadcast`);
+      else navigate(`/plans/${p.id}`, { state: { fresh: true } });
     } catch (err) {
       setError((err as Error).message);
     }
@@ -171,8 +175,9 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
             </div>
           );
         }}
-        actions={(e) =>
-          e.src.plan ? (
+        actions={(e) => (
+          <>
+            {e.src.plan ? (
             <>
               <Link className="btn primary" to={`/plans/${e.src.plan.id}`}>
                 {e.src.plan.is_game ? 'Open game plan' : 'Open practice'}
@@ -186,8 +191,17 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
             <button className="btn primary" onClick={() => planEvent(e.src)}>
               {e.kind === 'game' ? 'Plan this game' : e.kind === 'practice' ? 'Plan this practice' : 'Plan this event'}
             </button>
-          )
-        }
+            )}
+            {/* A game still to come, for someone who may broadcast it: straight to its video. */}
+            {mayBroadcast && e.kind === 'game' && e.src.date >= today && (
+              <button type="button" className="btn tl-cast" title="Broadcast this game" aria-label="Broadcast this game" onClick={() => planEvent(e.src, true)}>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3.500 7.500h11v9h-11ZM14.500 10.500l6-3v9l-6-3" />
+                </svg>
+              </button>
+            )}
+          </>
+        )}
         way={(e) => (e.src.plan ? { to: `/plans/${e.src.plan.id}`, title: e.kind === 'game' ? 'Open this game' : e.kind === 'practice' ? 'Open this practice' : 'Open this plan' } : { onClick: () => planEvent(e.src), title: `Plan this ${e.kind === 'game' ? 'game' : e.kind === 'practice' ? 'practice' : 'event'}` })}
         fullSchedule={{ to: '/practices' }}
       />

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cutter, framesIn, holds, shapeOf, videoTrack } from './mp4boxes.ts';
+import { cutter, framesIn, holds, shapeOf, turnedInit, videoTrack } from './mp4boxes.ts';
+import { turnBetween, turnGrey } from './upright.ts';
 
 /** A box: its length, its name, and what is in it. */
 const box = (name, ...inside) => {
@@ -133,4 +134,30 @@ test('which way up a recording is shown is read from its opening part', () => {
   assert.equal(shapeOf(init([0, -1, 1, 0], 640, 360)), '270tall');
   assert.equal(shapeOf(init([1, 0, 0, 1], 1280, 720)), shapeOf(init([1, 0, 0, 1], 640, 360)), 'a change of quality is the same shape');
   assert.equal(shapeOf(box('ftyp', 20)), '');
+  // Writing a turn into an opening part that has none, and reading it back.
+  const flat = init([1, 0, 0, 1], 640, 360);
+  assert.equal(shapeOf(turnedInit(flat, 180)), '180wide');
+  assert.equal(shapeOf(turnedInit(flat, 90)), '90tall');
+  assert.equal(shapeOf(turnedInit(flat, 270)), '270tall');
+  assert.equal(shapeOf(turnedInit(turnedInit(flat, 180), 0)), '0wide');
+  assert.equal(turnedInit(flat, 180).length, flat.length);
+  assert.equal(shapeOf(flat), '0wide', 'the one handed in is not changed');
+  assert.equal(videoTrack(turnedInit(flat, 90)), 2);
+});
+
+test('which way up a recording is, found by holding it against what was seen', () => {
+  const n = 24;
+  // A picture with a top and a side to it: light above, a dark block low on the left.
+  const seen = Float32Array.from({ length: n * n }, (_, i) => {
+    const [x, y] = [i % n, Math.floor(i / n)];
+    return 200 - y * 5 - (x < 8 && y > 14 ? 90 : 0) + ((x * 7 + y * 3) % 5);
+  });
+  for (const turn of [0, 90, 180, 270]) {
+    // The recording is what was seen, turned back the other way.
+    const raw = turnGrey(seen, n, (360 - turn) % 360);
+    assert.deepEqual(turnBetween(raw, seen, n), { turn, sure: true });
+  }
+  assert.equal(turnBetween(new Float32Array(n * n).fill(90), seen, n).sure, false, 'a blank picture says nothing');
+  const other = Float32Array.from({ length: n * n }, (_, i) => ((i * 37) % 101) * 2);
+  assert.equal(turnBetween(other, seen, n).sure, false, 'nor does a picture of something else');
 });

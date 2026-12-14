@@ -32812,3 +32812,105 @@ a.has-video:hover {
   border-color: var(--accent-edge);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
+
+/* The big schedule card of a game: the button that goes straight to broadcasting it. */
+.btn.tl-cast {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+/* Broadcasting stands apart from everything else on a game: red, the colour of being on air. */
+:root {
+  --cast: #d92d20;
+  --cast-ink: #fff;
+}
+.toptabs button[data-tab='broadcast'] {
+  margin-left: 6px;
+  background: color-mix(in srgb, var(--cast) 13%, transparent);
+  color: var(--cast);
+  font-weight: 700;
+}
+:root[data-theme='dark'] .toptabs button[data-tab='broadcast']:not(.on) {
+  color: #ff8a80;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .toptabs button[data-tab='broadcast']:not(.on) {
+    color: #ff8a80;
+  }
+}
+.toptabs button[data-tab='broadcast']::before {
+  content: none;
+}
+.toptabs button[data-tab='broadcast']:hover:not(.on) {
+  background: color-mix(in srgb, var(--cast) 22%, transparent);
+}
+.toptabs button[data-tab='broadcast'].on {
+  background: var(--cast);
+  color: var(--cast-ink);
+}
+.btn.cast-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-color: var(--cast);
+  background: var(--cast);
+  color: var(--cast-ink);
+  font-weight: 700;
+}
+.btn.cast-btn:hover {
+  background: color-mix(in srgb, var(--cast) 86%, #000);
+}
+.fam-cast {
+  width: 100%;
+  min-height: 48px;
+  margin-bottom: 14px;
+  font-size: 1.02rem;
+}
+/* On the broadcast screen: which game it is. */
+.gv-cast-what {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+.gv-cast-what > span:last-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.gv-cast-what strong {
+  font-size: 1.15rem;
+  line-height: 1.2;
+}
+.gv-cast-say {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted, inherit);
+}
+.gv-cast-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--cast);
+}
+.gv-cast-what.live .gv-cast-dot {
+  background: var(--cast);
+}
+.gv-cast-what.live .gv-cast-say {
+  color: var(--cast);
+}
+
+/* On the big schedule card too, whatever the card does to its other buttons. */
+.timeline .tl-card .tl-actions .btn.cast-btn,
+.timeline .tl-card.hoops .tl-actions .btn.cast-btn {
+  border-color: var(--cast);
+  background: var(--cast);
+  color: var(--cast-ink);
+}
