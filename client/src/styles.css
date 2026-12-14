@@ -32914,3 +32914,135 @@ a.has-video:hover {
   background: var(--cast);
   color: var(--cast-ink);
 }
+
+/* On the big schedule card: a button that is its sign alone. */
+.timeline .tl-card .tl-actions .btn.tl-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: 13px;
+  padding-right: 13px;
+}
+
+/* "Plan this practice", "Plan this game" and "Plan this event" on the big schedule card: white words. */
+.timeline .tl-card .tl-actions .btn.primary.tl-plan,
+.timeline .tl-card .tl-actions .btn.primary.tl-plan:hover {
+  color: #fff;
+}
+
+/* ---------- Stats: two rows of tabs. The top row is plain words, the chosen one a tab; under Shooting, the tab opens onto a bar of its own choices. ---------- */
+:root {
+  --tier: #6c5ce7;
+  --tier-line: color-mix(in srgb, var(--tier) 62%, var(--line-strong));
+  --tier-bg: color-mix(in srgb, var(--tier) 9%, var(--surface));
+  --tier-on: color-mix(in srgb, var(--tier) 16%, var(--surface));
+}
+.st-show.st-tabs {
+  position: relative;
+  z-index: 1;
+  display: block;
+  margin-bottom: 12px;
+  border-bottom: 1.5px solid var(--tier-line);
+}
+/* With the second row under it, that row's own edge is the line, and the tab sits over it. */
+.st-show.st-tabs.tiered {
+  margin-bottom: -1.5px;
+  border-bottom: none;
+}
+.st-tabs-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 0 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.st-tabs-row::-webkit-scrollbar {
+  display: none;
+}
+.st-tabs-row button {
+  flex: none;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 1.5px solid transparent;
+  border-bottom: none;
+  border-radius: 14px 14px 0 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 1.02rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.st-tabs-row button:hover:not(.on) {
+  color: var(--ink);
+}
+.st-tabs-row button.on {
+  border-color: var(--tier-line);
+  background: var(--tier-bg);
+  color: var(--ink);
+  font-weight: 700;
+}
+.st-tabs:not(.tiered) .st-tabs-row button.on {
+  background: var(--bg);
+  margin-bottom: -1.5px;
+  padding-bottom: 1.5px;
+}
+.st-tier {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--tier-line);
+  border-radius: 16px;
+  background: var(--tier-bg);
+}
+.st-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-right: auto;
+}
+.st-sub button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1.5px solid transparent;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.st-sub button:hover:not(.on) {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--tier) 8%, transparent);
+}
+.st-sub button.on {
+  border-color: var(--tier-line);
+  background: var(--tier-on);
+  color: var(--ink);
+  font-weight: 700;
+}
+.st-tier .shot-game {
+  width: auto;
+}
+@media (max-width: 640px) {
+  .st-tabs-row {
+    padding: 0 4px;
+  }
+  .st-tabs-row button {
+    min-height: 44px;
+    padding: 0 13px;
+    font-size: 0.95rem;
+  }
+  .st-tier {
+    padding: 10px;
+  }
+  .st-sub button {
+    min-height: 40px;
+    padding: 0 11px;
+  }
+}

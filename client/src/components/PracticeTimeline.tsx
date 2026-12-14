@@ -133,6 +133,8 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
   // Whether there is a usable plan behind this entry. Shown as a badge so a gap is hard to miss.
   const planState = (e: Entry) => {
     const ready = !!e.plan && planFilled(e.plan);
+    // A game is a game whether or not anything has been written for it: an empty game plan is not a gap to point at.
+    if (!ready && e.plan && e.kind === 'game') return null;
     return (
       <span className={`plan-state ${ready ? 'ready' : 'missing'}`}>
         <span aria-hidden="true">{ready ? '✓' : '!'}</span>
@@ -183,22 +185,23 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
                 {e.src.plan.is_game ? 'Open game plan' : 'Open practice'}
               </Link>
               <SchedulePreview plan={e.src.plan} />
-              <Link className="btn" to={`/plans/${e.src.plan.id}/print`}>
-                Print
+              <Link className="btn tl-ico" to={`/plans/${e.src.plan.id}/print`} title="Print" aria-label="Print">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2M7 14h10v6H7Z" />
+                </svg>
               </Link>
             </>
           ) : (
-            <button className="btn primary" onClick={() => planEvent(e.src)}>
+            <button className="btn primary tl-plan" onClick={() => planEvent(e.src)}>
               {e.kind === 'game' ? 'Plan this game' : e.kind === 'practice' ? 'Plan this practice' : 'Plan this event'}
             </button>
             )}
             {/* A game still to come, for someone who may broadcast it: straight to its video. */}
             {mayBroadcast && e.kind === 'game' && e.src.date >= today && (
-              <button type="button" className="btn cast-btn" title="Broadcast this game" onClick={() => planEvent(e.src, true)}>
+              <button type="button" className="btn cast-btn tl-ico" title="Broadcast this game" aria-label="Broadcast this game" onClick={() => planEvent(e.src, true)}>
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM8.100 15.900a5.500 5.500 0 0 1 0-7.800M15.900 8.100a5.500 5.500 0 0 1 0 7.800M5.300 18.700a9.500 9.500 0 0 1 0-13.400M18.700 5.300a9.500 9.500 0 0 1 0 13.400" />
                 </svg>
-                Broadcast
               </button>
             )}
           </>

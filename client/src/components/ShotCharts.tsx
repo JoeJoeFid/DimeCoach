@@ -514,10 +514,10 @@ export default function ShotCharts({ games, picked, nameOf, teamName, teamId, fl
       </g>,
     ]);
   return (
-    <div className="card shot-card">
-      {/* Which chart, which game and whose shots: all inside the box they change. */}
-      <div className="shot-bar">
-        <div className="seg shot-views" role="group" aria-label="Which shooting chart">
+    <>
+      {/* Which chart, which game and whose shots: the second row of the page's tabs, joined to the Shooting tab above it. */}
+      <div className="st-tier">
+        <div className="st-sub shot-views" role="group" aria-label="Which shooting chart">
           {views.map(([id, label, color, art]) => (
             <button key={id} type="button" className={now === id ? 'on' : ''} aria-pressed={now === id} onClick={() => setView(id)}>
               <svg className={color} viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.100" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -548,6 +548,7 @@ export default function ShotCharts({ games, picked, nameOf, teamName, teamId, fl
           </select>
         )}
       </div>
+      <div className="card shot-card">
       {now === 'volume' ? (
         <>
           <h2>
@@ -573,6 +574,7 @@ export default function ShotCharts({ games, picked, nameOf, teamName, teamId, fl
           )}
         </>
       )}
-    </div>
+      </div>
+    </>
   );
 }

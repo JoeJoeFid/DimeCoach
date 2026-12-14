@@ -50,7 +50,7 @@ export function Peek({ entry, at, today }: { entry: ScheduleEntry; at: { left: n
     <div className="cal-peek" role="tooltip" ref={box} style={{ left, top, width }}>
       <div className="cal-peek-top">
         <span className={`kind ${entry.kind === 'game' ? 'game' : entry.kind === 'practice' ? 'practice' : ''}`}>{KIND_LABEL[entry.kind]}</span>
-        <span className={`cal-peek-state ${state}`}>{done && state === 'ready' ? 'Completed' : PLAN_STATE_LABEL[state]}</span>
+        {!(entry.kind === 'game' && state === 'empty') && <span className={`cal-peek-state ${state}`}>{done && state === 'ready' ? 'Completed' : PLAN_STATE_LABEL[state]}</span>}
       </div>
       <strong className="cal-peek-title">{plan ? plan.title || 'Practice' : entry.title}</strong>
       <p className="cal-peek-when">
@@ -125,7 +125,7 @@ export default function PlanCalendar({
     const time = e.time ? fmtClock(parseClock(e.time)) : '';
     const name = e.plan ? e.plan.title || 'Practice' : e.title;
     const cls = `cal-chip ${e.kind} ${done ? 'done' : ''} ${e.key === nextKey ? 'next' : ''} ${state === 'ready' ? '' : 'unplanned'}`;
-    const label = `${KIND_LABEL[e.kind]}: ${name}, ${fmtDateShort(e.date)}${time ? `, ${time}` : ''}. ${done && state === 'ready' ? 'Completed' : PLAN_STATE_LABEL[state]}.`;
+    const label = `${KIND_LABEL[e.kind]}: ${name}, ${fmtDateShort(e.date)}${time ? `, ${time}` : ''}.${e.kind === 'game' && state === 'empty' ? '' : ` ${done && state === 'ready' ? 'Completed' : PLAN_STATE_LABEL[state]}.`}`;
     const body = (
       <>
         {done && state === 'ready' && (

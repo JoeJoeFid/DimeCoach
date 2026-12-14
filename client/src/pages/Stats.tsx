@@ -526,8 +526,8 @@ export default function Stats() {
               {picker}
               <NotScored games={missing} cheer />
             </div>
-            <div className="st-show">
-              <div className="seg" role="group" aria-label="What to look at">
+            <div className={`st-show st-tabs ${show === 'shooting' ? 'tiered' : ''}`}>
+              <div className="st-tabs-row" role="group" aria-label="What to look at">
                 {(
                   [
                     ['table', 'Summary'],
