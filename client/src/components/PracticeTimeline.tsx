@@ -194,10 +194,11 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
             )}
             {/* A game still to come, for someone who may broadcast it: straight to its video. */}
             {mayBroadcast && e.kind === 'game' && e.src.date >= today && (
-              <button type="button" className="btn tl-cast" title="Broadcast this game" aria-label="Broadcast this game" onClick={() => planEvent(e.src, true)}>
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M3.500 7.500h11v9h-11ZM14.500 10.500l6-3v9l-6-3" />
+              <button type="button" className="btn cast-btn" title="Broadcast this game" onClick={() => planEvent(e.src, true)}>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM8.100 15.900a5.500 5.500 0 0 1 0-7.800M15.900 8.100a5.500 5.500 0 0 1 0 7.800M5.300 18.700a9.500 9.500 0 0 1 0-13.400M18.700 5.300a9.500 9.500 0 0 1 0 13.400" />
                 </svg>
+                Broadcast
               </button>
             )}
           </>

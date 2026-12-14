@@ -35,7 +35,9 @@ export function buildSchedule(plans: Plan[], events: ScheduleEvent[]): ScheduleE
     const planned =
       (ev.uid ? list.find((e) => e.plan?.event_uid === ev.uid && !e.event) : undefined) ||
       (byDay ? filledFirst.find((e) => e.plan && !e.plan.event_uid && e.date === ev.date && !e.event && (e.title === ev.title || e.title === ev.full_title)) : undefined) ||
-      (byDay && ev.kind !== 'game' ? filledFirst.find((e) => e.plan && !e.plan.event_uid && e.date === ev.date && !e.event) : undefined);
+      // Last, a practice on the calendar and an unnamed practice plan of the same day are one practice. Anything else the
+      // day holds (an event of another kind, a plan with a name of its own) is a thing of its own, and is shown as one.
+      (byDay && ev.kind === 'practice' ? filledFirst.find((e) => e.plan && !e.plan.event_uid && e.kind === 'practice' && e.title === 'Practice' && e.date === ev.date && !e.event) : undefined);
     if (planned) planned.event = ev;
     else list.push({ key: `e${ev.id}`, date: ev.date, time: ev.start_time, kind: ev.kind, title: ev.title, location: ev.location, event: ev });
   }
@@ -49,12 +51,14 @@ export function buildSchedule(plans: Plan[], events: ScheduleEvent[]): ScheduleE
 export const isStrayBlank = (e: ScheduleEntry, today: string) => !!e.plan && !planFilled(e.plan) && !e.event && e.date <= today;
 
 /**
- * Drops an empty plan when the same day already has another plan of the same kind at the same
- * time, so one practice never shows as two cards.
+ * Drops an empty plan that is plainly a second copy of another: the same day, kind, time and name,
+ * so one practice never shows as two cards. Two things that start together under different names
+ * are two things (two games at once, say), and both are shown, planned or not.
  */
 export function withoutDuplicateBlanks(entries: ScheduleEntry[]): ScheduleEntry[] {
+  const name = (e: ScheduleEntry) => e.title.trim().toLowerCase();
   // Two that each have a calendar event of their own are two things on the calendar, not one shown twice.
-  const twin = (a: ScheduleEntry, b: ScheduleEntry) => a !== b && !!b.plan && a.date === b.date && a.kind === b.kind && a.time === b.time && !(a.event && b.event);
+  const twin = (a: ScheduleEntry, b: ScheduleEntry) => a !== b && !!b.plan && a.date === b.date && a.kind === b.kind && a.time === b.time && name(a) === name(b) && !(a.event && b.event);
   return entries.filter((e, i) => {
     if (!e.plan || planFilled(e.plan)) return true;
     // Keep one of several blanks: the one linked to the calendar, else the first.

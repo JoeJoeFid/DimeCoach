@@ -580,7 +580,8 @@ function scheduleOf(team, can) {
     const planned =
       list.find((e) => e.uid && e.uid === ev.uid && !e.event) ||
       (byDay ? filledFirst.find((e) => !e.uid && e.date === ev.date && !e.event && (e.title === short || e.title === ev.title)) : undefined) ||
-      (byDay && ev.kind !== 'game' ? filledFirst.find((e) => !e.uid && e.date === ev.date && !e.event) : undefined);
+      // Last, a practice on the calendar and an unnamed practice plan of the same day are one practice. Anything else is a thing of its own.
+      (byDay && ev.kind === 'practice' ? filledFirst.find((e) => !e.uid && e.kind === 'practice' && e.title === 'Practice' && e.date === ev.date && !e.event) : undefined);
     if (planned) {
       planned.event = true;
       planned.alt = `e${ev.id}`;
