@@ -1,7 +1,7 @@
 // One timeline of a team's practices and calendar events, shared by the dashboard and the Practices page.
 import type { Plan, ScheduleEvent } from './types';
 import { gameHasContent } from './game';
-import { parseClock, schedule } from './util';
+import { fmtClock, parseClock, schedule } from './util';
 
 /** Whether a plan has anything in it. For a game that means its game plan; for a practice, its items. */
 export const planFilled = (p: Pick<Plan, 'items' | 'is_game' | 'game'>) => (p.items?.length ?? 0) > 0 || (!!p.is_game && gameHasContent(p.game));
@@ -55,9 +55,20 @@ function spanOf(e: ScheduleEntry) {
   if (!e.time || e.event?.gone || ['postponed', 'cancelled'].includes(e.event?.league?.status ?? '')) return null;
   const start = parseClock(e.time);
   const items = e.plan && !e.plan.is_game ? e.plan.items ?? [] : [];
-  const end = items.length > 0 ? Math.max(...schedule(e.time, items).map((s) => s.end)) : e.event?.end_time ? parseClock(e.event.end_time) : start;
+  // When a game ends is not known: team apps put down the same hour for every one, so two close together would look as if they ran into each other.
+  const end = e.kind === 'game' ? start : items.length > 0 ? Math.max(...schedule(e.time, items).map((s) => s.end)) : e.event?.end_time ? parseClock(e.event.end_time) : start;
   // With no end known, it is only known to be under way at its start.
   return { start, end: Math.max(end, start + 1) };
+}
+/** "Same time as Shooting (5:30)" for what starts together, and "Overlaps Practice (5:30 - 7:00)" for what only runs into it. */
+export function clashWords(e: ScheduleEntry, others: ScheduleEntry[]) {
+  const name = (o: ScheduleEntry) => {
+    const span = spanOf(o);
+    return `${o.title} (${fmtClock(parseClock(o.time))}${o.time !== e.time && span && span.end > span.start + 1 ? ` - ${fmtClock(span.end)}` : ''})`;
+  };
+  const same = others.filter((o) => o.time === e.time).map(name);
+  const part = others.filter((o) => o.time !== e.time).map(name);
+  return [same.length > 0 && `Same time as ${same.join(', ')}`, part.length > 0 && `Overlaps ${part.join(', ')}`].filter(Boolean).join('. ');
 }
 /** What each entry runs at the same time as, by its key. It is only pointed out: what to do about it is the coach's to say. */
 export function overlapsOf(entries: ScheduleEntry[]): Map<string, ScheduleEntry[]> {

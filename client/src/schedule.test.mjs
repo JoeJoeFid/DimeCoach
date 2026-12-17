@@ -13,7 +13,7 @@ registerHooks({
     }
   },
 });
-const { buildSchedule, overlapsOf } = await import('./schedule.ts');
+const { buildSchedule, clashWords, overlapsOf } = await import('./schedule.ts');
 
 let n = 0;
 const plan = (over = {}) => ({ id: ++n, title: 'Practice', date: '2026-12-19', start_time: '10:00', location: '', is_game: false, game: {}, items: [], event_uid: '', ...over });
@@ -67,4 +67,13 @@ test('things at the same time are pointed out', () => {
   const ev = event({ end_time: '11:30' });
   assert.deepEqual(clash([at('10:00', 60, { event_uid: ev.uid })], [ev]), [], 'never a plan and its own event');
   assert.deepEqual(clash([at('10:00', 60)], [event({ gone: true })]), [], 'nor one the calendar dropped');
+  // As GameChanger has them: every game is put down as an hour long.
+  const game = (start_time, end_time) => event({ kind: 'game', title: 'vs. ' + start_time, start_time, end_time });
+  assert.deepEqual(clash([], [game('15:40', '16:40'), game('16:30', '17:30')]), [], 'two games one after the other');
+  assert.deepEqual(clash([], [game('18:10', '19:10'), game('18:10', '19:10')]), ['18:10/18:10', '18:10/18:10'], 'two games at one time');
+  const list = buildSchedule([at('17:30', 90), at('17:30', 60, { title: 'Shooting' })], [game('18:00', '19:00')]);
+  const found = overlapsOf(list);
+  const words = (title) => clashWords(list.find((e) => e.title === title), found.get(list.find((e) => e.title === title).key));
+  assert.equal(words('Practice'), 'Same time as Shooting (5:30). Overlaps vs. 18:00 (6:00)');
+  assert.equal(words('vs. 18:00'), 'Overlaps Practice (5:30 - 7:00), Shooting (5:30 - 6:30)');
 });

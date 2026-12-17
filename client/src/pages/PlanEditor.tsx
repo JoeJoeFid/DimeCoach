@@ -8,8 +8,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { api, writesSoFar, newKey } from '../api';
 import { useApp } from '../App';
 import type { Drill, ImportDraft, Item, Plan, Play, Player, ScheduleEvent, Tag, Team } from '../types';
-import { buildSchedule, overlapsOf } from '../schedule';
-import { clashName } from '../components/PlanCalendar';
+import { buildSchedule, clashWords, overlapsOf } from '../schedule';
 import { blankItem, clean, fmtClock, fmtDateShort, parseClock, fmtDuration, hasTerms, htmlLines, htmlPreview, htmlText, isBlankHtml, isPlainHtml, linesHtml, searchSnippet, searchTerms, planMinutes, roomyScreen, schedule, slotGroups, slotLabel, type Slot } from '../util';
 import ItemBody from '../components/ItemBody';
 import RichText from '../components/RichText';
@@ -1176,11 +1175,17 @@ function ClashNote({ plan }: { plan: Plan }) {
       alive = false;
     };
   }, [plan.id, plan.team_id, plan.date]);
-  const clash = useMemo(() => others && overlapsOf(buildSchedule([plan, ...others.plans.filter((p) => p.id !== plan.id)], others.events)).get(`p${plan.id}`), [others, plan]);
-  if (!clash) return null;
+  const words = useMemo(() => {
+    if (!others) return '';
+    const entries = buildSchedule([plan, ...others.plans.filter((p) => p.id !== plan.id)], others.events);
+    const key = `p${plan.id}`;
+    const clash = overlapsOf(entries).get(key);
+    return clash ? clashWords(entries.find((e) => e.key === key)!, clash) : '';
+  }, [others, plan]);
+  if (!words) return null;
   return (
     <p className="banner warn" role="status">
-      Same time as {clash.map(clashName).join(', ')} on {fmtDateShort(plan.date)}. Both stay on the schedule.
+      {words} on {fmtDateShort(plan.date)}. Both stay on the schedule.
     </p>
   );
 }

@@ -6,12 +6,12 @@ import { AwaySide, awayOn, awaySpan } from '../components/Away';
 import { useApp } from '../App';
 import type { Plan, PlanKind, PlanSummary, ScheduleEvent } from '../types';
 import { fmtClock, fmtDateShort, fmtDuration, fmtSynced, parseClock, planMinutes, todayISO } from '../util';
-import { buildSchedule, keepsEvent, overlapsOf, nextEntry, planStateOf, type ScheduleEntry } from '../schedule';
+import { buildSchedule, clashWords, keepsEvent, overlapsOf, nextEntry, planStateOf, type ScheduleEntry } from '../schedule';
 import { Modal, MoreMenu, type MenuItem } from '../components/bits';
 import CalendarSubscribe from '../components/CalendarSubscribe';
 import { confirmDialog } from '../components/dialogs';
 import { deleteLater, useCompletedDeletes, usePendingDeletes } from '../components/toasts';
-import PlanCalendar, { clashName, Peek } from '../components/PlanCalendar';
+import PlanCalendar, { Peek } from '../components/PlanCalendar';
 import { ScheduleShell } from '../components/ScheduleShell';
 import { HomeworkCards } from '../components/Browsers';
 import { CommunityPicker, ShareDialog } from '../components/community';
@@ -297,7 +297,10 @@ export default function Plans({ kind }: { kind: PlanKind }) {
     const when = p
       ? kind === 'practice'
         ? p.start_time
-          ? `${fmtClock(start)} - ${fmtClock(start + total)}`
+          ? // With nothing in it yet, there is no saying when it ends.
+            total > 0
+            ? `${fmtClock(start)} - ${fmtClock(start + total)}`
+            : fmtClock(start)
           : 'All day'
         : ''
       : !e.time
@@ -387,7 +390,7 @@ export default function Plans({ kind }: { kind: PlanKind }) {
           )}
           {clashes.has(e.key) && (
             <span className="ps-clash" title="Both stay on the schedule. Change the time of one, or leave them if that is what you want.">
-              Same time as {clashes.get(e.key)!.map(clashName).join(', ')}
+              {clashWords(e, clashes.get(e.key)!)}
             </span>
           )}
           <span className="ps-meta">
@@ -397,7 +400,7 @@ export default function Plans({ kind }: { kind: PlanKind }) {
                 {when}
               </span>
             )}
-            {p && kind === 'practice' && <span className="ps-dot">{fmtDuration(total)}</span>}
+            {p && kind === 'practice' && total > 0 && <span className="ps-dot">{fmtDuration(total)}</span>}
             {e.location && (
               <span className="ps-place">
                 <Icon d={icons.pin} />

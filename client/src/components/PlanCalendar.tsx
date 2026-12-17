@@ -1,14 +1,11 @@
 import { useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../App';
-import { KIND_LABEL, PLAN_STATE_LABEL, planStateOf, type ScheduleEntry } from '../schedule';
+import { clashWords, KIND_LABEL, PLAN_STATE_LABEL, planStateOf, type ScheduleEntry } from '../schedule';
 import { fmtClock, fmtDateShort, fmtDuration, parseClock, planMinutes, schedule } from '../util';
 import CategoryRows from './CategoryRows';
 import MonthGrid from './MonthGrid';
 
-
-/** Something that runs at the same time as another: its name and when it starts. */
-export const clashName = (e: ScheduleEntry) => `${e.title} (${fmtClock(parseClock(e.time))})`;
 
 const PEEK_WIDTH = 320;
 /** With the schedule on the left and the categories on the right. */
@@ -59,7 +56,7 @@ export function Peek({ entry, at, today, clash }: { entry: ScheduleEntry; /** Wh
       <p className="cal-peek-when">
         {[fmtDateShort(entry.date), start ? (end ? `${start} to ${end}` : start) : 'All day', total > 0 && fmtDuration(total)].filter(Boolean).join(' · ')}
       </p>
-      {clash && <p className="cal-peek-clash">Same time as {clash.map(clashName).join(', ')}</p>}
+      {clash && <p className="cal-peek-clash">{clashWords(entry, clash)}</p>}
       {location && <p className="cal-peek-where">{location}</p>}
       {entry.event?.notes && <p className="cal-peek-notes">{entry.event.notes}</p>}
       {items.length > 0 ? (
@@ -132,7 +129,7 @@ export default function PlanCalendar({
     const time = e.time ? fmtClock(parseClock(e.time)) : '';
     const name = e.plan ? e.plan.title || 'Practice' : e.title;
     const cls = `cal-chip ${e.kind} ${done ? 'done' : ''} ${e.key === nextKey ? 'next' : ''} ${state === 'ready' ? '' : 'unplanned'}`;
-    const label = `${KIND_LABEL[e.kind]}: ${name}, ${fmtDateShort(e.date)}${time ? `, ${time}` : ''}.${clashes.has(e.key) ? ` Same time as ${clashes.get(e.key)!.map(clashName).join(', ')}.` : ''}${e.kind === 'game' && state === 'empty' ? '' : ` ${done && state === 'ready' ? 'Completed' : PLAN_STATE_LABEL[state]}.`}`;
+    const label = `${KIND_LABEL[e.kind]}: ${name}, ${fmtDateShort(e.date)}${time ? `, ${time}` : ''}.${clashes.has(e.key) ? ` ${clashWords(e, clashes.get(e.key)!)}.` : ''}${e.kind === 'game' && state === 'empty' ? '' : ` ${done && state === 'ready' ? 'Completed' : PLAN_STATE_LABEL[state]}.`}`;
     const body = (
       <>
         {done && state === 'ready' && (

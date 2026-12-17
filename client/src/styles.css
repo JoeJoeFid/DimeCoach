@@ -33572,3 +33572,8 @@ a.has-video:hover {
 [data-theme='dark'] .ps-row:not(.next) .ps-clash {
   color: #fbbf24;
 }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .ps-row:not(.next) .ps-clash {
+    color: #fbbf24;
+  }
+}
