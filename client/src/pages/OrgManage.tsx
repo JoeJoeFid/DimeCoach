@@ -33,7 +33,7 @@ function JobIcon({ d }: { d: string }) {
   );
 }
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const pad = (n: number) => String(n).padStart(2, '0');
 const isoOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 /** How many games a day shows before the rest are counted. */
@@ -53,9 +53,9 @@ function SeasonCalendar({ games, today, picked, onPick }: { games: OrgGame[]; to
   };
   const first = new Date(year, month, 1);
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  // Whole weeks: leading days from last month and trailing days from the next fill the grid.
+  // Whole weeks, Monday to Sunday: leading days from last month and trailing days from the next fill the grid.
   const cells: { date: string; inMonth: boolean; day: number }[] = [];
-  for (let i = -first.getDay(); cells.length % 7 !== 0 || i < daysInMonth; i++) {
+  for (let i = -((first.getDay() + 6) % 7); cells.length % 7 !== 0 || i < daysInMonth; i++) {
     const d = new Date(year, month, 1 + i);
     cells.push({ date: isoOf(d), inMonth: d.getMonth() === month, day: d.getDate() });
   }

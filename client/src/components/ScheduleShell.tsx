@@ -51,12 +51,12 @@ export function ScheduleShell<E extends { key: string; date: string; kind: Sched
 }) {
   const [only, setOnly] = useState<Filter>('all');
   const shown = entries.map((e, i) => ({ e, i })).filter(({ e }) => only === 'all' || e.kind === only);
-  // A heading for each week, Sunday to Saturday.
+  // A heading for each week, Monday to Sunday.
   const weeks: { label: string; rows: typeof shown }[] = [];
   for (const item of shown) {
     const day = new Date(`${item.e.date}T12:00:00`);
     const from = new Date(day);
-    from.setDate(day.getDate() - day.getDay());
+    from.setDate(day.getDate() - ((day.getDay() + 6) % 7));
     const to = new Date(from);
     to.setDate(from.getDate() + 6);
     const short = (x: Date) => x.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });

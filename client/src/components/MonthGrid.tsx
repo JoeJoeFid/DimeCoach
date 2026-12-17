@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { fmtDateShort } from '../util';
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const pad = (n: number) => String(n).padStart(2, '0');
 const iso = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
 /** "2026-11-12" to the first of its month, as [year, month index]. */
@@ -48,9 +48,9 @@ export default function MonthGrid<E extends { key: string; date: string; kind: '
   };
   const first = new Date(year, month, 1);
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  // Whole weeks: leading days from last month and trailing days from the next fill the grid.
+  // Whole weeks, Monday to Sunday: leading days from last month and trailing days from the next fill the grid.
   const cells: { date: string; inMonth: boolean; day: number }[] = [];
-  for (let i = -first.getDay(); cells.length % 7 !== 0 || i < daysInMonth; i++) {
+  for (let i = -((first.getDay() + 6) % 7); cells.length % 7 !== 0 || i < daysInMonth; i++) {
     const d = new Date(year, month, 1 + i);
     cells.push({ date: iso(d.getFullYear(), d.getMonth(), d.getDate()), inMonth: d.getMonth() === month, day: d.getDate() });
   }
