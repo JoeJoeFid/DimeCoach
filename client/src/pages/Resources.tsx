@@ -15,6 +15,8 @@ import { ResourceBrowser } from '../components/Browsers';
 import { ShareItemDialog, SharedWithBox, useShareSummary } from '../components/ShareItem';
 import { confirmDialog } from '../components/dialogs';
 import { deleteLater, usePendingDeletes, Done } from '../components/toasts';
+import { UploadCards } from '../components/Uploads';
+import { startUpload, useUploads } from '../uploads';
 
 const MAX_VIDEO_MB = 250;
 const useLink = (u: Resource['uses'][number]) => (u.type === 'play' ? `/plays/${u.id}` : '/library');
@@ -48,7 +50,6 @@ export default function Resources() {
   // The box for adding one: first asking which kind, then, for a link, its name and address.
   const [adding, setAdding] = useState<false | 'pick' | 'link'>(false);
   const [draft, setDraft] = useState({ title: '', url: '' });
-  const [progress, setProgress] = useState<number | null>(null);
   const [viewing, setViewing] = useState<Resource | null>(null);
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState('');
@@ -97,20 +98,29 @@ export default function Resources() {
     }
     if (imageInput.current) imageInput.current.value = '';
   };
-  const addVideo = async (f: File | undefined) => {
-    if (!f) return;
-    if (f.size > MAX_VIDEO_MB * 1024 * 1024) setError(`That video is ${Math.round(f.size / 1024 / 1024)} MB. Use one under ${MAX_VIDEO_MB} MB, or add a link to it.`);
-    else {
-      setProgress(0);
-      try {
-        const { id } = await api.uploadVideo(f, setProgress);
-        await run(() => api.addResource({ kind: 'video', title: titleFromFile(f), file_id: id, team_id: team?.id }));
-      } catch (e) {
-        setError((e as Error).message);
-      }
-      setProgress(null);
-    }
+  // A video being uploaded carries on if this page is left, and is saved to the resources all the same.
+  const uploads = useUploads('resources', (e) => {
+    if (e.ok) {
+      setError('');
+      load();
+    } else setError(e.error);
+  });
+  const addVideo = (f: File | undefined) => {
     if (videoInput.current) videoInput.current.value = '';
+    if (!f) return;
+    if (f.size > MAX_VIDEO_MB * 1024 * 1024) return setError(`That video is ${Math.round(f.size / 1024 / 1024)} MB. Use one under ${MAX_VIDEO_MB} MB, or add a link to it.`);
+    setError('');
+    const title = titleFromFile(f);
+    const teamId = team?.id;
+    startUpload({
+      where: 'resources',
+      name: f.name,
+      work: async (w) => {
+        const { id } = await api.uploadVideo(f, (sent, of) => w.report({ sent, of }), w.signal);
+        await api.addResource({ kind: 'video', title, file_id: id, team_id: teamId });
+        return { note: 'The video was added to your resources.' };
+      },
+    });
   };
   const remove = async (r: Resource) => {
     const inUse = r.uses.length > 0;
@@ -188,14 +198,15 @@ export default function Resources() {
           <input ref={videoInput} type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" hidden onChange={(e) => addVideo(e.target.files?.[0])} />
           {/* The button adds one. The arrow beside it brings in a whole list of links. */}
           <div className="split-btn">
-            <button className="btn primary" disabled={progress !== null} onClick={() => setAdding('pick')}>
-              {progress !== null ? `Uploading ${Math.round(progress * 100)}%` : '+ Resource'}
+            <button className="btn primary" onClick={() => setAdding('pick')}>
+              + Resource
             </button>
             <MoreMenu caret label="More ways to add resources" items={[{ label: 'Import links', ai: true, tags: ['Excel', 'CSV', 'Word', 'PDF'], onSelect: () => setImporting(true) }]} />
           </div>
         </div>
       </div>
       {error && <p className="error">{error}</p>}
+      <UploadCards jobs={uploads} />
       <Done text={notice} clear={() => setNotice('')} />
       {importing && (
         <ResourceImport

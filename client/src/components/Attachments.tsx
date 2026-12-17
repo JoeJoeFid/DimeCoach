@@ -7,6 +7,11 @@ import { imageUrl, prepareImage } from './ItemImages';
 import { MAX_VIDEO_MB, normalizeUrl, videoUrl } from './ItemMedia';
 import { ResourcePicker, hostOf } from './ResourcePicker';
 import { Modal } from './bits';
+import { UploadCards } from './Uploads';
+import { startUpload, useUploads } from '../uploads';
+
+/** Each place things are being attached has a name of its own, so an upload knows whether the one it was begun from is still open. */
+let places = 0;
 
 interface Value {
   images: ItemImage[];
@@ -34,6 +39,14 @@ export default function Attachments({ images, videos, links, onChange }: Props) 
   // Uploads finish one after another; these keep each new file from overwriting the one before it.
   const latest = useRef<Value>({ images, videos, links });
   latest.current = { images, videos, links };
+  // A video carries on uploading if this is closed. With nothing left to attach it to, it is saved to the resources instead.
+  const [place] = useState(() => `attach:${++places}`);
+  const uploads = useUploads(place, (e) => {
+    if (!e.ok) return setError(e.error);
+    const id = e.result as number;
+    onChange({ videos: [...latest.current.videos, { id, caption: '' }] });
+    latest.current = { ...latest.current, videos: [...latest.current.videos, { id, caption: '' }] };
+  });
 
   const upload = async (files: File[]) => {
     const usable = files.filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/') || /\.(mov|mp4|webm)$/i.test(f.name));
@@ -49,10 +62,17 @@ export default function Attachments({ images, videos, links, onChange }: Props) 
         } else if (f.size > MAX_VIDEO_MB * 1024 * 1024) {
           setError(`${f.name} is ${Math.round(f.size / 1024 / 1024)} MB. Videos can be up to ${MAX_VIDEO_MB} MB. Add a link to it instead.`);
         } else {
-          setProgress('Uploading video 0%');
-          const { id } = await api.uploadVideo(f, (p) => setProgress(`Uploading video ${Math.round(p * 100)}%`));
-          onChange({ videos: [...latest.current.videos, { id, caption: '' }] });
-          latest.current = { ...latest.current, videos: [...latest.current.videos, { id, caption: '' }] };
+          // Not waited for: it goes on by itself, and is attached when it is done.
+          startUpload({
+            where: place,
+            name: f.name,
+            work: async (w) => {
+              const { id } = await api.uploadVideo(f, (sent, of) => w.report({ sent, of }), w.signal);
+              if (w.watched()) return { result: id };
+              await api.addResource({ kind: 'video', title: f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim(), file_id: id });
+              return { result: id, note: 'What it was being attached to is no longer open, so the video was saved to your resources. Attach it from there.' };
+            },
+          });
         }
       } catch (e) {
         setError((e as Error).message);
@@ -176,6 +196,7 @@ export default function Attachments({ images, videos, links, onChange }: Props) 
         </ul>
       )}
 
+      <UploadCards jobs={uploads} />
       {newLink ? (
         <form className="attach-new-link" onSubmit={addLink}>
           <input className="input" aria-label="New link name" placeholder="Name (optional)" value={newLink.label} onChange={(e) => setNewLink({ ...newLink, label: e.target.value })} />

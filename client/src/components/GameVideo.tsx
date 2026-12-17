@@ -6,12 +6,14 @@
 // server/streams.js.
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { api, type GameStream, type StreamList, type StreamPerson } from '../api';
-import { measureStreams, uploadSpeed, LIVE_BACK, PICKS, QUALITIES, RUNGS, STRAIN_PIECES, TEST_BYTES, TEST_MS, Stopped, strained, cannotJoin, autoStart, autoStep, autoTested, startAt, testFor, wantsTest, bringInVideo, cameraSize, joinedPlayer, openBroadcast, pieceBroadcaster, pieceFetcher, type Auto, type Bringing, type Broadcaster, type JoinedPlayer, type Quality } from '../video';
+import { measureStreams, uploadSpeed, LIVE_BACK, PICKS, QUALITIES, RUNGS, STRAIN_PIECES, TEST_BYTES, TEST_MS, strained, cannotJoin, autoStart, autoStep, autoTested, startAt, testFor, wantsTest, bringInVideo, cameraSize, joinedPlayer, openBroadcast, pieceBroadcaster, pieceFetcher, type Auto, type Broadcaster, type JoinedPlayer, type Quality } from '../video';
 import { BinIcon, Modal, PlayIcon } from './bits';
 import { confirmDialog } from './dialogs';
 import { confirmDeleteVideo } from './deleteVideo';
 import { BroadcastArt, BroadcastHead } from './cx';
 import UploadGauge from './UploadGauge';
+import { UploadCards } from './Uploads';
+import { startUpload, useUploads } from '../uploads';
 
 const mb = (bytes: number) => (bytes >= 1024 * 1024 * 1024 ? `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1024 / 1024))} MB`);
 const span = (secs: number) => {
@@ -1365,64 +1367,61 @@ function pictureOf(file: File): Promise<Blob | null> {
 
 /**
  * Brings a video file from this device in as a saved video of a game. The file is cut into
- * pieces here and sent a piece at a time, so the page has to stay open until it is done.
+ * pieces here and sent a piece at a time. It is an upload of the site's (uploads.ts), so it
+ * carries on when this page is left, for as long as the site stays open.
  */
 function BringIn({ teamId, planId, title, onDone }: { teamId: number; planId?: number; title: string; onDone: (note: string) => void }) {
   const input = useRef<HTMLInputElement>(null);
-  const [going, setGoing] = useState<(Bringing & { name: string }) | null>(null);
   const [error, setError] = useState('');
-  // What is under way: stopped, and the stream thrown away, when it is cancelled or the page is left.
-  const job = useRef<{ stop: boolean; id: number } | null>(null);
-  const giveUp = () => {
-    const j = job.current;
-    job.current = null;
-    if (!j) return;
-    j.stop = true;
-    if (j.id) api.endStream(j.id, false).catch(() => {});
-  };
-  useEffect(() => giveUp, []);
-  useEffect(() => {
-    if (!going) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [!!going]);
-  const bring = async (file: File) => {
-    const j = { stop: false, id: 0 };
-    job.current = j;
+  const where = `bring:${teamId}:${planId ?? 0}`;
+  const uploads = useUploads(where, (e) => {
+    if (e.ok) onDone(e.note);
+    else setError(e.error);
+  });
+  const bring = (file: File) => {
     setError('');
-    setGoing({ sent: 0, of: 0, name: file.name });
-    const picture = pictureOf(file);
-    try {
-      const today = new Date();
-      const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-      const stream = await bringInVideo(
-        file,
-        async (mime) => {
-          const r = await api.startStream({ team_id: teamId, plan_id: planId, title: title || (planId ? '' : file.name.replace(/\.[^.]+$/, '')), mime, date, layout: 'joined', upload: true });
-          j.id = r.stream.id;
-          // Cancelled while the server was being asked.
-          if (j.stop) api.endStream(j.id, false).catch(() => {});
-          return r;
-        },
-        (b) => !j.stop && setGoing({ ...b, name: file.name }),
-        () => j.stop,
-      );
-      const shot = await picture;
-      if (shot) await api.sendPoster(stream.id, shot);
-      const r = await api.endStream(stream.id, true, stream.seconds);
-      j.id = 0;
-      job.current = null;
-      setGoing(null);
-      const game = stream.game ? `${stream.game.title || 'this game'}${stream.game.date ? ` (${stream.game.date})` : ''}` : '';
-      onDone(r.saved ? `The video was added${game ? ` to ${game}` : ', not tied to a game'}. It is in the Filmroom too, where it can be cut into clips.` : 'The video could not be kept: saving video is not turned on for this team.');
-    } catch (e) {
-      if (job.current === j) giveUp();
-      setGoing(null);
-      if (!(e instanceof Stopped)) setError((e as Error).message);
-    }
+    const named = title || (planId ? '' : file.name.replace(/\.[^.]+$/, ''));
+    startUpload({
+      where,
+      name: file.name,
+      work: async (w) => {
+        // The stream being filled: thrown away if the upload is cancelled or fails.
+        let id = 0;
+        const discard = () => {
+          if (id) api.endStream(id, false).catch(() => {});
+          id = 0;
+        };
+        w.onCancel(discard);
+        const picture = pictureOf(file);
+        try {
+          const today = new Date();
+          const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+          const stream = await bringInVideo(
+            file,
+            async (mime) => {
+              const r = await api.startStream({ team_id: teamId, plan_id: planId, title: named, mime, date, layout: 'joined', upload: true });
+              id = r.stream.id;
+              // Cancelled while the server was being asked.
+              if (w.stopped()) discard();
+              return r;
+            },
+            // The whole of it is taken to be as heavy, piece for piece, as what has gone so far, and before any has, as heavy as the file.
+            (b) => b.of > 0 && w.report({ sent: b.bytes, of: b.sent > 0 ? (b.bytes / b.sent) * b.of : file.size, share: b.sent / b.of }),
+            w.stopped,
+          );
+          const shot = await picture;
+          if (shot) await api.sendPoster(stream.id, shot);
+          const r = await api.endStream(stream.id, true, stream.seconds);
+          id = 0;
+          const game = stream.game ? `${stream.game.title || 'this game'}${stream.game.date ? ` (${stream.game.date})` : ''}` : '';
+          return { note: r.saved ? `The video was added${game ? ` to ${game}` : ', not tied to a game'}. It is in the Filmroom too, where it can be cut into clips.` : 'The video could not be kept: saving video is not turned on for this team.' };
+        } catch (e) {
+          discard();
+          throw e;
+        }
+      },
+    });
   };
-  const share = going && going.of > 0 ? going.sent / going.of : 0;
   return (
     <div className="gv-bring">
       <input
@@ -1436,16 +1435,8 @@ function BringIn({ teamId, planId, title, onDone }: { teamId: number; planId?: n
           if (f) bring(f);
         }}
       />
-      {going ? (
-        <div className="gv-bring-going" role="status">
-          <span>
-            <strong>{going.name}</strong> <span className="muted small">{going.of === 0 ? 'Reading the video…' : `${Math.floor(share * 100)}% sent. Keep this page open until it is done.`}</span>
-          </span>
-          <progress max={1} value={going.of === 0 ? undefined : share} />
-          <button type="button" className="btn small" onClick={giveUp}>
-            Cancel
-          </button>
-        </div>
+      {uploads.length > 0 ? (
+        <UploadCards jobs={uploads} />
       ) : (
         <div className="gv-actions">
           <button type="button" className="btn" onClick={() => input.current?.click()}>

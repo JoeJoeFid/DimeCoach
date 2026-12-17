@@ -20868,20 +20868,205 @@ button.film-clip-play {
   padding-top: 14px;
   border-top: 1px solid var(--line);
 }
-.gv-bring-going {
+/* The upload itself, as a card: what is going and how far, a striped bar in the accent colour, and under it the speed, how much has gone and how long is left. */
+.gv-up {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.gv-up-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.gv-up-what {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.gv-up-what strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gv-up-label {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.gv-up-pct {
+  flex: none;
+  font-size: 1.9rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.gv-up-pct i {
+  margin-left: 2px;
+  color: var(--muted);
+  font-size: 0.5em;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.gv-up-bar {
+  position: relative;
+  height: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.gv-up-bar > span {
+  display: block;
+  height: 100%;
+  min-width: 14px;
+  border-radius: 999px;
+  background-color: var(--accent);
+  background-image: linear-gradient(45deg, rgba(21, 27, 0, 0.14) 25%, transparent 25%, transparent 50%, rgba(21, 27, 0, 0.14) 50%, rgba(21, 27, 0, 0.14) 75%, transparent 75%);
+  background-size: 20px 20px;
+  box-shadow: inset 0 0 0 1px var(--accent-edge);
+  transition: width 0.5s ease;
+  animation: gv-up-stripes 0.8s linear infinite;
+}
+/* Nothing sent yet: a length of the bar goes back and forth while the file is read. */
+.gv-up.reading .gv-up-bar > span {
+  width: 32%;
+  animation:
+    gv-up-stripes 0.8s linear infinite,
+    gv-up-reading 1.4s ease-in-out infinite alternate;
+}
+@keyframes gv-up-stripes {
+  to {
+    background-position: 20px 0;
+  }
+}
+@keyframes gv-up-reading {
+  from {
+    margin-left: 0;
+  }
+  to {
+    margin-left: 68%;
+  }
+}
+.gv-up-foot {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 8px 12px;
 }
-.gv-bring-going > span {
-  grid-column: 1 / -1;
-  overflow-wrap: anywhere;
+.gv-up-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
 }
-.gv-bring-going progress {
-  width: 100%;
-  height: 8px;
-  accent-color: var(--ink);
+.gv-up-speed {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px 3px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: inset 0 0 0 1px var(--accent-edge);
+}
+.gv-up-speed b {
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+/* A page's own uploads, one under another. */
+.gv-up-list {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0;
+}
+.gv-bring .gv-up-list {
+  margin: 0;
+}
+/* One that has ended: the bar is whole and still, in the colour of a thing done. */
+.gv-up.done .gv-up-bar > span {
+  background: var(--good);
+  box-shadow: none;
+  animation: none;
+}
+.gv-up.done .gv-up-label {
+  color: var(--good);
+}
+.gv-up.failed .gv-up-label {
+  color: var(--danger);
+}
+.gv-up .error {
+  margin: 0;
+}
+
+/* ---------- Uploads going on away from their own page, in the lower right corner ---------- */
+.up-dock {
+  position: fixed;
+  right: 20px;
+  /* Above the menu bar where there is one across the bottom. */
+  bottom: calc(20px + var(--bn, 0px));
+  /* Under a dialog and its dimming, so the question asked before one is cancelled is never covered. */
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(360px, calc(100vw - 40px));
+  max-height: calc(100vh - 120px - var(--bn, 0px));
+  overflow-y: auto;
+}
+.gv-up.corner {
+  gap: 8px;
+  padding: 12px 14px;
+  border-color: var(--line-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+  animation: toast-in 0.18s ease-out;
+}
+.gv-up.corner .gv-up-head {
+  align-items: center;
+}
+.gv-up.corner .gv-up-pct {
+  font-size: 1.35rem;
+}
+.gv-up.corner .gv-up-bar {
+  height: 12px;
+}
+.gv-up.corner .gv-up-stats {
+  font-size: 0.72rem;
+  gap: 4px 10px;
+}
+.gv-up .gv-up-x {
+  flex: none;
+  margin: -4px -6px -4px 0;
+  padding: 4px 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gv-up.corner {
+    animation: none;
+  }
+  .gv-up-bar > span,
+  .gv-up.reading .gv-up-bar > span {
+    animation: none;
+    transition: none;
+  }
+  .gv-up.reading .gv-up-bar > span {
+    width: 100%;
+    opacity: 0.45;
+  }
 }
 
 /* The screen held between one part of a video and the next: what is coming, and a count down to it. */
@@ -32930,30 +33115,25 @@ a.has-video:hover {
   color: #fff;
 }
 
-/* ---------- Stats: two rows of tabs. The top row is plain words, the chosen one a tab; under Shooting, the tab opens onto a bar of its own choices. ---------- */
-:root {
-  --tier: #6c5ce7;
-  --tier-line: color-mix(in srgb, var(--tier) 62%, var(--line-strong));
-  --tier-bg: color-mix(in srgb, var(--tier) 9%, var(--surface));
-  --tier-on: color-mix(in srgb, var(--tier) 16%, var(--surface));
-}
+/* ---------- Stats: two rows of tabs. The top row is plain words, the chosen one a tab; under Shooting, the tab opens onto a bar of its own choices.
+   Drawn as the bars of tabs at the top of a page are: the same surface and edge, and the chosen thing filled in the accent colour. ---------- */
 .st-show.st-tabs {
   position: relative;
   z-index: 1;
   display: block;
   margin-bottom: 12px;
-  border-bottom: 1.5px solid var(--tier-line);
+  border-bottom: 1px solid var(--line-strong);
 }
 /* With the second row under it, that row's own edge is the line, and the tab sits over it. */
 .st-show.st-tabs.tiered {
-  margin-bottom: -1.5px;
+  margin-bottom: -1px;
   border-bottom: none;
 }
 .st-tabs-row {
   display: flex;
   align-items: flex-end;
-  gap: 4px;
-  padding: 0 10px;
+  gap: 2px;
+  padding: 0 14px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -32961,10 +33141,11 @@ a.has-video:hover {
   display: none;
 }
 .st-tabs-row button {
+  position: relative;
   flex: none;
-  min-height: 48px;
+  min-height: 46px;
   padding: 0 20px;
-  border: 1.5px solid transparent;
+  border: 1px solid transparent;
   border-bottom: none;
   border-radius: 14px 14px 0 0;
   background: none;
@@ -32978,15 +33159,29 @@ a.has-video:hover {
   color: var(--ink);
 }
 .st-tabs-row button.on {
-  border-color: var(--tier-line);
-  background: var(--tier-bg);
+  border-color: var(--line-strong);
+  background: var(--surface-2);
   color: var(--ink);
   font-weight: 700;
 }
+/* The accent, as a short bar along the top of the chosen tab. */
+.st-tabs-row button.on::before {
+  content: '';
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 6px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+.st-tabs-row button.on {
+  padding-top: 8px;
+}
 .st-tabs:not(.tiered) .st-tabs-row button.on {
   background: var(--bg);
-  margin-bottom: -1.5px;
-  padding-bottom: 1.5px;
+  margin-bottom: -1px;
+  padding-bottom: 1px;
 }
 .st-tier {
   display: flex;
@@ -32994,55 +33189,61 @@ a.has-video:hover {
   align-items: center;
   gap: 10px;
   margin-bottom: 12px;
-  padding: 12px 14px;
-  border: 1.5px solid var(--tier-line);
-  border-radius: 16px;
-  background: var(--tier-bg);
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  background: var(--surface-2);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent), 0 8px 24px -14px color-mix(in srgb, var(--accent) 60%, transparent);
 }
 .st-sub {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 2px;
   margin-right: auto;
 }
 .st-sub button {
   min-height: 44px;
-  padding: 0 16px;
-  border: 1.5px solid transparent;
-  border-radius: 12px;
+  padding: 0 18px;
+  border: none;
+  border-radius: 999px;
   background: none;
-  color: var(--ink-2);
+  color: var(--ink);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
 .st-sub button:hover:not(.on) {
-  color: var(--ink);
-  background: color-mix(in srgb, var(--tier) 8%, transparent);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
 }
 .st-sub button.on {
-  border-color: var(--tier-line);
-  background: var(--tier-on);
-  color: var(--ink);
+  background: var(--accent);
+  color: var(--accent-ink);
   font-weight: 700;
+}
+.st-sub.shot-views button.on svg {
+  color: var(--accent-ink);
 }
 .st-tier .shot-game {
   width: auto;
 }
+.st-tier .shot-game:last-child {
+  margin-right: 6px;
+}
 @media (max-width: 640px) {
   .st-tabs-row {
-    padding: 0 4px;
+    padding: 0 6px;
   }
   .st-tabs-row button {
     min-height: 44px;
     padding: 0 13px;
     font-size: 0.95rem;
   }
-  .st-tier {
-    padding: 10px;
+  .st-tabs-row button.on::before {
+    left: 11px;
+    right: 11px;
   }
   .st-sub button {
     min-height: 40px;
-    padding: 0 11px;
+    padding: 0 13px;
   }
 }

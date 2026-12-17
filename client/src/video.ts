@@ -307,6 +307,8 @@ export class Stopped extends Error {}
 export interface Bringing {
   sent: number;
   of: number;
+  /** How many bytes the pieces sent so far came to, for the speed to be worked out from. */
+  bytes: number;
 }
 /**
  * Brings a video file in as a game video. The file is cut here into the pieces a recorded video
@@ -322,7 +324,7 @@ export async function bringInVideo(
   onChange: (b: Bringing) => void,
   stopped: () => boolean,
 ): Promise<GameStream> {
-  onChange({ sent: 0, of: 0 });
+  onChange({ sent: 0, of: 0, bytes: 0 });
   const video = await prepareVideo(fileSource(file), PIECE_SECONDS);
   // A video this browser could not play would be no use to the person bringing it in.
   const w = window as unknown as { ManagedMediaSource?: typeof MediaSource; MediaSource?: typeof MediaSource };
@@ -348,6 +350,9 @@ export async function bringInVideo(
     }
   };
   await surely(() => send.init(new Blob([video.init as BlobPart], { type: 'video/mp4' })));
+  // Said before the first piece goes, so the speed is timed from when sending began.
+  let gone = 0;
+  onChange({ sent: 0, of: video.pieces, bytes: 0 });
   for (let n = 0; n < video.pieces; n++) {
     if (stopped()) throw new Stopped();
     const bytes = await video.piece(n);
@@ -357,7 +362,8 @@ export async function bringInVideo(
       () => send.piece(n, blob),
       async () => (await api.stream(stream.id)).segments > n,
     );
-    onChange({ sent: n + 1, of: video.pieces });
+    gone += bytes.length;
+    onChange({ sent: n + 1, of: video.pieces, bytes: gone });
   }
   // How long it really runs: the pieces of a file are cut where it can be cut, and are not all a few seconds.
   return { ...stream, seconds: video.seconds };

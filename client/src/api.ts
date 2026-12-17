@@ -1886,13 +1886,16 @@ export const api = {
   deleteTag: (id: number) => req('DELETE', `/tags/${id}`),
 
   uploadImage: (b: { data: string; width: number; height: number }) => req<{ id: number }>('POST', '/images', b),
-  /** Sends a video file as it is, reporting progress from 0 to 1. */
-  uploadVideo: (file: File, onProgress: (fraction: number) => void) =>
+  /** Sends a video file as it is, reporting how many of its bytes have gone. Given up when `signal` is aborted. */
+  uploadVideo: (file: File, onProgress: (sent: number, of: number) => void, signal?: AbortSignal) =>
     new Promise<{ id: number }>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open('POST', '/api/videos');
       xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
-      xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+      xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded, e.total);
+      xhr.onabort = () => reject(new Error('The upload was cancelled.'));
+      if (signal?.aborted) return reject(new Error('The upload was cancelled.'));
+      signal?.addEventListener('abort', () => xhr.abort(), { once: true });
       xhr.onerror = () => reject(new Error('The upload was interrupted. Check your connection and try again.'));
       xhr.onload = () => {
         let data: { id?: number; error?: string } = {};

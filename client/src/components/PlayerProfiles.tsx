@@ -15,6 +15,8 @@ import { Field, Modal, MoreMenu } from './bits';
 import { confirmDialog } from './dialogs';
 import { ResourcePicker } from './ResourcePicker';
 import RichText from './RichText';
+import { UploadCards } from './Uploads';
+import { startUpload, useUploads } from '../uploads';
 
 const MAX_VIDEO_MB = 250;
 const levels = (s: SkillScale) => (s.kind === 'words' ? s.words.length : s.top);
@@ -226,7 +228,6 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, rev, onClose, on
   const [readingId, setReadingId] = useState<number | null>(null);
   const [tagging, setTagging] = useState<'' | 'pick' | 'resource' | 'clip'>('');
   const [playing, setPlaying] = useState<TaggedVideo | null>(null);
-  const [progress, setProgress] = useState<number | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     // Another player: what was open for the last one is shut. Their profile stays on the screen, dimmed,
@@ -255,20 +256,29 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, rev, onClose, on
       return false;
     }
   };
-  const upload = async (f?: File) => {
+  // A video being uploaded for this player carries on if the profile is left, and is tagged all the same.
+  const uploadsFrom = `profile:${team.id}:${player.id}`;
+  const uploads = useUploads(uploadsFrom, (e) => {
+    if (e.ok) void act(() => api.profile(team.id, player.id));
+    else setError(e.error);
+  });
+  const upload = (f?: File) => {
     if (fileInput.current) fileInput.current.value = '';
     if (!f) return;
     if (f.size > MAX_VIDEO_MB * 1024 * 1024) return setError(`That video is ${Math.round(f.size / 1024 / 1024)} MB. Use one under ${MAX_VIDEO_MB} MB.`);
-    setProgress(0);
-    try {
-      const { id } = await api.uploadVideo(f, setProgress);
-      // It is kept with the team's resources, and tagged from there.
-      await api.addResource({ kind: 'video', title: `${player.name}: ${f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim()}`, file_id: id, team_id: team.id });
-      await act(() => api.tagVideo(team.id, player.id, { kind: 'resource', ref: `file:${id}` }));
-    } catch (e) {
-      setError((e as Error).message);
-    }
-    setProgress(null);
+    setError('');
+    const [teamId, playerId, name] = [team.id, player.id, player.name];
+    startUpload({
+      where: uploadsFrom,
+      name: f.name,
+      work: async (w) => {
+        const { id } = await api.uploadVideo(f, (sent, of) => w.report({ sent, of }), w.signal);
+        // It is kept with the team's resources, and tagged from there.
+        await api.addResource({ kind: 'video', title: `${name}: ${f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim()}`, file_id: id, team_id: teamId });
+        await api.tagVideo(teamId, playerId, { kind: 'resource', ref: `file:${id}` });
+        return { note: `The video was added to ${name}'s tagged videos.` };
+      },
+    });
   };
 
   const scale = summary?.scale;
@@ -440,16 +450,13 @@ function ProfilePanel({ team, player, summary, canEdit, canSee, rev, onClose, on
               {canEdit && (
                 <span className="pp-card-act">
                   <input ref={fileInput} type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" hidden onChange={(e) => upload(e.target.files?.[0])} />
-                  {progress !== null ? (
-                    <span className="muted small">Uploading {Math.round(progress * 100)}%</span>
-                  ) : (
-                    <button type="button" className="btn small" onClick={() => setTagging('pick')}>
-                      + Tag a video
-                    </button>
-                  )}
+                  <button type="button" className="btn small" onClick={() => setTagging('pick')}>
+                    + Tag a video
+                  </button>
                 </span>
               )}
             </h4>
+            <UploadCards jobs={uploads} />
             {profile.videos.length === 0 ? (
               <p className="muted small">No videos yet. Tag {player.name} in a video from Resources or the Filmroom, or upload one, and it is kept here. A family sees one only if you switch it on for them.</p>
             ) : (

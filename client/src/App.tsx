@@ -5,6 +5,7 @@ import { SIGNED_OUT_EVENT, api, listenLive, type AccountRole, type AuthStatus, t
 import type { Sport, Tag, Team, TeamPerm } from './types';
 import { sportKind } from './sports';
 import { DialogHost } from './components/dialogs';
+import { UploadDock } from './components/Uploads';
 import { NameFields, splitName, type NameParts } from './components/bits';
 import { Done, ToastHost, flushDeletes } from './components/toasts';
 import { ThemeToggle } from './theme';
@@ -321,6 +322,7 @@ export default function App() {
       {view}
       {auth.user && !auth.user.must_change_password && <InstallHint />}
       {auth.user && !auth.user.must_change_password && <NotifyAsk />}
+      <UploadDock />
       <DialogHost />
       <ToastHost />
     </>
