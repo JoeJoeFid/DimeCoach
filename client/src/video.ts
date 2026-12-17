@@ -320,7 +320,7 @@ export interface Bringing {
  */
 export async function bringInVideo(
   file: Blob,
-  begin: (mime: string) => Promise<{ stream: GameStream; send: SendHow; max_piece_bytes?: number }>,
+  begin: (mime: string, pieceSeconds: number) => Promise<{ stream: GameStream; send: SendHow; max_piece_bytes?: number }>,
   onChange: (b: Bringing) => void,
   stopped: () => boolean,
 ): Promise<GameStream> {
@@ -332,7 +332,7 @@ export async function bringInVideo(
   if (Source && !Source.isTypeSupported(sourceType(video.mime)))
     throw new Unfit(`This browser cannot play this kind of video${/hvc1|hev1/.test(video.mime) ? ' (HEVC, which newer phones record in to save room)' : ''}. Export or convert it to an ordinary MP4 (H.264) and try that. On an iPhone, Settings, Camera, Formats, "Most Compatible" records that way from then on.`);
   if (stopped()) throw new Stopped();
-  const { stream, send: how, max_piece_bytes: most = 12 * 1024 * 1024 } = await begin(video.mime);
+  const { stream, send: how, max_piece_bytes: most = 12 * 1024 * 1024 } = await begin(video.mime, video.pieceSeconds);
   const send = how === 'links' ? byLinks(stream.id, 'video/mp4') : toServer(stream.id);
   /** Tries until it works. `went` is asked, after a failure, whether it had in fact gone through and only the answer was lost. */
   const surely = async (what: () => Promise<unknown>, went?: () => Promise<boolean>) => {
@@ -356,7 +356,10 @@ export async function bringInVideo(
   for (let n = 0; n < video.pieces; n++) {
     if (stopped()) throw new Stopped();
     const bytes = await video.piece(n);
-    if (bytes.length > most) throw new Unfit('This video is too sharp to bring in: a few seconds of it is more than the site takes at once. Export it at 1080p or lower and try that.');
+    if (bytes.length > most)
+      throw new Unfit(
+        `This video cannot be brought in as it is: one stretch of it that has to be sent whole is ${Math.round(bytes.length / 1024 / 1024)} MB, and the most the site takes at once is ${Math.round(most / 1024 / 1024)} MB. That is a very sharp video, or one that can only be started from every so often. Export it again at 1080p or lower, as an ordinary MP4, and try that.`,
+      );
     const blob = new Blob([bytes as BlobPart], { type: 'video/mp4' });
     await surely(
       () => send.piece(n, blob),
@@ -954,6 +957,26 @@ export interface JoinedPlayer {
 /** How much is kept ready ahead of what is showing, in pieces, and how much is kept behind, in seconds. */
 const AHEAD_PIECES = 5;
 const KEEP_BEHIND = 30;
+/** At least this many seconds are kept ready ahead, however short the pieces are. */
+const AHEAD_SECONDS = 20;
+/**
+ * A browser's player holds what it is fed in memory, and takes only so much: somewhere over a
+ * hundred megabytes, and it refuses more. An ordinary video is nowhere near that. A very sharp one
+ * (4K from a phone is six megabytes a second) would be, so for one of those less is kept ahead and
+ * behind, by weight: about this much each way.
+ */
+const AHEAD_BYTES = 48 * 1024 * 1024;
+const BEHIND_BYTES = 32 * 1024 * 1024;
+/** How many seconds of a video to keep ready ahead of what is showing, and how many to keep behind it. */
+function inHand(stream: GameStream): { ahead: number; behind: number } {
+  const runs = stream.segments * stream.segment_seconds;
+  const rate = runs > 0 && stream.bytes > 0 ? stream.bytes / runs : 0;
+  const ahead = Math.max(AHEAD_PIECES * stream.segment_seconds, AHEAD_SECONDS);
+  if (rate <= 0) return { ahead, behind: KEEP_BEHIND };
+  return { ahead: Math.min(ahead, Math.max(4, AHEAD_BYTES / rate)), behind: Math.min(KEEP_BEHIND, Math.max(3, BEHIND_BYTES / rate)) };
+}
+/** Whether the player refused what it was given for want of room. */
+const isFull = (e: unknown) => (e as { name?: string } | null)?.name === 'QuotaExceededError';
 /**
  * How many seconds a viewer watching live has in hand before the picture moves. Pieces come one
  * every few seconds and never exactly on time, so a viewer with nothing in hand stops for a moment
@@ -998,6 +1021,7 @@ export function joinedPlayer(el: HTMLVideoElement, stream: GameStream, from: num
   if (!Source || !Source.isTypeSupported(mime)) return null;
   const get = pieceFetcher(stream);
   const seconds = stream.segment_seconds;
+  const hand = inHand(stream);
   // `opening` is the opening part the player was last given: the next piece may need another.
   const st = { next: from, segments: stream.segments, live: stream.status === 'live', busy: false, closed: false, sb: null as SourceBuffer | null, opening: -1, sought: !opts.offset, done: false, hold: follow && stream.status === 'live', shape: '', turnAt: -1, turnSaid: false };
   // Held still, not paused: the person pressed play and it stays pressed.
@@ -1104,15 +1128,15 @@ export function joinedPlayer(el: HTMLVideoElement, stream: GameStream, from: num
     }
     st.busy = true;
     try {
-      if (sb.buffered.length && sb.buffered.start(0) < el.currentTime - 2 * KEEP_BEHIND) {
+      if (sb.buffered.length && sb.buffered.start(0) < el.currentTime - 2 * hand.behind) {
         const gone = settled(sb);
-        sb.remove(0, el.currentTime - KEEP_BEHIND);
+        sb.remove(0, el.currentTime - hand.behind);
         await gone;
       }
       if (el.readyState < 3) hop();
       // Fallen far behind a live stream: step over to near the front.
       if (follow && st.live && st.segments - st.next > LIVE_BACK + 4) st.next = st.segments - LIVE_BACK;
-      while (!st.closed && st.next < upto() && ahead(sb) < AHEAD_PIECES * seconds) {
+      while (!st.closed && st.next < upto() && ahead(sb) < hand.ahead) {
         let opening: Blob | null = null;
         let part: Blob | null;
         const k = get.initFor(st.next);
@@ -1141,7 +1165,16 @@ export function joinedPlayer(el: HTMLVideoElement, stream: GameStream, from: num
         }
         if (part) {
           starts.set(st.next, sb.buffered.length ? sb.buffered.end(sb.buffered.length - 1) : 0);
-          await give(sb, part);
+          try {
+            await give(sb, part);
+          } catch (e) {
+            // The player has no room for it. What has been played is let go of, and the piece is given again on the next turn.
+            if (!isFull(e) || !sb.buffered.length || sb.buffered.start(0) >= el.currentTime - 1) throw e;
+            const gone = settled(sb);
+            sb.remove(0, el.currentTime - 1);
+            await gone;
+            return;
+          }
           // Starting part-way into the first piece.
           if (!st.sought) {
             st.sought = true;
@@ -1327,6 +1360,8 @@ export function reelPlayer(el: HTMLVideoElement, parts: ReelPart[], from: number
   const types = parts.map((p) => sourceType(p.stream.mime));
   if (!Source || parts.length === 0 || types.some((t) => !Source.isTypeSupported(t))) return null;
   const gets = parts.map((p) => pieceFetcher(p.stream));
+  // How much of each part is kept ready, which is less for a very sharp video.
+  const hands = parts.map((p) => inHand(p.stream));
   const first = (i: number) => parts[i].start?.n ?? 0;
   const last = (i: number) => Math.min(parts[i].end?.n ?? Infinity, parts[i].stream.segments - 1);
   /** Each piece now in the player: which part it is of, and where it lies on the player's own clock. */
@@ -1410,14 +1445,14 @@ export function reelPlayer(el: HTMLVideoElement, parts: ReelPart[], from: number
           sb.remove(0, Infinity);
           await gone;
         }
-      } else if (!st.want && sb.buffered.length && sb.buffered.start(0) < el.currentTime - 2 * KEEP_BEHIND) {
-        const to = el.currentTime - KEEP_BEHIND;
+      } else if (!st.want && sb.buffered.length && sb.buffered.start(0) < el.currentTime - 2 * hands[Math.min(st.cur, hands.length - 1)].behind) {
+        const to = el.currentTime - hands[Math.min(st.cur, hands.length - 1)].behind;
         const gone = settled(sb);
         sb.remove(0, to);
         await gone;
         for (let i = fed.length - 1; i >= 0; i--) if (fed[i].t0 < to) fed.splice(i, 1);
       }
-      while (!st.closed && turn === st.turn && st.feedPart < parts.length && (st.want || end(sb) - el.currentTime < AHEAD_PIECES * parts[st.feedPart].stream.segment_seconds)) {
+      while (!st.closed && turn === st.turn && st.feedPart < parts.length && (st.want || end(sb) - el.currentTime < hands[st.feedPart].ahead)) {
         const [i, n] = [st.feedPart, st.feedN];
         let opening: Blob | null = null;
         let piece: Blob | null;
@@ -1444,7 +1479,18 @@ export function reelPlayer(el: HTMLVideoElement, parts: ReelPart[], from: number
         }
         if (piece) {
           const t0 = end(sb);
-          await give(sb, piece);
+          try {
+            await give(sb, piece);
+          } catch (e) {
+            // The player has no room for it. What has been played is let go of, and the piece is given again on the next turn.
+            if (!isFull(e) || st.want || !sb.buffered.length || sb.buffered.start(0) >= el.currentTime - 1) throw e;
+            const to = el.currentTime - 1;
+            const gone = settled(sb);
+            sb.remove(0, to);
+            await gone;
+            for (let k = fed.length - 1; k >= 0; k--) if (fed[k].t1 <= to) fed.splice(k, 1);
+            return;
+          }
           if (st.closed || turn !== st.turn) return;
           fed.push({ part: i, n, t0, t1: end(sb) });
         }

@@ -5,6 +5,7 @@
 // every query by that user's workspace. Today each user has exactly one workspace of their own;
 // the memberships table is what will let staff share one later.
 import { dropUploadFiles } from './images.js';
+import { r2Config } from './r2.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1038,12 +1039,23 @@ export function mountAuth(app) {
       return null;
     }
   };
+  /**
+   * What is kept in R2, as this site's own records have it: uploaded pictures and videos that are
+   * there (a copy may still be on the disk too), and the game video that was sent there. The
+   * bucket itself is not asked, so anything in it the site does not know of is not counted.
+   */
+  const r2Out = () => {
+    const uploads = get("SELECT COUNT(*) AS files, COALESCE(SUM(bytes), 0) AS bytes FROM images WHERE store IN ('r2','both')");
+    const video = get("SELECT COUNT(*) AS files, COALESCE(SUM(bytes), 0) AS bytes FROM streams WHERE transport='r2'");
+    return { configured: !!r2Config(), uploads, video };
+  };
   const systemOut = () => {
     const users = all('SELECT * FROM users ORDER BY created_at, id').map(systemUserOut);
     const ago = (ms) => new Date(Date.now() - ms).toISOString();
     return {
       default_cap_mb: defaultCapMb(), max_cap_mb: MAX_CAP_MB, total_bytes: get('SELECT COALESCE(SUM(bytes), 0) AS n FROM images').n + get("SELECT COALESCE(SUM(bytes), 0) AS n FROM streams WHERE (status='ended' AND saved=1) OR status='uploading'").n, users,
       disk: diskOut(),
+      r2: r2Out(),
       // Parents, family and friends a coach has put on a team's list who have no account yet.
       // Made-up people from an organization's sample data are left out: every one of them has an address at example.com, which belongs to nobody.
       family_waiting: all(

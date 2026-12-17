@@ -130,6 +130,19 @@ const ROOT = path.join(path.dirname(dbPath), 'streams');
 /** How long each piece runs. Shorter is nearer to live and more requests; longer is the reverse. */
 export const SEGMENT_SECONDS = 4;
 const MAX_SEGMENT_BYTES = 12 * 1024 * 1024;
+/**
+ * A piece of a video brought in from a file may be bigger: a file from a phone or a camera can be far
+ * sharper than a broadcast, and is cut only where it can be, which in some files is seldom. The app
+ * cuts a sharp file into shorter pieces so that few are anywhere near this.
+ */
+const MAX_UPLOAD_SEGMENT_BYTES = 48 * 1024 * 1024;
+/** The biggest one piece of a stream may be. */
+const mostBytes = (s) => (s.status === 'uploading' ? MAX_UPLOAD_SEGMENT_BYTES : MAX_SEGMENT_BYTES);
+/**
+ * How long a piece of a stream runs. A broadcast's are cut by the clock. A video brought in says how long
+ * its own are as it begins (a sharp one is cut shorter), and how long they really came to at its end.
+ */
+const pieceSeconds = (s) => (s.piece_ms > 0 ? s.piece_ms / 1000 : SEGMENT_SECONDS);
 /** The opening part of a joined video is a description of it, not video: a kilobyte or two. */
 const MAX_INIT_BYTES = 256 * 1024;
 const MAX_STREAM_SECONDS = 3 * 60 * 60;
@@ -229,8 +242,9 @@ function watchingNow(streamId) {
 /** Someone was given `pieces` pieces of a stream to watch. */
 function watched(s, pieces) {
   if (pieces <= 0) return;
-  run('UPDATE streams SET watch_seconds=watch_seconds+? WHERE id=?', pieces * SEGMENT_SECONDS, s.id);
-  tally(s.team_id, { watch: pieces * SEGMENT_SECONDS });
+  const seconds = Math.round(pieces * pieceSeconds(s));
+  run('UPDATE streams SET watch_seconds=watch_seconds+? WHERE id=?', seconds, s.id);
+  tally(s.team_id, { watch: seconds });
 }
 
 /**
@@ -309,12 +323,12 @@ function end(s, keep) {
     sweepSoon();
   }
 }
-/** Notes how long a video really runs, when what is said is believable: pieces of between one second and a minute each. */
+/** Notes how long a video really runs, when what is said is believable: pieces of between a quarter of a second and a minute each. */
 function setLength(s, seconds) {
   const n = Number(seconds);
   if (!Number.isFinite(n) || s.segments < 1) return;
   const ms = Math.round((n * 1000) / s.segments);
-  if (ms < 1000 || ms > 60000) return;
+  if (ms < 250 || ms > 60000) return;
   run('UPDATE streams SET piece_ms=?, seconds=? WHERE id=?', ms, Math.round(n), s.id);
 }
 /** Streams whose camera went away without saying so are ended, keeping nothing. */
@@ -405,14 +419,17 @@ export function mountStreams(app) {
     const layout = req.body.layout === 'joined' && mime.startsWith('video/mp4') ? 'joined' : 'separate';
     // Who to tell: everyone unless the broadcaster said which groups, which may be none.
     const tell = Array.isArray(req.body.tell) ? TELL.filter((g) => req.body.tell.includes(g)) : TELL;
+    // A video brought in says how long its pieces are: a sharp one is cut shorter than a broadcast's, so that no piece is heavy.
+    const told = Number(req.body.piece_seconds);
+    const pieceMs = upload && Number.isFinite(told) && told >= 0.25 && told <= 60 ? Math.round(told * 1000) : 0;
     const made = run(
-      'INSERT INTO streams (room, team_id, plan_id, user_id, title, transport, store_key, mime, layout, tell, status, started_at, last_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      room ? 1 : 0, role.team.id, plan?.id ?? null, req.user.id, str(req.body.title, 120).trim() || (plan ? gameName(plan) : ''), cfg ? 'r2' : 'segments', prefix, mime, layout, upload ? '' : tell.join(','), upload ? 'uploading' : 'live', nowIso(), nowIso(),
+      'INSERT INTO streams (room, team_id, plan_id, user_id, title, transport, store_key, mime, layout, tell, status, started_at, last_at, piece_ms) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      room ? 1 : 0, role.team.id, plan?.id ?? null, req.user.id, str(req.body.title, 120).trim() || (plan ? gameName(plan) : ''), cfg ? 'r2' : 'segments', prefix, mime, layout, upload ? '' : tell.join(','), upload ? 'uploading' : 'live', nowIso(), nowIso(), pieceMs,
     );
     if (cfg) run('INSERT INTO stream_objects (prefix, ext, issued_at) VALUES (?,?,?)', prefix, extOf(mime), nowIso());
     else fs.mkdirSync(dirOf(made.lastInsertRowid), { recursive: true });
     // `send` is how the app gets its pieces out: to this server, or by links it asks for.
-    res.json({ stream: streamOut(get('SELECT * FROM streams WHERE id=?', made.lastInsertRowid)), can_save: role.save && room, send: cfg ? 'links' : 'server', max_piece_bytes: MAX_SEGMENT_BYTES });
+    res.json({ stream: streamOut(get('SELECT * FROM streams WHERE id=?', made.lastInsertRowid)), can_save: role.save && room, send: cfg ? 'links' : 'server', max_piece_bytes: upload ? MAX_UPLOAD_SEGMENT_BYTES : MAX_SEGMENT_BYTES });
   });
   // Every saved video of the teams being worked on, for Resources. A coach's page, so it goes by the workspace.
   app.get('/api/streams/saved', (req, res) => {
@@ -427,8 +444,10 @@ export function mountStreams(app) {
   };
   /** A piece of `bytes` bytes has arrived for a stream, wherever it is kept. */
   const arrived = (s, bytes, req) => {
-    run('UPDATE streams SET segments=segments+1, bytes=bytes+?, seconds=seconds+?, last_at=? WHERE id=?', bytes, SEGMENT_SECONDS, nowIso(), s.id);
-    tally(s.team_id, { seconds: SEGMENT_SECONDS, bytes });
+    // Counted in whole seconds a piece at a time, however long a piece is: the seconds so far are worked out afresh from the pieces.
+    const seconds = Math.round((s.segments + 1) * pieceSeconds(s)) - Math.round(s.segments * pieceSeconds(s));
+    run('UPDATE streams SET segments=segments+1, bytes=bytes+?, seconds=seconds+?, last_at=? WHERE id=?', bytes, seconds, nowIso(), s.id);
+    tally(s.team_id, { seconds, bytes });
     // The first piece is the moment there is something to watch: everyone who may watch is told, on their devices too.
     // A video being brought in is nobody's news until it is all here.
     if (s.segments === 0 && s.status === 'live') {
@@ -457,12 +476,14 @@ export function mountStreams(app) {
     req.on('end', () => res.json({ bytes }));
     req.on('error', () => {});
   });
-  app.post('/api/streams/:id/segments', express.raw({ type: () => true, limit: MAX_SEGMENT_BYTES }), (req, res) => {
+  app.post('/api/streams/:id/segments', express.raw({ type: () => true, limit: MAX_UPLOAD_SEGMENT_BYTES }), (req, res) => {
     const s = own(req, res);
     if (!s) return;
     if (s.transport !== 'segments') return res.status(400).json({ error: 'This broadcast does not send its video here.' });
     const body = Buffer.isBuffer(req.body) ? req.body : null;
     if (!body || body.length === 0) return res.status(400).json({ error: 'Nothing was sent.' });
+    // Only a video being brought in may send a piece as big as is let through the door.
+    if (body.length > mostBytes(s)) return res.status(413).json({ error: 'That piece of video is too large.' });
     if (s.seconds >= MAX_STREAM_SECONDS) return res.status(400).json({ error: 'This broadcast has reached the longest it can run.' });
     if (freeBytes() < KEEP_FREE_BYTES) return res.status(507).json({ error: 'The site is out of room for video.' });
     fs.mkdirSync(dirOf(s.id), { recursive: true });
@@ -496,7 +517,7 @@ export function mountStreams(app) {
     const at = ownInStore(req, res);
     if (!at) return;
     const { s, cfg, objects } = at;
-    const most = Math.floor(MAX_STREAM_SECONDS / SEGMENT_SECONDS);
+    const most = Math.floor(MAX_STREAM_SECONDS / pieceSeconds(s));
     if (s.segments >= most) return res.status(400).json({ error: 'This broadcast has reached the longest it can run.' });
     const upto = Math.min(most, s.segments + SEND_LINKS);
     const links = [];
@@ -506,7 +527,7 @@ export function mountStreams(app) {
     const k = nextInit(s);
     const init = s.layout === 'joined' && (!s.init_bytes || req.body?.init) ? linkTo(cfg, 'PUT', keyOf(objects, initName(k)), SEND_LINK_SECONDS) : undefined;
     if (init) run('UPDATE stream_objects SET inits=MAX(COALESCE(inits, 1), ?) WHERE id=?', k + 1, objects.id);
-    res.json({ links, init, type: s.mime.split(';')[0], max_bytes: MAX_SEGMENT_BYTES });
+    res.json({ links, init, type: s.mime.split(';')[0], max_bytes: mostBytes(s) });
   });
   // The browser says a piece is in R2. It is looked for there, and measured, before it counts.
   app.post('/api/streams/:id/pieces', async (req, res) => {
@@ -544,7 +565,7 @@ export function mountStreams(app) {
       return res.status(502).json({ error: 'The video store could not be reached.' });
     }
     if (!bytes) return res.status(400).json({ error: 'That piece has not arrived.' });
-    if (bytes > MAX_SEGMENT_BYTES) {
+    if (bytes > mostBytes(s)) {
       await remove(cfg, keyOf(objects, n));
       return res.status(413).json({ error: 'That piece of video is too large.' });
     }
@@ -631,7 +652,9 @@ export function mountStreams(app) {
     if (!cfg) return res.status(503).json({ error: 'The video store is not set up right now. Tell the administrator.' });
     const from = Math.max(0, Math.floor(Number(req.query.from)) || 0);
     const links = [];
-    for (let n = from; n < Math.min(s.segments, from + WATCH_LINKS); n++) if (mayHave(req, n)) links.push({ n, url: linkTo(cfg, 'GET', keyOf(objects, n), WATCH_LINK_SECONDS) });
+    // As many as cover the same stretch of video, where the pieces are shorter than a broadcast's.
+    const count = Math.max(WATCH_LINKS, Math.min(32, Math.ceil((WATCH_LINKS * SEGMENT_SECONDS) / pieceSeconds(s))));
+    for (let n = from; n < Math.min(s.segments, from + count); n++) if (mayHave(req, n)) links.push({ n, url: linkTo(cfg, 'GET', keyOf(objects, n), WATCH_LINK_SECONDS) });
     watched(s, links.length);
     if (s.status === 'ended' && links.length) noteView(s, req.user.id, 'later');
     const inits = initsOf(s).map((from, k) => ({ k, from, url: linkTo(cfg, 'GET', keyOf(objects, initName(k)), WATCH_LINK_SECONDS) }));

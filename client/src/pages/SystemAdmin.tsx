@@ -389,7 +389,7 @@ export default function SystemAdmin() {
                   <div className="value">
                     {fmtSpace(state.disk.total_bytes - state.disk.free_bytes)} <small>of {fmtSpace(state.disk.total_bytes)}</small>
                   </div>
-                  <div className="label">Disk used</div>
+                  <div className="label">Render disk used</div>
                   <div className="disk-bar" role="img" aria-label={`${Math.round(((state.disk.total_bytes - state.disk.free_bytes) / state.disk.total_bytes) * 100)}% of the disk is used`}>
                     <span style={{ width: `${Math.min(100, ((state.disk.total_bytes - state.disk.free_bytes) / state.disk.total_bytes) * 100)}%` }} />
                   </div>
@@ -401,10 +401,11 @@ export default function SystemAdmin() {
               ) : (
                 <>
                   <div className="value">—</div>
-                  <div className="label">Disk used</div>
+                  <div className="label">Render disk used</div>
                 </>
               )}
             </div>
+            <R2Tile r2={state.r2} />
             <div className="sys-tile">
               <div className="value">{over}</div>
               <div className="label">At their cap</div>
@@ -1047,6 +1048,36 @@ function ActivityModal({ person, onClose }: { person: SystemUser; onClose: () =>
         </div>
       )}
     </Modal>
+  );
+}
+
+/** How much is kept in R2, beside the disk: game video and uploaded files, and how the two share it. R2 has no size of its own to fill, so the bar is the split. */
+function R2Tile({ r2 }: { r2: SystemState['r2'] }) {
+  const total = r2 ? r2.video.bytes + r2.uploads.bytes : 0;
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  return (
+    <div className="sys-tile disk-stat r2-stat">
+      <div className="value">{r2 && (r2.configured || total > 0) ? fmtSpace(total) : '—'}</div>
+      <div className="label">R2 storage used</div>
+      {r2 && total > 0 && (
+        <div className="disk-bar r2-bar" role="img" aria-label={`${Math.round((r2.video.bytes / total) * 100)}% of it is game video, the rest uploaded files`}>
+          <span className="video" style={{ width: `${(r2.video.bytes / total) * 100}%` }} />
+          <span className="uploads" style={{ width: `${(r2.uploads.bytes / total) * 100}%` }} />
+        </div>
+      )}
+      <div className="muted small">
+        {!r2 ? (
+          'Not known.'
+        ) : !r2.configured && total === 0 ? (
+          'R2 is not set up on this server.'
+        ) : (
+          <>
+            <i className="r2-key video" aria-hidden="true" /> {fmtSpace(r2.video.bytes)} game video ({count(r2.video.files, 'video', 'videos')}). <i className="r2-key uploads" aria-hidden="true" /> {fmtSpace(r2.uploads.bytes)} uploads ({count(r2.uploads.files, 'file', 'files')}).
+            {!r2.configured && ' R2 is no longer set up on this server.'}
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 

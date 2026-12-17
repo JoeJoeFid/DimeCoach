@@ -1398,8 +1398,8 @@ function BringIn({ teamId, planId, title, onDone }: { teamId: number; planId?: n
           const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
           const stream = await bringInVideo(
             file,
-            async (mime) => {
-              const r = await api.startStream({ team_id: teamId, plan_id: planId, title: named, mime, date, layout: 'joined', upload: true });
+            async (mime, pieceSeconds) => {
+              const r = await api.startStream({ team_id: teamId, plan_id: planId, title: named, mime, date, layout: 'joined', upload: true, piece_seconds: pieceSeconds });
               id = r.stream.id;
               // Cancelled while the server was being asked.
               if (w.stopped()) discard();

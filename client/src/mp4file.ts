@@ -24,6 +24,8 @@ export interface Prepared {
   init: Uint8Array;
   pieces: number;
   seconds: number;
+  /** How long its pieces were cut to be, in seconds: shorter than asked for when the video is sharp, so that no piece is heavy. */
+  pieceSeconds: number;
   piece: (n: number) => Promise<Uint8Array>;
 }
 
@@ -33,6 +35,19 @@ const MOST_INDEX_BYTES = 256 * 1024 * 1024;
 const MOST_OPENING_BYTES = 256 * 1024;
 /** A piece may begin this much before its time, when that is where the frame to begin on is. */
 const EARLY = 0.25;
+/**
+ * About how heavy a piece is let be. A piece has to arrive whole before any of it can be shown, so a
+ * heavy one makes for a slow start and a slow move to another moment. A sharp video is cut into
+ * shorter pieces to keep them near this, down to SHORTEST seconds each.
+ */
+const PIECE_BYTES = 6 * 1024 * 1024;
+const SHORTEST = 1;
+/** How long to cut the pieces of a video of `bytes` bytes that runs `runs` seconds, wanting them `seconds` long. */
+function lengthFor(bytes: number, runs: number, seconds: number): number {
+  let s = seconds;
+  while (runs > 0 && s / 2 >= SHORTEST && (bytes / runs) * s > PIECE_BYTES) s /= 2;
+  return s;
+}
 
 // ---------- Reading ----------
 
@@ -422,7 +437,13 @@ async function fromIndex(src: Source, m: Uint8Array, seconds: number): Promise<P
   // A piece begins on a frame that stands on its own.
   const whole: number[] = [];
   for (let i = 0; i < p.f.count; i++) if (i === 0 || p.f.whole[i]) whole.push(i);
-  const cuts = cutAt(whole.map(shown), seconds).map((k) => whole[k]);
+  const last = p.f.count - 1;
+  const runs = (p.f.when[last] + p.f.lasts[last] - p.f.when[0]) / p.t.ticks;
+  let bytes = 0;
+  for (let i = 0; i < p.f.count; i++) bytes += p.f.size[i];
+  for (let i = 0; s && i < s.f.count; i++) bytes += s.f.size[i];
+  const each = lengthFor(bytes, runs, seconds);
+  const cuts = cutAt(whole.map(shown), each).map((k) => whole[k]);
   // The sound that goes with each piece is what is heard from when its picture begins.
   const sounds: number[] = [0];
   if (s) {
@@ -432,12 +453,12 @@ async function fromIndex(src: Source, m: Uint8Array, seconds: number): Promise<P
       sounds.push(a);
     }
   }
-  const last = p.f.count - 1;
   return {
     mime: `video/mp4;codecs="${[p.codec, s?.codec].filter(Boolean).join(',')}"`,
     init: opening(s ? [p, s] : [p]),
     pieces: cuts.length,
-    seconds: (p.f.when[last] + p.f.lasts[last] - p.f.when[0]) / p.t.ticks,
+    seconds: runs,
+    pieceSeconds: each,
     piece: async (n) => {
       const [v0, v1] = [cuts[n], cuts[n + 1] ?? p.f.count];
       const [a0, a1] = s ? [sounds[n], sounds[n + 1] ?? s.f.count] : [0, 0];
@@ -482,13 +503,15 @@ async function fromPieces(src: Source, top: Top[], m: Uint8Array, seconds: numbe
     }
   }
   if (starts.length === 0 || end === 0) throw new Unfit('This video file is laid out in a way that cannot be read here. Export or convert it to an ordinary MP4 and try that.');
-  const cuts = cutAt(starts.map((x) => x.when), seconds).map((k) => starts[k].at);
   const long = starts.length > 1 ? (starts[starts.length - 1].when - starts[0].when) * (starts.length / (starts.length - 1)) : seconds;
+  const each = lengthFor(end - starts[0].at, long, seconds);
+  const cuts = cutAt(starts.map((x) => x.when), each).map((k) => starts[k].at);
   return {
     mime: `video/mp4;codecs="${[pictureOf(picture.entry!)!.codec, sound && soundOf(sound.entry!)!.codec].filter(Boolean).join(',')}"`,
     init,
     pieces: cuts.length,
     seconds: long,
+    pieceSeconds: each,
     piece: async (n) => {
       const to = cuts[n + 1] ?? end;
       if (to - cuts[n] > MOST_PIECE_BYTES) throw new Unfit('This video cannot be cut into short pieces. Export or convert it to an ordinary MP4 and try that.');

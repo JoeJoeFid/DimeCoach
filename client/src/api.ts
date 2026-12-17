@@ -288,6 +288,8 @@ export interface SystemState {
   total_bytes: number;
   /** The disk the data is on: its size, what is left, and how much is this site's own. Null when the host will not say. `own_disk` is false when the data shares the program's disk, null when that cannot be told. */
   disk: { total_bytes: number; free_bytes: number; site_bytes: number; own_disk: boolean | null } | null;
+  /** What is kept in R2, as the site's own records have it: uploaded pictures and videos, and game video. `configured` is whether R2 is set up on this server. */
+  r2?: { configured: boolean; uploads: { files: number; bytes: number }; video: { files: number; bytes: number } };
   users: SystemUser[];
   /** Parents, family and friends on a team's list who have not made an account yet. */
   family_waiting: { id: number; name: string; email: string; kind: FamilyKind; team: string; invited_at: string | null; created_at: string }[];
@@ -1546,7 +1548,7 @@ export const api = {
   /** Who watched a video, for its team's coaches: the most at once while live, and the names of who watched live and who watched afterwards. */
   streamViews: (id: number) => req<{ peak: number; live: string[]; later: string[] }>('GET', `/streams/${id}/views`),
   /** `send` is how the server wants this broadcast's pieces sent: to itself, or by links it hands out. */
-  startStream: (b: { team_id: number; plan_id?: number; title: string; mime: string; date: string; layout?: 'joined' | 'separate'; /** The groups to tell it has begun: any of coaches, parents, family, friends. Everyone when left out. */ tell?: string[]; /** A video file being brought in, not a camera: nobody is told, and it is a saved video once it is all there. */ upload?: boolean }) =>
+  startStream: (b: { team_id: number; plan_id?: number; title: string; mime: string; date: string; layout?: 'joined' | 'separate'; /** The groups to tell it has begun: any of coaches, parents, family, friends. Everyone when left out. */ tell?: string[]; /** A video file being brought in, not a camera: nobody is told, and it is a saved video once it is all there. */ upload?: boolean; /** For such a file, how long its pieces were cut to be, in seconds. */ piece_seconds?: number }) =>
     req<{ stream: GameStream; can_save: boolean; send: 'server' | 'links'; /** The biggest one piece may be. */ max_piece_bytes?: number }>('POST', '/streams', b),
   /** Links to send the next few pieces straight to where the video is kept. Never throws for an answer the server gave: the caller decides what each means. */
   sendLinks: async (id: number, init = false, signal?: AbortSignal): Promise<{ status: number; error?: string; links?: { n: number; url: string }[]; init?: string }> => {

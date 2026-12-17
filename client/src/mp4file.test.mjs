@@ -120,3 +120,24 @@ test('a file that is not a video, or is only half of one, is refused with a reas
   const other = box('moov', trak(1, 'vide', 10, box('vp09', zeros(78)), [full('stsz', be32(0), be32(0))]));
   await assert.rejects(prepareVideo(source(other), 4), /vp09/);
 });
+
+test('a sharp video is cut into shorter pieces, so that none is heavy, and an ordinary one is left at the length asked for', async () => {
+  // Twelve one-second frames, each standing on its own and four megabytes: far too much for pieces of four seconds.
+  const heavy = 4 * 1024 * 1024;
+  const ftyp = box('ftyp', chars('isom'), zeros(4));
+  const moovFor = (dataAt) =>
+    box(
+      'moov',
+      full('mvhd', zeros(96)),
+      trak(1, 'vide', 10, picture, [full('stts', be32(1), be32(12), be32(10)), full('stsc', be32(1), be32(1), be32(12), be32(1)), full('stsz', be32(heavy), be32(12)), full('stco', be32(1), be32(dataAt))]),
+    );
+  // The index comes first and the frames after it. The frames are not held: nothing here reads them.
+  const head = glue(ftyp, moovFor(ftyp.length + moovFor(0).length + 8), be32(8 + 12 * heavy), chars('mdat'));
+  const src = { size: head.length + 12 * heavy, read: async (from, n) => Uint8Array.from({ length: Math.min(n, head.length + 12 * heavy - from) }, (_, i) => head[from + i] ?? 0) };
+  const v = await prepareVideo(src, 4);
+  assert.equal(v.pieceSeconds, 1);
+  assert.equal(v.pieces, 12);
+  assert.equal(v.seconds, 12);
+  const plain = await prepareVideo(source(plainFile()), 4);
+  assert.equal(plain.pieceSeconds, 4);
+});

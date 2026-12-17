@@ -16500,6 +16500,30 @@ button.fam-day.next {
 .disk-stat.low .disk-bar span {
   background: var(--danger);
 }
+/* What is in R2 has no size to fill: its bar is how game video and uploaded files share it. */
+.r2-bar {
+  display: flex;
+  gap: 2px;
+  background: none;
+}
+.r2-bar span {
+  border-radius: 999px;
+  min-width: 3px;
+}
+.r2-bar span.video,
+.r2-key.video {
+  background: var(--ink);
+}
+.r2-bar span.uploads,
+.r2-key.uploads {
+  background: var(--accent-edge);
+}
+.r2-key {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
 
 /* A follower's pages in the same frame a coach has. */
 /* The same width a coach's pages have, so the portal and the dashboard line up. */
