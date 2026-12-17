@@ -13,12 +13,12 @@ registerHooks({
     }
   },
 });
-const { buildSchedule, withoutDuplicateBlanks } = await import('./schedule.ts');
+const { buildSchedule, overlapsOf } = await import('./schedule.ts');
 
 let n = 0;
 const plan = (over = {}) => ({ id: ++n, title: 'Practice', date: '2026-12-19', start_time: '10:00', location: '', is_game: false, game: {}, items: [], event_uid: '', ...over });
 const event = (over = {}) => ({ id: ++n, uid: `u${n}`, kind: 'practice', title: 'Practice', full_title: 'Practice', date: '2026-12-19', start_time: '10:00', end_time: '', location: '', ...over });
-const shown = (plans, events) => withoutDuplicateBlanks(buildSchedule(plans, events)).map((e) => e.title).sort();
+const shown = (plans, events) => buildSchedule(plans, events).map((e) => e.title).sort();
 
 test('two things that start together are both on the schedule', () => {
   assert.deepEqual(shown([plan({ is_game: true, title: 'vs. Lakeside' }), plan({ is_game: true, title: 'vs. Riverside' })], []), ['vs. Lakeside', 'vs. Riverside'], 'two games with no plan yet');
@@ -38,14 +38,33 @@ test('a practice moved to another day leaves the calendar its own', () => {
   assert.deepEqual(days([p], [moved]), ['19 Tuesday work'], 'moved on the calendar, and not here yet');
   assert.deepEqual(days([{ ...p, date: '2026-12-20' }], [moved]), ['20 Tuesday work'], 'moved on the calendar, then here');
   const game = event({ kind: 'game', title: 'vs. Lakeside' });
-  assert.deepEqual(days([plan({ is_game: true, title: 'vs. Lakeside', event_uid: game.uid, date: '2026-12-18' })], [game]), ['18 vs. Lakeside'], 'a game is the same game on another day');
+  assert.deepEqual(days([plan({ is_game: true, title: 'vs. Lakeside', event_uid: game.uid, date: '2026-12-18' })], [game]), ['18 vs. Lakeside', '19 vs. Lakeside'], 'a game moved here');
+  assert.deepEqual(days([{ ...p, is_game: true, title: 'Game', date: '2027-01-09', start_time: '' }], [ev]), ['19 U12 Practice', '09 Game'], 'turned into a game and moved');
   const league = event({ uid: 'league-4' });
   assert.deepEqual(days([plan({ event_uid: 'league-4', date: '2026-12-18' })], [league]), ['18 Practice'], 'one set by the organization keeps its plan');
 });
 
-test('one practice still shows once', () => {
-  assert.deepEqual(shown([plan(), plan()], []), ['Practice'], 'two empty copies of the same thing');
+test('only a plan made for a calendar event is shown as one with it', () => {
   const ev = event({ title: 'U12 Practice', full_title: 'U12 Practice' });
-  assert.deepEqual(shown([plan({ event_uid: ev.uid, title: 'Tuesday work' })], [ev]), ['Tuesday work'], 'a calendar event and the plan made for it');
-  assert.deepEqual(shown([plan()], [event({ title: 'U12 Practice', full_title: 'U12 Practice' })]), ['Practice'], 'a calendar practice and an unnamed plan of that day');
+  assert.deepEqual(shown([plan({ event_uid: ev.uid, title: 'Tuesday work' })], [ev]), ['Tuesday work'], 'the plan made for it');
+  assert.deepEqual(shown([plan()], [ev]), ['Practice', 'U12 Practice'], 'an unnamed plan of the same day and time');
+  assert.deepEqual(shown([plan({ title: 'U12 Practice' })], [ev]), ['U12 Practice', 'U12 Practice'], 'one of the same name');
+  assert.deepEqual(shown([plan(), plan()], []), ['Practice', 'Practice'], 'two empty ones alike');
+});
+
+test('things at the same time are pointed out', () => {
+  const at = (start_time, mins, over = {}) => plan({ start_time, items: mins ? [{ kind: 'item', duration_min: mins }] : [], ...over });
+  const clash = (plans, events = []) => {
+    const list = buildSchedule(plans, events);
+    return [...overlapsOf(list)].map(([k, os]) => [list.find((e) => e.key === k).time, os.map((o) => o.time).join()].join('/')).sort();
+  };
+  assert.deepEqual(clash([at('10:00', 60), at('10:30', 30)]), ['10:00/10:30', '10:30/10:00'], 'one starts during the other');
+  assert.deepEqual(clash([at('10:00', 60), at('11:00', 60)]), [], 'one straight after the other');
+  assert.deepEqual(clash([at('10:00'), at('10:00')]), ['10:00/10:00', '10:00/10:00'], 'the same start, with no end known');
+  assert.deepEqual(clash([at('10:00', 60), at('10:00', 60, { date: '2026-12-20' })]), [], 'on different days');
+  assert.deepEqual(clash([at('10:00', 60), at('', 60)]), [], 'one that is all day');
+  assert.deepEqual(clash([at('11:00')], [event({ end_time: '11:30' })]), ['10:00/11:00', '11:00/10:00'], 'a calendar event says when it ends');
+  const ev = event({ end_time: '11:30' });
+  assert.deepEqual(clash([at('10:00', 60, { event_uid: ev.uid })], [ev]), [], 'never a plan and its own event');
+  assert.deepEqual(clash([at('10:00', 60)], [event({ gone: true })]), [], 'nor one the calendar dropped');
 });

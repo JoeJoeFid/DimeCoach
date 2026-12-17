@@ -7,7 +7,9 @@ import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalList
 import { CSS } from '@dnd-kit/utilities';
 import { api, writesSoFar, newKey } from '../api';
 import { useApp } from '../App';
-import type { Drill, ImportDraft, Item, Plan, Play, Player, Tag, Team } from '../types';
+import type { Drill, ImportDraft, Item, Plan, Play, Player, ScheduleEvent, Tag, Team } from '../types';
+import { buildSchedule, overlapsOf } from '../schedule';
+import { clashName } from '../components/PlanCalendar';
 import { blankItem, clean, fmtClock, fmtDateShort, parseClock, fmtDuration, hasTerms, htmlLines, htmlPreview, htmlText, isBlankHtml, isPlainHtml, linesHtml, searchSnippet, searchTerms, planMinutes, roomyScreen, schedule, slotGroups, slotLabel, type Slot } from '../util';
 import ItemBody from '../components/ItemBody';
 import RichText from '../components/RichText';
@@ -648,6 +650,7 @@ export default function PlanEditor() {
 
       {plan.is_template && <p className="banner">This is a template. Use it from the list page to start a new plan.</p>}
       {error && <p className="error">{error}</p>}
+      {!plan.is_template && !isHomework && <ClashNote plan={plan} />}
       <Done text={notice} clear={() => setNotice('')} />
 
       <DndContext
@@ -1153,6 +1156,32 @@ function PreviousBrowser({ current, tags, onClose }: { current: Plan; tags: Tag[
         </div>
       )}
     </Modal>
+  );
+}
+
+/**
+ * Says so when this runs at the same time as something else on the team's schedule. It only points it
+ * out: a day can hold any number of things, and two at once may be just what the coach wants.
+ */
+function ClashNote({ plan }: { plan: Plan }) {
+  const [others, setOthers] = useState<{ plans: Plan[]; events: ScheduleEvent[] } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    Promise.all([api.plansFull(plan.team_id, 'practice'), api.events(plan.team_id, '2000-01-01')]).then(
+      ([plans, events]) => alive && setOthers({ plans, events }),
+      // Not knowing is no reason to get in the way of the plan.
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, [plan.id, plan.team_id, plan.date]);
+  const clash = useMemo(() => others && overlapsOf(buildSchedule([plan, ...others.plans.filter((p) => p.id !== plan.id)], others.events)).get(`p${plan.id}`), [others, plan]);
+  if (!clash) return null;
+  return (
+    <p className="banner warn" role="status">
+      Same time as {clash.map(clashName).join(', ')} on {fmtDateShort(plan.date)}. Both stay on the schedule.
+    </p>
   );
 }
 

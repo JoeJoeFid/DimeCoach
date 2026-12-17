@@ -6,7 +6,7 @@ import type { Plan, ScheduleEvent, Tag } from '../types';
 import { fmtClock, fmtDuration, parseClock, planMinutes, todayISO } from '../util';
 import SchedulePreview from './SchedulePreview';
 import NextUpBoard from './NextUpBoard';
-import { buildSchedule, isStrayBlank, planFilled, withoutDuplicateBlanks, type ScheduleEntry } from '../schedule';
+import { buildSchedule, isStrayBlank, planFilled, type ScheduleEntry } from '../schedule';
 
 type Entry = ScheduleEntry;
 
@@ -105,7 +105,7 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
   }, [team.id, team.calendar_url, team.community_id, team.file_events]);
 
   // Blank plans left behind for today or earlier get no card, so "next up" is the next real event.
-  const entries = useMemo(() => withoutDuplicateBlanks(buildSchedule(plans, events).filter((e) => !isStrayBlank(e, today))), [plans, events, today]);
+  const entries = useMemo(() => buildSchedule(plans, events).filter((e) => !isStrayBlank(e, today)), [plans, events, today]);
   // Nothing on the schedule at all, once the calendar has had its say.
   const nothing = read && entries.length === 0;
   useEffect(() => onEmpty?.(nothing), [nothing]); // eslint-disable-line react-hooks/exhaustive-deps

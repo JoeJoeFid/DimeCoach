@@ -273,17 +273,8 @@ const calendarFail = (res, e) => {
   console.error(e);
   return res.status(500).json({ error: 'The schedule sync failed unexpectedly.' });
 };
-/**
- * Someone has worked on this event in Dime Coach: said what it is, or made a plan for it. A plan
- * belongs to an event the way the schedule pairs them: same day, and for a game the same title.
- */
-const eventTouched = (ev, opening = '') =>
-  !!ev.touched ||
-  all('SELECT event_uid, date, is_game FROM plans WHERE team_id=? AND event_uid=? AND is_template=0', ev.team_id, ev.uid).some((p) => keepsEvent(p, ev)) ||
-  !!get(
-    "SELECT 1 FROM plans WHERE team_id=? AND date=? AND is_template=0 AND kind='practice' AND (title=? OR title=? OR ?<>'game') LIMIT 1",
-    ev.team_id, ev.date, ev.title, withoutOpening(ev.title, opening), ev.kind,
-  );
+/** Someone has worked on this event in Dime Coach: said what it is, or made a plan for it. */
+const eventTouched = (ev) => !!ev.touched || all('SELECT event_uid, date FROM plans WHERE team_id=? AND event_uid=? AND is_template=0', ev.team_id, ev.uid).some((p) => keepsEvent(p, ev));
 /** The team's name as its calendar writes it in front of every event, to be left off when showing them. */
 const teamOpening = (teamId) => sharedOpening(all("SELECT title FROM events WHERE team_id=? AND uid NOT LIKE 'league-%' AND uid NOT LIKE 'file-%'", teamId).map((r) => r.title));
 const EVENT_FIELDS = ['title', 'date', 'start_time', 'end_time', 'location', 'notes'];
@@ -304,17 +295,16 @@ function zoneFrom(req, team) {
 }
 async function syncCalendar(team) {
   const events = await fetchCalendar(team.calendar_url, team.time_zone);
-  const opening = sharedOpening(events.map((e) => e.title));
   tx(() => {
     // Games set by the team's league are not from this calendar, and stay. So do events from files a coach uploaded.
     const old = new Map();
     for (const row of all("SELECT * FROM events WHERE team_id=? AND uid NOT LIKE 'league-%' AND uid NOT LIKE 'file-%' ORDER BY id", team.id)) old.set(row.uid, [...(old.get(row.uid) || []), row]);
     for (const ev of events) {
       let row = old.get(ev.uid)?.shift();
-      // The calendar moved this one before, and its practice has since been moved to the same day here. The event goes
-      // there too, so a second move on the calendar is measured from where the practice is now.
+      // The calendar moved this one before, and its plan has since been moved to the same day here. The event goes
+      // there too, so a second move on the calendar is measured from where the plan is now.
       const moved = row && calendarNow(row);
-      if (moved && moved.date !== row.date && get("SELECT 1 AS ok FROM plans WHERE team_id=? AND event_uid=? AND date=? AND is_game=0 AND is_template=0 LIMIT 1", team.id, row.uid, moved.date)) {
+      if (moved && moved.date !== row.date && get("SELECT 1 AS ok FROM plans WHERE team_id=? AND event_uid=? AND date=? AND is_template=0 LIMIT 1", team.id, row.uid, moved.date)) {
         run("UPDATE events SET title=?, date=?, start_time=?, end_time=?, location=?, notes=?, src_json='' WHERE id=?", ...EVENT_FIELDS.map((k) => moved[k] ?? ''), row.id);
         row = get('SELECT * FROM events WHERE id=?', row.id);
       }
@@ -325,7 +315,7 @@ async function syncCalendar(team) {
         );
       // An event that was only planned, not changed itself, shows its plan's own time and place. Its
       // calendar details can follow the calendar as long as it stays on the same day, so the plan still belongs to it.
-      else if (eventTouched(row, opening) && (row.touched || ev.date !== row.date || (row.kind === 'game' && ev.title !== row.title)))
+      else if (eventTouched(row) && (row.touched || ev.date !== row.date || (row.kind === 'game' && ev.title !== row.title)))
         run('UPDATE events SET gone=0, src_json=? WHERE id=?', eventSource(ev), row.id);
       else
         run(
@@ -336,7 +326,7 @@ async function syncCalendar(team) {
     // What the calendar no longer has: gone here too, unless someone has worked on it here.
     for (const rows of old.values())
       for (const row of rows) {
-        if (eventTouched(row, opening)) run("UPDATE events SET gone=1, src_json='' WHERE id=?", row.id);
+        if (eventTouched(row)) run("UPDATE events SET gone=1, src_json='' WHERE id=?", row.id);
         else run('DELETE FROM events WHERE id=?', row.id);
       }
     // Where the coach has said what an event really is, that wins over the guess made from its title.
@@ -363,6 +353,22 @@ if (!get("SELECT 1 AS ok FROM system_settings WHERE key='plans_tied_to_events'")
       if (plan) run('UPDATE plans SET event_uid=? WHERE id=?', ev.uid, plan.id);
     }
     run("INSERT INTO system_settings (key, value) VALUES ('plans_tied_to_events', '1')");
+  });
+}
+// Done once: the schedule used to show a plan and a calendar event of the same day as one, whether or not the plan was made for it.
+// It no longer guesses. Where the two also start at the same time they are tied together here, so what a coach planned does not
+// turn into two things at once overnight. Anything at another time was never the same thing, and shows as its own from now on.
+if (!get("SELECT 1 AS ok FROM system_settings WHERE key='same_time_plans_tied'")) {
+  tx(() => {
+    const openings = new Map();
+    for (const ev of all("SELECT * FROM events WHERE hidden=0 AND start_time<>'' AND uid NOT LIKE 'file-%' ORDER BY team_id, date, start_time, id")) {
+      if (all('SELECT event_uid, date FROM plans WHERE team_id=? AND event_uid=?', ev.team_id, ev.uid).some((p) => keepsEvent(p, ev))) continue;
+      if (!openings.has(ev.team_id)) openings.set(ev.team_id, teamOpening(ev.team_id));
+      const plan = all("SELECT id, title, is_game FROM plans WHERE team_id=? AND date=? AND start_time=? AND is_template=0 AND kind='practice' AND COALESCE(event_uid, '')='' ORDER BY id", ev.team_id, ev.date, ev.start_time)
+        .find((p) => p.title === ev.title || p.title === withoutOpening(ev.title, openings.get(ev.team_id)) || (ev.kind === 'practice' && !p.is_game && p.title === 'Practice'));
+      if (plan) run('UPDATE plans SET event_uid=? WHERE id=?', ev.uid, plan.id);
+    }
+    run("INSERT INTO system_settings (key, value) VALUES ('same_time_plans_tied', '1')");
   });
 }
 /** An event as the schedule shows it, with what the team calendar now says when that differs from what is kept here. */
@@ -493,18 +499,7 @@ function scheduleNow(teamId) {
   }));
   const byUid = new Map(events.map((e) => [e.uid, e.row]));
   const loose = all("SELECT id, title, date, start_time, location, is_game, event_uid FROM plans WHERE team_id=? AND is_template=0 AND kind='practice' AND date<>'' ORDER BY id", teamId).filter((p) => !byUid.has(p.event_uid) || !keepsEvent(p, byUid.get(p.event_uid)));
-  // A plan with no event of its own that the schedule shows as one with a calendar event (the same day and title, or for anything but a game
-  // the same day) is that event's plan: the event stands for both, and the plan goes wherever the event does.
-  const shown = new Set();
-  for (const e of events) {
-    if (e.source === 'upload') continue;
-    const free = loose.filter((p) => !p.event_uid && p.date === e.date && !shown.has(p.id));
-    e.paired = free.find((p) => p.title === e.title || p.title === e.row.title) || (e.kind !== 'game' ? free[0] : undefined);
-    if (e.paired) shown.add(e.paired.id);
-  }
-  const plans = loose
-    .filter((p) => !shown.has(p.id))
-    .map((p) => ({ ref: `p${p.id}`, plan: p, uid: '', kind: p.is_game ? 'game' : 'practice', title: p.title || 'Practice', date: p.date, start_time: p.start_time || '', end_time: '', location: p.location || '', source: 'plan' }));
+  const plans = loose.map((p) => ({ ref: `p${p.id}`, plan: p, uid: '', kind: p.is_game ? 'game' : 'practice', title: p.title || 'Practice', date: p.date, start_time: p.start_time || '', end_time: '', location: p.location || '', source: 'plan' }));
   return [...events, ...plans];
 }
 const readUpload = (req, team) => {
@@ -579,6 +574,8 @@ app.post('/api/teams/:id/calendar/file/import', (req, res) => {
           run('UPDATE plans SET event_uid=?, start_time=?, location=?, title=? WHERE id=?', uid, ev.start_time || m.plan.start_time, ev.location || m.plan.location, m.plan.is_game ? ev.title : m.plan.title, m.plan.id);
           done.replaced++;
         } else if (m.source === 'upload' && m.uid === ev.uid) {
+          // The coach chose the file's version: what was planned for it goes to the file's day with it.
+          for (const p of all('SELECT id, event_uid, date FROM plans WHERE team_id=? AND event_uid=?', team.id, m.uid)) if (keepsEvent(p, m.row)) run('UPDATE plans SET date=? WHERE id=?', ev.date, p.id);
           run('UPDATE events SET kind=?, title=?, date=?, start_time=?, end_time=?, location=?, notes=? WHERE id=?', ev.kind, ev.title, ev.date, ev.start_time, ev.end_time, ev.location, ev.notes, m.row.id);
           done.replaced++;
         } else {
@@ -586,8 +583,7 @@ app.post('/api/teams/:id/calendar/file/import', (req, res) => {
           if (m.source === 'upload') run('DELETE FROM events WHERE id=?', m.row.id);
           else run('UPDATE events SET hidden=2 WHERE id=?', m.row.id);
           const uid = insert(ev);
-          for (const p of all('SELECT id, event_uid, date, is_game FROM plans WHERE team_id=? AND event_uid=?', team.id, m.uid)) if (keepsEvent(p, m.row)) run('UPDATE plans SET event_uid=? WHERE id=?', uid, p.id);
-          if (m.paired) run('UPDATE plans SET event_uid=? WHERE id=?', uid, m.paired.id);
+          for (const p of all('SELECT id, event_uid, date FROM plans WHERE team_id=? AND event_uid=?', team.id, m.uid)) if (keepsEvent(p, m.row)) run('UPDATE plans SET event_uid=?, date=? WHERE id=?', uid, ev.date, p.id);
           done.replaced++;
         }
       }
@@ -849,21 +845,18 @@ app.post('/api/plans', (req, res) => {
   if (!ownTeam(req, b.team_id)) return res.status(400).json({ error: 'Unknown team' });
   const src = b.from_plan_id ? ownPlan(req, b.from_plan_id) : null;
   if (b.from_plan_id && !src) return res.status(400).json({ error: 'Unknown source plan' });
-  // Asking for a practice on a day that already has a blank one uses that one, so a double click,
-  // a second "Plan this practice", or starting from a template never leaves two for the same day.
-  // The calendar event it is being made for, when it is: the two stay together from here on, whatever the plan is renamed or moved to.
+  // The calendar event it is being made for, when it is: only then are the two one thing on the schedule.
   const forEvent = b.event_id && !b.is_template ? get('SELECT uid FROM events WHERE id=? AND team_id=?', id(b.event_id), id(b.team_id)) : null;
   const uid = forEvent?.uid || '';
-  if (!b.is_template && str(b.date ?? '')) {
-    // A blank one made for another event is not this one's: two games on one day each get their own.
+  if (uid && str(b.date ?? '')) {
+    // Asked for twice for the same event (a double click, say), the blank one already made for it is used.
+    // Anything else is always a new one: a day can have as many practices and games as the coach adds.
     const blank = get(
       `SELECT * FROM plans p WHERE owner_id=? AND team_id=? AND kind=? AND date=? AND is_game=? AND is_template=0
          AND COALESCE(p.game_json, '{}') IN ('{}', '') AND NOT EXISTS (SELECT 1 FROM plan_items i WHERE i.plan_id=p.id)
-         AND (COALESCE(p.event_uid, '')=? OR (COALESCE(p.event_uid, '')='' AND (?='' OR p.is_game=0 OR p.title=?)) OR (?='' AND p.is_game=0))
-       ORDER BY (COALESCE(p.event_uid, '')=?) DESC, id LIMIT 1`,
-      req.ownerId, id(b.team_id), b.kind ?? src?.kind ?? 'practice', str(b.date), (b.is_game ?? src?.is_game) ? 1 : 0, uid, uid, str(b.title), uid, uid,
+         AND p.event_uid=? ORDER BY id LIMIT 1`,
+      req.ownerId, id(b.team_id), b.kind ?? src?.kind ?? 'practice', str(b.date), (b.is_game ?? src?.is_game) ? 1 : 0, uid,
     );
-    if (blank && uid && !blank.event_uid) run('UPDATE plans SET event_uid=? WHERE id=?', uid, blank.id);
     if (blank && !src) return res.json(planOut(blank));
     if (blank && src.id !== blank.id) {
       // Started from a template or an earlier practice: its items go into the blank one already there.
@@ -928,15 +921,6 @@ app.put('/api/plans/:id', (req, res) => {
       if (json.length <= 200000) run('UPDATE plans SET game_json=? WHERE id=?', json, p.id);
     }
     writeItems(p.id, b.items, req.ownerId);
-    // A practice with something in it makes an empty one for the same day, time and team redundant:
-    // it is usually a blank that was started and left. Removing it stops the day showing twice.
-    if (!p.is_template && str(b.date) && Array.isArray(b.items) && b.items.length > 0)
-      run(
-        `DELETE FROM plans WHERE owner_id=? AND team_id=? AND kind=? AND date=? AND start_time=? AND is_game=? AND is_template=0 AND id<>?
-           AND COALESCE(notes, '')='' AND COALESCE(game_json, '{}') IN ('{}', '') AND NOT EXISTS (SELECT 1 FROM plan_items i WHERE i.plan_id=plans.id)
-           AND COALESCE(event_uid, '') IN ('', ?)`,
-        req.ownerId, p.team_id, p.kind, str(b.date), str(b.start_time, '17:30'), b.is_game ? 1 : 0, p.id, p.event_uid || '',
-      );
   });
   res.json(planOut(get('SELECT * FROM plans WHERE id=?', p.id)));
 });
@@ -970,6 +954,13 @@ app.post('/api/plans/:id/notify', (req, res) => {
   res.json({ ok: true });
 });
 
+// Parts a plan from the calendar event it was made for: both are on the schedule from then on.
+app.put('/api/plans/:id/separate', (req, res) => {
+  const p = ownPlan(req, req.params.id);
+  if (!p) return notFound(res);
+  run("UPDATE plans SET event_uid='' WHERE id=?", p.id);
+  res.json({ ok: true });
+});
 app.delete('/api/plans/:id', (req, res) => {
   // With `event`, the calendar event the plan was made for comes off the schedule with it, or it would only show again as something not planned yet.
   // Only that one: anything else on the calendar that day, or the day a practice was moved from, is not this plan's to take away.

@@ -6,12 +6,12 @@ import { AwaySide, awayOn, awaySpan } from '../components/Away';
 import { useApp } from '../App';
 import type { Plan, PlanKind, PlanSummary, ScheduleEvent } from '../types';
 import { fmtClock, fmtDateShort, fmtDuration, fmtSynced, parseClock, planMinutes, todayISO } from '../util';
-import { buildSchedule, keepsEvent, withoutDuplicateBlanks, nextEntry, planStateOf, type ScheduleEntry } from '../schedule';
+import { buildSchedule, keepsEvent, overlapsOf, nextEntry, planStateOf, type ScheduleEntry } from '../schedule';
 import { Modal, MoreMenu, type MenuItem } from '../components/bits';
 import CalendarSubscribe from '../components/CalendarSubscribe';
 import { confirmDialog } from '../components/dialogs';
 import { deleteLater, useCompletedDeletes, usePendingDeletes } from '../components/toasts';
-import PlanCalendar, { Peek } from '../components/PlanCalendar';
+import PlanCalendar, { clashName, Peek } from '../components/PlanCalendar';
 import { ScheduleShell } from '../components/ScheduleShell';
 import { HomeworkCards } from '../components/Browsers';
 import { CommunityPicker, ShareDialog } from '../components/community';
@@ -181,8 +181,8 @@ export default function Plans({ kind }: { kind: PlanKind }) {
     if (deletes > 0) load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deletes]);
-  // An empty plan that doubles up a filled-in one for the same day and time is left out, as on the dashboard.
-  const entries = useMemo(() => withoutDuplicateBlanks(buildSchedule((plans || []).filter((p) => !gone.has(`plan:${p.id}`)), events.filter((ev) => !gone.has(`event:${ev.id}`)))), [plans, events, gone]);
+  const entries = useMemo(() => buildSchedule((plans || []).filter((p) => !gone.has(`plan:${p.id}`)), events.filter((ev) => !gone.has(`event:${ev.id}`))), [plans, events, gone]);
+  const clashes = useMemo(() => (kind === 'practice' ? overlapsOf(entries) : new Map<string, ScheduleEntry[]>()), [kind, entries]);
   const next = useMemo(() => nextEntry(entries, today), [entries, today]);
   const shownTemplates = templates.filter((t) => !gone.has(`plan:${t.id}`));
 
@@ -203,18 +203,15 @@ export default function Plans({ kind }: { kind: PlanKind }) {
   const create = (fromPlanId?: number, replace = false) =>
     act(async () => {
       const last = plans?.[0];
-      // A new practice is most likely for the next one on the team calendar that has no plan yet.
-      // With no calendar, or nothing left to plan, it starts on today's date.
-      const open = entries.find((e) => e.date >= today && e.kind === 'practice' && !e.plan);
+      // Always something new, starting on today's date. One on the team calendar is planned from its own line.
       const p = await api.createPlan({
         team_id: teamId,
         kind,
         title: kind === 'practice' ? 'Practice' : 'Homework',
-        date: open?.date ?? today,
-        start_time: fromPlanId ? undefined : open?.time || last?.start_time || undefined,
-        location: fromPlanId ? undefined : open?.location || last?.location,
+        date: today,
+        start_time: fromPlanId ? undefined : last?.start_time || undefined,
+        location: fromPlanId ? undefined : last?.location,
         from_plan_id: fromPlanId,
-        event_id: open?.event?.id,
       });
       // Started blank, it is not kept unless something about it is changed (PlanEditor).
       navigate(`/plans/${p.id}`, { replace, state: fromPlanId ? null : { fresh: true } });
@@ -320,6 +317,8 @@ export default function Plans({ kind }: { kind: PlanKind }) {
           { label: 'Share', onSelect: () => setSharing(p) },
           ...(kind === 'practice' && user.can_import ? [{ label: 'Import an old plan into it', onSelect: () => navigate(`/plans/${p.id}?import=1`) }] : []),
           { label: 'Duplicate', onSelect: () => duplicate(p) },
+          // For one that was started from a calendar event and turned into something else.
+          ...(e.event && !e.event.official && !e.event.gone ? [{ label: 'Separate from the team calendar', onSelect: () => act(() => api.separatePlan(p.id).then(load)) }] : []),
           { label: 'Delete', onSelect: () => remove(p, e.kind === 'game' ? 'game' : noun, !!e.event && keepsEvent(p, e.event) && !e.event.official && !e.event.gone), danger: true },
         ]
       : // Nothing is written for it yet: opening it starts its plan.
@@ -384,6 +383,11 @@ export default function Plans({ kind }: { kind: PlanKind }) {
               }
             >
               Team calendar {said ? 'now ' : ''}says {[whenDiffers ? `${fmtDateShort(now.date)}${now.start_time ? `, ${fmtClock(parseClock(now.start_time))}` : ''}` : '', placeDiffers ? now.location.split('\n')[0] || 'no place' : '', titleDiffers ? `“${now.title}”` : ''].filter(Boolean).join(' · ')}
+            </span>
+          )}
+          {clashes.has(e.key) && (
+            <span className="ps-clash" title="Both stay on the schedule. Change the time of one, or leave them if that is what you want.">
+              Same time as {clashes.get(e.key)!.map(clashName).join(', ')}
             </span>
           )}
           <span className="ps-meta">
@@ -604,7 +608,7 @@ export default function Plans({ kind }: { kind: PlanKind }) {
         </div>
       </div>
       {error && <p className="error">{error}</p>}
-      {summary && <Peek entry={summary.entry} at={summary} today={todayISO()} />}
+      {summary && <Peek clash={clashes.get(summary.entry.key)} entry={summary.entry} at={summary} today={todayISO()} />}
       {showHidden && (
         <Modal title="Hidden from your team calendar" onClose={() => setShowHidden(false)}>
           <p className="muted">These are still on your team calendar, but were taken off the schedule here.{can('schedule') ? ' Restore one to see it on the schedule again.' : ''}</p>
@@ -663,7 +667,7 @@ export default function Plans({ kind }: { kind: PlanKind }) {
           onView={chooseView}
           loading={plans === null}
           row={row}
-          calendar={(list) => <PlanCalendar entries={list} today={today} nextKey={next?.key ?? null} onPlan={planFromCalendar} onAdd={createOn} />}
+          calendar={(list) => <PlanCalendar clashes={clashes} entries={list} today={today} nextKey={next?.key ?? null} onPlan={planFromCalendar} onAdd={createOn} />}
           empty={nothingYet}
           before={calendarOffer}
           after={templateList}

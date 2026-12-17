@@ -2001,6 +2001,8 @@ export const api = {
   savePlan: (p: Plan) =>
     req<Plan>('PUT', `/plans/${p.id}`, { ...p, items: p.items.map(({ key: _key, ...rest }: Item) => rest) }),
   /** With `event`, the calendar event the plan was made for comes off the schedule with it. */
+  /** Parts a plan from the calendar event it was made for, so both show on the schedule. */
+  separatePlan: (id: number) => req<{ ok: boolean }>('PUT', `/plans/${id}/separate`, {}),
   deletePlan: (id: number, event = false) => req('DELETE', `/plans/${id}${event ? '?event=1' : ''}`),
 };
 

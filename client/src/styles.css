@@ -33540,3 +33540,35 @@ a.has-video:hover {
   flex-direction: column;
   min-width: 0;
 }
+
+/* Two things on the schedule at the same time: pointed out, and left as they are. */
+.cal-clash {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  margin-right: 3px;
+  border-radius: 50%;
+  background: #b45309;
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.cal-peek-clash {
+  margin: 4px 0 0;
+  font-weight: 600;
+}
+
+.ps-clash {
+  display: block;
+  min-width: 0;
+  color: #92400e;
+  font-size: 0.82rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+[data-theme='dark'] .ps-row:not(.next) .ps-clash {
+  color: #fbbf24;
+}

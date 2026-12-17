@@ -4,6 +4,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
+import { keepsEvent } from '../schedule';
 import { useApp } from '../App';
 import type { Drill, GamePlan, GameSubs, Plan, Play, Player } from '../types';
 import { sportKind } from '../sports';
@@ -73,8 +74,8 @@ export default function GamePlanner({
       let notes = '';
       try {
         if ((team?.calendar_url || team?.community_id || team?.file_events) && plan.date) {
-          const ev = (await api.events(team.id, plan.date)).filter((e) => e.date === plan.date);
-          const hit = ev.find((e) => e.title === plan.title) ?? ev.find((e) => e.kind === 'game');
+          // Only the event this game was made for: another game that day is another game.
+          const hit = plan.event_uid ? (await api.events(team.id, '2000-01-01')).find((e) => keepsEvent(plan, e)) : undefined;
           if (hit) {
             title = hit.title;
             notes = hit.notes;
