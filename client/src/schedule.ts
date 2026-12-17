@@ -20,6 +20,16 @@ export interface ScheduleEntry {
 
 export const KIND_LABEL = { practice: 'Practice', game: 'Game', other: 'Event' } as const;
 
+/**
+ * Whether a plan is still the plan of the calendar event it was made for. The same rule as
+ * `keepsEvent` in server/eventPlans.js, where the reasons are.
+ */
+export function keepsEvent(plan: Pick<Plan, 'event_uid' | 'date' | 'is_game'>, ev: ScheduleEvent) {
+  if (!plan.event_uid || plan.event_uid !== ev.uid) return false;
+  if (plan.is_game || ev.gone || /^(league|file)-/.test(ev.uid)) return true;
+  return plan.date === ev.date || plan.date === ev.calendar_now?.date;
+}
+
 /** Plans and calendar events merged into date order. A calendar event that has a plan appears once, as the plan. */
 export function buildSchedule(plans: Plan[], events: ScheduleEvent[]): ScheduleEntry[] {
   const list: ScheduleEntry[] = plans
@@ -29,11 +39,11 @@ export function buildSchedule(plans: Plan[], events: ScheduleEvent[]): ScheduleE
   const filledFirst = [...list].sort((a, b) => Number(planFilled(b.plan!)) - Number(planFilled(a.plan!)));
   for (const ev of events) {
     // A game only pairs with a plan made for it (same title), so a practice on game day stays separate.
-    // A plan made for this event is its plan, whatever it has since been renamed or moved to. One made before plans remembered their event goes by day and title.
+    // A plan made for this event is its plan, whatever it has since been renamed, unless it is a practice the coach moved to another day. One made before plans remembered their event goes by day and title.
     // An event from an uploaded file stands by itself: only a plan made for it is its plan. What it looked like on the schedule was settled when it was uploaded.
     const byDay = !String(ev.uid ?? '').startsWith('file-');
     const planned =
-      (ev.uid ? list.find((e) => e.plan?.event_uid === ev.uid && !e.event) : undefined) ||
+      list.find((e) => e.plan && !e.event && keepsEvent(e.plan, ev)) ||
       (byDay ? filledFirst.find((e) => e.plan && !e.plan.event_uid && e.date === ev.date && !e.event && (e.title === ev.title || e.title === ev.full_title)) : undefined) ||
       // Last, a practice on the calendar and an unnamed practice plan of the same day are one practice. Anything else the
       // day holds (an event of another kind, a plan with a name of its own) is a thing of its own, and is shown as one.

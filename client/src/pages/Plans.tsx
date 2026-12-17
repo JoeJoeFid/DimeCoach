@@ -6,7 +6,7 @@ import { AwaySide, awayOn, awaySpan } from '../components/Away';
 import { useApp } from '../App';
 import type { Plan, PlanKind, PlanSummary, ScheduleEvent } from '../types';
 import { fmtClock, fmtDateShort, fmtDuration, fmtSynced, parseClock, planMinutes, todayISO } from '../util';
-import { buildSchedule, withoutDuplicateBlanks, nextEntry, planStateOf, type ScheduleEntry } from '../schedule';
+import { buildSchedule, keepsEvent, withoutDuplicateBlanks, nextEntry, planStateOf, type ScheduleEntry } from '../schedule';
 import { Modal, MoreMenu, type MenuItem } from '../components/bits';
 import CalendarSubscribe from '../components/CalendarSubscribe';
 import { confirmDialog } from '../components/dialogs';
@@ -49,7 +49,7 @@ const savedView = (): View => {
  * list also carries the team calendar, so games and practices that have no plan yet show in place.
  */
 export default function Plans({ kind }: { kind: PlanKind }) {
-  const { team, sportTags, user, reload } = useApp();
+  const { team, sportTags, user, reload, can } = useApp();
   const navigate = useNavigate();
   const [plans, setPlans] = useState<Plan[] | null>(null);
   const [events, setEvents] = useState<ScheduleEvent[]>([]);
@@ -60,6 +60,9 @@ export default function Plans({ kind }: { kind: PlanKind }) {
   const [away, setAway] = useState<AwayTime[]>([]);
   const [kids, setKids] = useState<{ id: number; name: string }[]>([]);
   const [templates, setTemplates] = useState<PlanSummary[]>([]);
+  /** What was taken off the schedule here and is still on the team calendar, and whether the list of it is open. */
+  const [hidden, setHidden] = useState<ScheduleEvent[]>([]);
+  const [showHidden, setShowHidden] = useState(false);
   const [error, setError] = useState('');
   const [syncing, setSyncing] = useState(false);
   const [fromCommunity, setFromCommunity] = useState(false);
@@ -125,6 +128,8 @@ export default function Plans({ kind }: { kind: PlanKind }) {
       setPlans(p);
       setTemplates(t);
       setEvents(ev);
+      if (hasCalendar) api.hiddenEvents(teamId).then(setHidden, () => setHidden([]));
+      else setHidden([]);
       api.teamAvailability(teamId).then(
         (r) => {
           setAnswers(r.marks);
@@ -258,7 +263,7 @@ export default function Plans({ kind }: { kind: PlanKind }) {
   /** `onCalendar`: it came from the team calendar, and comes off the schedule here along with its plan. */
   const remove = (p: PlanSummary, what: string, onCalendar = false) =>
     act(async () => {
-      if (!(await confirmDialog({ title: `Delete this ${what}?`, body: onCalendar ? `It comes off the schedule here, with its plan. It stays on the team calendar it came from. ${AFTER_UNDO}` : 'This cannot be undone.', confirmLabel: 'Delete', danger: true }))) return;
+      if (!(await confirmDialog({ title: `Delete this ${what}?`, body: onCalendar ? `It comes off the schedule here, with its plan. It stays on the team calendar it came from, and can be put back from the top of this page. The plan itself cannot be brought back after the few seconds given to undo it.` : 'This cannot be undone.', confirmLabel: 'Delete', danger: true }))) return;
       deleteLater({ key: `plan:${p.id}`, message: `Deleted the ${what}.`, run: () => api.deletePlan(p.id, onCalendar), done: load, failed: setError });
     });
   /** Something on the team calendar with no plan yet: taken off the schedule here. */
@@ -266,8 +271,16 @@ export default function Plans({ kind }: { kind: PlanKind }) {
     act(async () => {
       const ev = e.event!;
       const what = e.kind === 'game' ? 'game' : e.kind === 'other' ? 'event' : 'practice';
-      if (!(await confirmDialog({ title: `Delete this ${what}?`, body: `${e.title} on ${fmtDateShort(e.date)} comes off the schedule here. It stays on the team calendar it came from. ${AFTER_UNDO}`, confirmLabel: 'Delete', danger: true }))) return;
+      if (!(await confirmDialog({ title: `Delete this ${what}?`, body: `${e.title} on ${fmtDateShort(e.date)} comes off the schedule here. It stays on the team calendar it came from${hasCalendar && !ev.uid?.startsWith('file-') ? ', and can be put back from the top of this page.' : `. ${AFTER_UNDO}`}`, confirmLabel: 'Delete', danger: true }))) return;
       deleteLater({ key: `event:${ev.id}`, message: `Deleted the ${what}.`, run: () => api.deleteEvent(teamId, ev.id), done: load, failed: setError });
+    });
+
+  /** Puts something from the team calendar back on the schedule. The list closes once there is nothing left in it. */
+  const restore = (list: ScheduleEvent[]) =>
+    act(async () => {
+      await api.restoreEvents(teamId, list.map((ev) => ev.id));
+      if (list.length === hidden.length) setShowHidden(false);
+      await load();
     });
 
   /** Who a homework sheet is for, in words. */
@@ -307,7 +320,7 @@ export default function Plans({ kind }: { kind: PlanKind }) {
           { label: 'Share', onSelect: () => setSharing(p) },
           ...(kind === 'practice' && user.can_import ? [{ label: 'Import an old plan into it', onSelect: () => navigate(`/plans/${p.id}?import=1`) }] : []),
           { label: 'Duplicate', onSelect: () => duplicate(p) },
-          { label: 'Delete', onSelect: () => remove(p, e.kind === 'game' ? 'game' : noun, !!e.event && !e.event.official && !e.event.gone), danger: true },
+          { label: 'Delete', onSelect: () => remove(p, e.kind === 'game' ? 'game' : noun, !!e.event && keepsEvent(p, e.event) && !e.event.official && !e.event.gone), danger: true },
         ]
       : // Nothing is written for it yet: opening it starts its plan.
         [
@@ -568,6 +581,11 @@ export default function Plans({ kind }: { kind: PlanKind }) {
                       <path d="M20 11a8 8 0 0 0-14.300-4.500L4 8.500M4 4v4.500h4.500M4 13a8 8 0 0 0 14.300 4.500L20 15.500M20 20v-4.500h-4.500" />
                     </svg>
                   </button>
+                  {hidden.length > 0 && (
+                    <button type="button" className="link cal-hidden" onClick={() => setShowHidden(true)} title="On your team calendar, and taken off the schedule here">
+                      {hidden.length} hidden
+                    </button>
+                  )}
                 </span>
               )
             }
@@ -587,6 +605,34 @@ export default function Plans({ kind }: { kind: PlanKind }) {
       </div>
       {error && <p className="error">{error}</p>}
       {summary && <Peek entry={summary.entry} at={summary} today={todayISO()} />}
+      {showHidden && (
+        <Modal title="Hidden from your team calendar" onClose={() => setShowHidden(false)}>
+          <p className="muted">These are still on your team calendar, but were taken off the schedule here.{can('schedule') ? ' Restore one to see it on the schedule again.' : ''}</p>
+          <ul className="cal-hidden-list">
+            {hidden.map((ev) => (
+              <li key={ev.id}>
+                <span>
+                  <strong>{ev.title || 'Untitled'}</strong>
+                  <span className="muted small">
+                    {fmtDateShort(ev.date)}
+                    {ev.start_time ? `, ${fmtClock(parseClock(ev.start_time))}` : ''}
+                  </span>
+                </span>
+                {can('schedule') && (
+                  <button type="button" className="btn small" onClick={() => restore([ev])}>
+                    Restore
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {can('schedule') && hidden.length > 1 && (
+            <button type="button" className="btn primary" onClick={() => restore(hidden)}>
+              Restore all {hidden.length}
+            </button>
+          )}
+        </Modal>
+      )}
       {reading && (
         <Modal title={`Who can come: ${reading.title}`} onClose={() => setReading(null)}>
           <ul className="ps-answers">

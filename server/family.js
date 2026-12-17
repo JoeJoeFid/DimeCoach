@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { all, db, dbPath, get, run } from './db.js';
 import { sharedOpening, withoutOpening } from './calendar.js';
+import { keepsEvent } from './eventPlans.js';
 import { drillView, planView, playView } from './communities.js';
 import { attachments, resourceList, forTeam } from './resources.js';
 import { sharedPlayerVideos } from './profiles.js';
@@ -574,11 +575,11 @@ function scheduleOf(team, can) {
   for (const ev of all('SELECT * FROM events WHERE team_id=? AND gone=0 AND hidden=0 AND date>=? ORDER BY date, start_time, id', team.id, from)) {
     const short = withoutOpening(ev.title, opening);
     // A game only pairs with a plan made for it (same title), so a practice on game day stays separate.
-    // A plan made for this event is its plan, whatever it has been renamed or moved to. One made before plans remembered that goes by day and title.
+    // A plan made for this event is its plan, whatever it has been renamed, unless it is a practice the coach moved to another day. One made before plans remembered that goes by day and title.
     // An event from an uploaded file stands by itself: only a plan made for it is its plan.
     const byDay = !String(ev.uid).startsWith('file-');
     const planned =
-      list.find((e) => e.uid && e.uid === ev.uid && !e.event) ||
+      list.find((e) => !e.event && keepsEvent({ event_uid: e.uid, date: e.date, is_game: e.kind === 'game' }, ev)) ||
       (byDay ? filledFirst.find((e) => !e.uid && e.date === ev.date && !e.event && (e.title === short || e.title === ev.title)) : undefined) ||
       // Last, a practice on the calendar and an unnamed practice plan of the same day are one practice. Anything else is a thing of its own.
       (byDay && ev.kind === 'practice' ? filledFirst.find((e) => !e.uid && e.kind === 'practice' && e.title === 'Practice' && e.date === ev.date && !e.event) : undefined);

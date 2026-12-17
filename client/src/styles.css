@@ -18661,6 +18661,7 @@ button.play-card {
   margin: auto;
 }
 .chat-line {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -18725,17 +18726,107 @@ button.play-card {
 .chat-line.mine.ends .chat-bubble {
   border-bottom-right-radius: 4px;
 }
-.chat-line-more {
+/* What can be done with a line: it floats over the chat and springs out of the bubble it belongs to. */
+.chat-pop {
+  position: absolute;
+  left: 0;
+  z-index: 5;
   display: flex;
   flex-direction: column;
-  align-items: inherit;
-  gap: 4px;
-  margin: 4px 2px 4px;
+  align-items: flex-start;
+  gap: 5px;
+  width: max-content;
+  max-width: 100%;
+  transform-origin: 24px 100%;
+  animation: chat-pop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.chat-line.mine .chat-pop {
+  left: auto;
+  right: 0;
+  align-items: flex-end;
+  transform-origin: calc(100% - 24px) 100%;
+}
+.chat-pop.below {
+  transform-origin: 24px 0;
+}
+.chat-line.mine .chat-pop.below {
+  transform-origin: calc(100% - 24px) 0;
+}
+@keyframes chat-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  45% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* Then each emoji, one just after the other. */
+.chat-pop .chat-react-row button {
+  animation: chat-pop-emoji 0.3s cubic-bezier(0.34, 1.7, 0.64, 1) both;
+}
+.chat-pop .chat-react-row button:nth-child(1) {
+  animation-delay: 0.04s;
+}
+.chat-pop .chat-react-row button:nth-child(2) {
+  animation-delay: 0.07s;
+}
+.chat-pop .chat-react-row button:nth-child(3) {
+  animation-delay: 0.1s;
+}
+.chat-pop .chat-react-row button:nth-child(4) {
+  animation-delay: 0.13s;
+}
+.chat-pop .chat-react-row button:nth-child(5) {
+  animation-delay: 0.16s;
+}
+.chat-pop .chat-react-row button:nth-child(6) {
+  animation-delay: 0.19s;
+}
+.chat-pop .chat-react-row button:nth-child(7) {
+  animation-delay: 0.22s;
+}
+@keyframes chat-pop-emoji {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* The line it is about stands out a little from the rest. */
+.chat-bubble {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.chat-line.picked .chat-bubble:not(.big) {
+  transform: scale(1.02);
+  box-shadow: var(--shadow-2, 0 4px 14px rgba(0, 0, 0, 0.18));
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-pop,
+  .chat-pop .chat-react-row button {
+    animation: none;
+  }
+  .chat-bubble {
+    transition: none;
+  }
 }
 .chat-line-meta {
   display: inline-flex;
+  align-items: center;
   gap: 10px;
-  margin: 0 8px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
 }
 .chat-note {
   display: flex;
@@ -19048,7 +19139,7 @@ button.play-card {
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--surface);
-  box-shadow: var(--shadow-1);
+  box-shadow: var(--shadow-2, 0 4px 14px rgba(0, 0, 0, 0.18));
 }
 .chat-react-row button {
   display: grid;
@@ -33425,4 +33516,27 @@ a.has-video:hover {
 .st-tick {
   flex: none;
   font-weight: 700;
+}
+
+/* What was taken off the schedule here and is still on the team calendar. */
+.cal-hidden {
+  white-space: nowrap;
+}
+.cal-hidden-list {
+  margin: 12px 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.cal-hidden-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.cal-hidden-list li > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }

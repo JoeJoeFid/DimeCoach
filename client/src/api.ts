@@ -1845,6 +1845,9 @@ export const api = {
   setEventKind: (teamId: number, eventId: number, kind: ScheduleEvent['kind']) => req<ScheduleEvent>('PUT', `/teams/${teamId}/events/${eventId}`, { kind }),
   /** Takes a calendar event off the schedule here. It stays on the calendar it came from. */
   deleteEvent: (teamId: number, eventId: number) => req<{ ok: boolean }>('DELETE', `/teams/${teamId}/events/${eventId}`),
+  /** The team calendar's events that were taken off the schedule here, and putting them back on it. */
+  hiddenEvents: (teamId: number) => req<ScheduleEvent[]>('GET', `/teams/${teamId}/events/hidden`),
+  restoreEvents: (teamId: number, ids: number[]) => req<{ restored: number }>('POST', `/teams/${teamId}/events/restore`, { ids }),
   followEvent: (teamId: number, eventId: number) => req<{ ok: boolean }>('POST', `/teams/${teamId}/events/${eventId}/follow`, {}),
   readScheduleFile: (teamId: number, text: string) => req<{ items: FileEvent[] }>('POST', `/teams/${teamId}/calendar/file/read`, { text, tz: timeZone() }),
   importScheduleFile: (teamId: number, text: string, choices: Record<string, FileChoice>) =>

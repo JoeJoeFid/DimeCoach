@@ -1,7 +1,7 @@
 // Chat: a running back-and-forth among a group of people, as on a phone. A list of the chats a
 // person is in, and beside it (or in its place, on a phone) the one that is open: what has been
 // said in bubbles, who is typing, and a line to write on.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, onLive, type ChatLine, type ChatRoom, type ToGroup, type ToPerson, type User } from '../api';
 import { Modal } from './bits';
 import { STATUS_LABEL, StatusDot, useMyStatus, useStatusOf } from '../presence';
@@ -312,6 +312,50 @@ function ChatDetails({ chat, meId, onClose, onChanged, onLeft }: { chat: ChatRoo
   );
 }
 
+/**
+ * What can be done with a line, floating over the chat just above its bubble, so nothing in the chat
+ * moves to make room. Near the top, where there is no room above, it goes below the bubble. Pressing
+ * anywhere else, or Escape, puts it away.
+ */
+function LinePop({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const pop = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useLayoutEffect(() => {
+    const el = pop.current!;
+    const line = el.parentElement!;
+    const bubble = line.querySelector('.chat-bubble')!.getBoundingClientRect();
+    const view = line.closest('.chat-lines')!.getBoundingClientRect();
+    const gap = 8;
+    // Its size without the growing it does as it appears.
+    const height = el.offsetHeight;
+    const above = bubble.top - height - gap >= view.top + 4;
+    // A very long message can reach past both edges of the chat: it is kept in view all the same.
+    const top = Math.max(view.top + 4, Math.min(above ? bubble.top - height - gap : bubble.bottom + gap, view.bottom - height - 4));
+    el.style.top = `${top - line.getBoundingClientRect().top}px`;
+    el.classList.toggle('below', !above);
+  }, []);
+  useEffect(() => {
+    const away = (e: PointerEvent) => {
+      // The bubble itself opens and shuts this with its own click.
+      const own = pop.current?.parentElement?.querySelector('.chat-bubble');
+      if (!pop.current?.contains(e.target as Node) && !own?.contains(e.target as Node)) close.current();
+    };
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
+    window.addEventListener('pointerdown', away);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('pointerdown', away);
+      window.removeEventListener('keydown', key);
+    };
+  }, []);
+  return (
+    <div className="chat-pop" ref={pop}>
+      {children}
+    </div>
+  );
+}
+
 /** One chat, open: what has been said, who is typing, and where to write. */
 function Thread({ id, me, onBack, onRead, onGone }: { id: number; me: User; onBack: () => void; onRead: (unread: number) => void; onGone: () => void }) {
   const [chat, setChat] = useState<ChatRoom | null>(null);
@@ -402,7 +446,7 @@ function Thread({ id, me, onBack, onRead, onGone }: { id: number; me: User; onBa
   const reacted = lines.reduce((n, m) => n + m.reactions.length, 0);
   useEffect(() => {
     if (atEnd.current) toEnd();
-  }, [newest, someoneTyping, chat?.id, reacted, picked, emojiFor]);
+  }, [newest, someoneTyping, chat?.id, reacted, emojiFor]);
   // Someone who has spoken is no longer typing.
   useEffect(() => {
     const last = lines[lines.length - 1];
@@ -573,7 +617,7 @@ function Thread({ id, me, onBack, onRead, onGone }: { id: number; me: User; onBa
           const endsRun = !next || next.kind !== 'text' || next.user_id !== m.user_id || new Date(next.at).getTime() - new Date(m.at).getTime() > GAP_MS;
           const canTake = mine || !!chat?.can_run;
           return (
-            <div key={m.id} className={`chat-line ${mine ? 'mine' : 'theirs'} ${startsRun ? 'starts' : ''} ${endsRun ? 'ends' : ''}`}>
+            <div key={m.id} className={`chat-line ${mine ? 'mine' : 'theirs'} ${startsRun ? 'starts' : ''} ${endsRun ? 'ends' : ''} ${picked === m.id || emojiFor === m.id ? 'picked' : ''}`}>
               {gap && <span className="chat-stamp">{stamp(m.at)}</span>}
               {!mine && showNames && startsRun && <span className="chat-by">
                   {m.by}
@@ -612,14 +656,14 @@ function Thread({ id, me, onBack, onRead, onGone }: { id: number; me: User; onBa
                 </span>
               )}
               {picked === m.id && (
-                <span className="chat-line-more">
+                <LinePop onClose={() => setPicked(0)}>
                   <span className="chat-react-row" role="group" aria-label="Add an emoji to this">
                     {QUICK_EMOJI.map((e) => (
                       <button key={e} type="button" className={m.reactions.some((r) => r.emoji === e && r.users.some((u) => u.id === me.id)) ? 'on' : ''} onClick={() => react(m, e)}>
                         {e}
                       </button>
                     ))}
-                    <button type="button" className="chat-react-more" aria-label="More emoji" title="More emoji" onClick={() => setEmojiFor(m.id)}>
+                    <button type="button" className="chat-react-more" aria-label="More emoji" title="More emoji" onClick={() => (setPicked(0), setEmojiFor(m.id))}>
                       +
                     </button>
                   </span>
@@ -634,7 +678,7 @@ function Thread({ id, me, onBack, onRead, onGone }: { id: number; me: User; onBa
                       </button>
                     )}
                   </span>
-                </span>
+                </LinePop>
               )}
             </div>
           );

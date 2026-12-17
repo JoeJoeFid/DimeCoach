@@ -466,7 +466,7 @@ export default function PlanEditor() {
     const what = plan.is_template ? 'template' : isHomework ? 'homework sheet' : plan.is_game ? 'game' : 'practice';
     // Something that came from the team calendar comes off the schedule along with its plan: left there, it would only show again as not planned yet.
     const scheduled = !plan.is_template && !isHomework;
-    const body = scheduled && team?.calendar_url ? 'It comes off the schedule, with its plan. If it came from the team calendar it stays there, and is only removed here. After the few seconds given to undo it, this cannot be undone.' : 'This cannot be undone.';
+    const body = scheduled && team?.calendar_url ? `The plan is deleted.${plan.event_uid ? ' If it is for something on your team calendar, that comes off the schedule here too. You can put it back from the Schedule page.' : ''} After the few seconds given to undo it, the plan cannot be brought back.` : 'This cannot be undone.';
     if (!(await confirmDialog({ title: `Delete this ${what}?`, body, confirmLabel: 'Delete', danger: true }))) return;
     // Saved as it stands, so undoing the delete brings back exactly what was here.
     await flush();

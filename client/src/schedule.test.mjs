@@ -28,6 +28,21 @@ test('two things that start together are both on the schedule', () => {
   assert.deepEqual(shown([plan({ title: 'Shooting clinic' })], [event({ title: 'U12 Practice', full_title: 'U12 Practice' })]), ['Shooting clinic', 'U12 Practice'], 'a named plan and a calendar practice');
 });
 
+test('a practice moved to another day leaves the calendar its own', () => {
+  const ev = event({ title: 'U12 Practice', full_title: 'U12 Practice' });
+  const p = plan({ event_uid: ev.uid, title: 'Tuesday work' });
+  const days = (plans, events) => buildSchedule(plans, events).map((e) => `${e.date.slice(8)} ${e.title}`);
+  assert.deepEqual(days([{ ...p, date: '2026-12-18' }], [ev]), ['18 Tuesday work', '19 U12 Practice'], 'moved here');
+  assert.deepEqual(days([p], [ev]), ['19 Tuesday work'], 'and moved back');
+  const moved = { ...ev, calendar_now: { title: 'U12 Practice', date: '2026-12-20', start_time: '10:00', location: '' } };
+  assert.deepEqual(days([p], [moved]), ['19 Tuesday work'], 'moved on the calendar, and not here yet');
+  assert.deepEqual(days([{ ...p, date: '2026-12-20' }], [moved]), ['20 Tuesday work'], 'moved on the calendar, then here');
+  const game = event({ kind: 'game', title: 'vs. Lakeside' });
+  assert.deepEqual(days([plan({ is_game: true, title: 'vs. Lakeside', event_uid: game.uid, date: '2026-12-18' })], [game]), ['18 vs. Lakeside'], 'a game is the same game on another day');
+  const league = event({ uid: 'league-4' });
+  assert.deepEqual(days([plan({ event_uid: 'league-4', date: '2026-12-18' })], [league]), ['18 Practice'], 'one set by the organization keeps its plan');
+});
+
 test('one practice still shows once', () => {
   assert.deepEqual(shown([plan(), plan()], []), ['Practice'], 'two empty copies of the same thing');
   const ev = event({ title: 'U12 Practice', full_title: 'U12 Practice' });

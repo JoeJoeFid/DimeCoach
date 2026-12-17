@@ -7,6 +7,7 @@ import { seedIfEmpty, seedSport } from './seed.js';
 import { ImportError, analyzePlan, claudeStatus, manualPrompt, parseDraft } from './ai.js';
 import { findRepeats, readScheduleFile, sameDetails } from './scheduleFile.js';
 import { CalendarError, fetchCalendar, normalizeCalendarUrl, sharedOpening, validZone, withoutOpening } from './calendar.js';
+import { calendarNow, keepsEvent } from './eventPlans.js';
 import { coachLibraryShown, mountAuth, requireImport, isSystemAdmin, startQuick } from './auth.js';
 import { mountCoachLibrary } from './coachLibrary.js';
 import { mountCommunities } from './communities.js';
@@ -278,7 +279,7 @@ const calendarFail = (res, e) => {
  */
 const eventTouched = (ev, opening = '') =>
   !!ev.touched ||
-  !!get("SELECT 1 FROM plans WHERE team_id=? AND event_uid=? AND is_template=0 LIMIT 1", ev.team_id, ev.uid) ||
+  all('SELECT event_uid, date, is_game FROM plans WHERE team_id=? AND event_uid=? AND is_template=0', ev.team_id, ev.uid).some((p) => keepsEvent(p, ev)) ||
   !!get(
     "SELECT 1 FROM plans WHERE team_id=? AND date=? AND is_template=0 AND kind='practice' AND (title=? OR title=? OR ?<>'game') LIMIT 1",
     ev.team_id, ev.date, ev.title, withoutOpening(ev.title, opening), ev.kind,
@@ -309,7 +310,14 @@ async function syncCalendar(team) {
     const old = new Map();
     for (const row of all("SELECT * FROM events WHERE team_id=? AND uid NOT LIKE 'league-%' AND uid NOT LIKE 'file-%' ORDER BY id", team.id)) old.set(row.uid, [...(old.get(row.uid) || []), row]);
     for (const ev of events) {
-      const row = old.get(ev.uid)?.shift();
+      let row = old.get(ev.uid)?.shift();
+      // The calendar moved this one before, and its practice has since been moved to the same day here. The event goes
+      // there too, so a second move on the calendar is measured from where the practice is now.
+      const moved = row && calendarNow(row);
+      if (moved && moved.date !== row.date && get("SELECT 1 AS ok FROM plans WHERE team_id=? AND event_uid=? AND date=? AND is_game=0 AND is_template=0 LIMIT 1", team.id, row.uid, moved.date)) {
+        run("UPDATE events SET title=?, date=?, start_time=?, end_time=?, location=?, notes=?, src_json='' WHERE id=?", ...EVENT_FIELDS.map((k) => moved[k] ?? ''), row.id);
+        row = get('SELECT * FROM events WHERE id=?', row.id);
+      }
       if (!row)
         run(
           'INSERT INTO events (owner_id, team_id, uid, kind, title, date, start_time, end_time, location, notes) VALUES (?,?,?,?,?,?,?,?,?,?)',
@@ -419,6 +427,27 @@ app.delete('/api/teams/:id/events/:eventId', (req, res) => {
   countFileEvents(ev.team_id);
   res.json({ ok: true });
 });
+/** The linked calendar's events that were taken off the schedule here. One that an uploaded event stands in for is not missing, so it is left out. */
+const hiddenEvents = (teamId) =>
+  all(
+    `SELECT * FROM events e WHERE team_id=? AND hidden<>0 AND gone=0 AND uid NOT LIKE 'league-%' AND uid NOT LIKE 'file-%'
+       AND NOT (hidden=2 AND EXISTS (SELECT 1 FROM events f WHERE f.team_id=e.team_id AND f.date=e.date AND f.hidden=0 AND f.uid LIKE 'file-%'))
+     ORDER BY date, start_time, id`,
+    teamId,
+  );
+app.get('/api/teams/:id/events/hidden', (req, res) => {
+  if (!ownTeam(req, req.params.id)) return notFound(res);
+  const opening = teamOpening(id(req.params.id));
+  res.json(hiddenEvents(id(req.params.id)).map((ev) => eventOut(ev, opening)));
+});
+// Puts events that were taken off the schedule back on it.
+app.post('/api/teams/:id/events/restore', (req, res) => {
+  if (!ownTeam(req, req.params.id)) return notFound(res);
+  const ids = new Set((Array.isArray(req.body.ids) ? req.body.ids : []).map(Number));
+  const back = hiddenEvents(id(req.params.id)).filter((ev) => ids.has(ev.id));
+  tx(() => back.forEach((ev) => run('UPDATE events SET hidden=0 WHERE id=?', ev.id)));
+  res.json({ restored: back.length });
+});
 // Saves (or clears) the calendar link, then syncs it.
 app.put('/api/teams/:id/calendar', async (req, res) => {
   const team = ownTeam(req, req.params.id);
@@ -462,8 +491,8 @@ function scheduleNow(teamId) {
     ref: `e${ev.id}`, row: ev, uid: ev.uid, kind: ev.kind, title: withoutOpening(ev.title, opening), date: ev.date, start_time: ev.start_time || '', end_time: ev.end_time || '', location: ev.location || '',
     source: String(ev.uid).startsWith('league-') ? 'league' : String(ev.uid).startsWith('file-') ? 'upload' : 'calendar',
   }));
-  const uids = new Set(events.map((e) => e.uid));
-  const loose = all("SELECT id, title, date, start_time, location, is_game, event_uid FROM plans WHERE team_id=? AND is_template=0 AND kind='practice' AND date<>'' ORDER BY id", teamId).filter((p) => !p.event_uid || !uids.has(p.event_uid));
+  const byUid = new Map(events.map((e) => [e.uid, e.row]));
+  const loose = all("SELECT id, title, date, start_time, location, is_game, event_uid FROM plans WHERE team_id=? AND is_template=0 AND kind='practice' AND date<>'' ORDER BY id", teamId).filter((p) => !byUid.has(p.event_uid) || !keepsEvent(p, byUid.get(p.event_uid)));
   // A plan with no event of its own that the schedule shows as one with a calendar event (the same day and title, or for anything but a game
   // the same day) is that event's plan: the event stands for both, and the plan goes wherever the event does.
   const shown = new Set();
@@ -555,9 +584,9 @@ app.post('/api/teams/:id/calendar/file/import', (req, res) => {
         } else {
           // What was there goes: removed if it was uploaded, kept out of sight if the linked calendar would only bring it back. Its plan moves to the new one.
           if (m.source === 'upload') run('DELETE FROM events WHERE id=?', m.row.id);
-          else run('UPDATE events SET hidden=1 WHERE id=?', m.row.id);
+          else run('UPDATE events SET hidden=2 WHERE id=?', m.row.id);
           const uid = insert(ev);
-          run('UPDATE plans SET event_uid=? WHERE team_id=? AND event_uid=?', uid, team.id, m.uid);
+          for (const p of all('SELECT id, event_uid, date, is_game FROM plans WHERE team_id=? AND event_uid=?', team.id, m.uid)) if (keepsEvent(p, m.row)) run('UPDATE plans SET event_uid=? WHERE id=?', uid, p.id);
           if (m.paired) run('UPDATE plans SET event_uid=? WHERE id=?', uid, m.paired.id);
           done.replaced++;
         }
@@ -762,7 +791,7 @@ const planOut = (p, withItems = true) => ({
   ...(withItems
     ? {
         // What the calendar or schedule file says about the event this was made for: shown with the plan, and not the coach's to change here.
-        event_notes: p.event_uid && p.team_id ? get('SELECT notes FROM events WHERE team_id=? AND uid=?', p.team_id, p.event_uid)?.notes || '' : '',
+        event_notes: p.event_uid && p.team_id ? all('SELECT * FROM events WHERE team_id=? AND uid=?', p.team_id, p.event_uid).find((ev) => keepsEvent(p, ev))?.notes || '' : '',
         items: all('SELECT * FROM plan_items WHERE plan_id=? ORDER BY position, id', p.id).map(itemOut),
       }
     : {}),
@@ -943,14 +972,10 @@ app.post('/api/plans/:id/notify', (req, res) => {
 
 app.delete('/api/plans/:id', (req, res) => {
   // With `event`, the calendar event the plan was made for comes off the schedule with it, or it would only show again as something not planned yet.
-  // The plan belongs to an event the way the schedule pairs them: same day and the same title, or for a practice anything that day that is not a game.
+  // Only that one: anything else on the calendar that day, or the day a practice was moved from, is not this plan's to take away.
   const plan = str(req.query.event) === '1' ? get("SELECT * FROM plans WHERE id=? AND owner_id=? AND is_template=0 AND kind='practice'", id(req.params.id), req.ownerId) : null;
-  if (plan?.team_id && plan.date) {
-    const opening = teamOpening(plan.team_id);
-    const rows = all("SELECT * FROM events WHERE team_id=? AND date=? AND hidden=0 AND uid NOT LIKE 'league-%' AND uid NOT LIKE 'file-%' ORDER BY id", plan.team_id, plan.date);
-    const ev = plan.event_uid
-      ? get("SELECT * FROM events WHERE team_id=? AND uid=? AND uid NOT LIKE 'league-%'", plan.team_id, plan.event_uid)
-      : rows.find((r) => r.title === plan.title || withoutOpening(r.title, opening) === plan.title) || (plan.is_game ? null : rows.find((r) => r.kind !== 'game'));
+  if (plan?.team_id && plan.event_uid) {
+    const ev = all("SELECT * FROM events WHERE team_id=? AND uid=? AND hidden=0 AND uid NOT LIKE 'league-%'", plan.team_id, plan.event_uid).find((e) => keepsEvent(plan, e));
     if (ev) {
       run('UPDATE events SET hidden=1 WHERE id=?', ev.id);
       countFileEvents(plan.team_id);
