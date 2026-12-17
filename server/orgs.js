@@ -18,6 +18,7 @@
 // and until when. Nothing here takes payment.
 import crypto from 'node:crypto';
 import { all, db, get, run, tx } from './db.js';
+import { lastActiveShown } from './presence.js';
 import { can, enter, everyPower, membership, permsOf, titleOf as shareTitle } from './communities.js';
 import { SCOPED_ROLES, clearRolesOn, covers, coversTeam, giveRole, nodeOfRequest, rolesOut, scopedRoles, takeRole } from './orgRoles.js';
 import { isSystemAdmin } from './auth.js';
@@ -792,14 +793,14 @@ export function mountOrgs(app) {
     out.requirements = all('SELECT id, name FROM org_requirements WHERE community_id=? ORDER BY id', c.id);
     const done = all('SELECT x.* FROM org_compliance x JOIN org_requirements r ON r.id=x.requirement_id WHERE r.community_id=?', c.id);
     out.people = all(
-      `SELECT u.id, u.name, u.email, u.paid, u.last_action_at, u.last_login_at, cm.role, cm.coach FROM community_members cm JOIN users u ON u.id=cm.user_id
+      `SELECT u.id, u.name, u.email, u.paid, u.last_action_at, u.last_login_at, u.visibility, u.visibility_at, cm.role, cm.coach FROM community_members cm JOIN users u ON u.id=cm.user_id
         WHERE cm.community_id=? AND cm.status='active' ORDER BY u.name COLLATE NOCASE`,
       c.id,
     ).map((u) => ({
       id: u.id, name: u.name, email: p.people ? u.email : undefined, role: u.role, coach: !!u.coach,
       // Coaches on an account of their own, which uses no seat; otherwise on one of the organization's.
       own: !!u.paid,
-      last_active_at: p.people ? u.last_action_at || u.last_login_at || null : undefined,
+      last_active_at: p.people ? lastActiveShown(u) : undefined,
       teams: teams.filter((t) => t.coaches.some((s) => s.user_id === u.id)).map((t) => ({ id: t.id, name: t.name, title: t.coaches.find((s) => s.user_id === u.id).title })),
       compliance: p.people
         ? out.requirements.map((r) => {

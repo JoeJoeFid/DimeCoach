@@ -95,8 +95,8 @@ export function SharedPreview({ detail }: { detail: Pick<CommunityShareDetail, '
     );
   }
   const plan = detail.content as SharedPlan;
-  // A practice has a start time, so each item is shown with when it begins. Homework has none.
-  const timed = plan.kind === 'practice';
+  // A practice has a start time, so each item is shown with when it begins. Homework has none, and neither does an all-day practice.
+  const timed = plan.kind === 'practice' && plan.start_time !== '';
   let at = parseClock(plan.start_time || '17:30');
   const total = plan.items.reduce((n, it) => n + (it.duration_min || 0), 0);
   return (

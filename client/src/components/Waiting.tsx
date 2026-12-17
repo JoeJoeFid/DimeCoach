@@ -28,7 +28,7 @@ export default function Waiting({ count, meId, onInbox, onChat }: { count: numbe
     const look = () => {
       Promise.all([
         api.messages().then((n) => n.items.filter((i) => i.unread), (): CommunityNewsItem[] => []),
-        api.chats().then((l) => l.chats.filter((c) => c.unread > 0 && !c.muted), (): ChatRoom[] => []),
+        api.chats().then((l) => (l.quiet ? [] : l.chats).filter((c) => c.unread > 0 && !c.muted), (): ChatRoom[] => []),
       ]).then(([mail, chats]) => {
         if (gone) return;
         const seen = seenNow();

@@ -29,7 +29,7 @@ export function onWrite(fn: (method: string, url: string) => void) {
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   if (previewing && method !== 'GET' && url !== '/auth/logout') throw new Error('This is a preview. Nothing you do here is saved.');
   // Saying that someone is here is not a change to anything.
-  if (method !== 'GET' && !url.startsWith('/live/')) writes++;
+  if (method !== 'GET' && !url.startsWith('/live/') && !url.startsWith('/presence')) writes++;
   const res = await fetch('/api' + url, {
     method,
     // A delete still on its way when the tab closes is allowed to finish.
@@ -64,8 +64,8 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
  * taken up again if the page comes back, because a browser keeps a page it has left for the Back
  * button, and each one kept would hold a connection the next page needs.
  */
-type LiveEvent = 'news' | 'chat' | 'typing';
-const LIVE_EVENTS: LiveEvent[] = ['news', 'chat', 'typing'];
+type LiveEvent = 'news' | 'chat' | 'typing' | 'presence';
+const LIVE_EVENTS: LiveEvent[] = ['news', 'chat', 'typing', 'presence'];
 // One line for the whole page, however many parts of it are listening: a browser allows a site
 // only a handful of connections at once, and each line kept open is one fewer for everything else.
 const liveHeard = new Set<{ event: LiveEvent; heard: (data: unknown) => void }>();
@@ -394,7 +394,13 @@ export interface ChatRoom {
   last: ChatLine | null;
   unread: number;
 }
+/** How a person chose to show to others. 'dnd' also turns their chat notifications off. */
+export type MyStatus = 'online' | 'away' | 'dnd' | 'invisible';
+/** How a person shows to others. Someone invisible shows as offline. */
+export type ShownStatus = 'online' | 'away' | 'dnd' | 'offline';
 export interface ChatList {
+  /** The person asked not to be disturbed: nothing about chats is announced to them. */
+  quiet: boolean;
   chats: ChatRoom[];
   unread: number;
 }
@@ -1589,6 +1595,9 @@ export const api = {
   deleteTrack: (id: number) => req<{ teams: TrackTeam[]; sheets: Scoresheet[] }>('DELETE', `/tracks/${id}`),
   messages: () => req<CommunityNews>('GET', '/messages'),
   messagePeople: () => req<ToGroup[]>('GET', '/messages/people'),
+  presence: () => req<{ mine: MyStatus; people: Record<number, ShownStatus> }>('GET', '/presence'),
+  setPresence: (status: MyStatus) => req<{ mine: MyStatus; shown: ShownStatus }>('PUT', '/presence', { status }),
+  presenceHere: () => req<{ ok: true }>('POST', '/presence/here'),
   chats: () => req<ChatList>('GET', '/chat'),
   chatPeople: () => req<ToGroup[]>('GET', '/chat/people'),
   chatStart: (to: number[], name = '') => req<ChatList & { id: number }>('POST', '/chat', { to, name }),

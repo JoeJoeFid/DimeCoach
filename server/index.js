@@ -34,7 +34,8 @@ import { mountStreams } from './streams.js';
 import { deletedTeams, deletionSummary, restoreTeam, softDelete, watchDeletedTeams } from './teamTrash.js';
 import { mountFilm } from './film.js';
 import { mountPush } from './push.js';
-import { mountChat } from './chat.js';
+import { mountChat, peopleNear } from './chat.js';
+import { mountPresence } from './presence.js';
 import { mountOpponents } from './opponents.js';
 import { mountFolders } from './folders.js';
 
@@ -77,6 +78,7 @@ mountStreams(app);
 mountFilm(app);
 mountPush(app);
 mountChat(app);
+mountPresence(app, peopleNear);
 mountImages(app);
 mountCommunities(app);
 mountOrgs(app);
@@ -925,7 +927,7 @@ app.post('/api/plans/:id/notify', (req, res) => {
   const side = { home: 'Home game', away: 'Away game', neutral: 'Neutral site' }[g.side] || '';
   const lines = [
     [versus || str(p.title).trim(), side].filter(Boolean).join(' · '),
-    [day, clock(g.arrive) && `arrive by ${clock(g.arrive)}`, clock(p.start_time) && `starts ${clock(p.start_time)}`].filter(Boolean).join(', '),
+    [day, clock(g.arrive) && `arrive by ${clock(g.arrive)}`, clock(p.start_time) ? `starts ${clock(p.start_time)}` : 'all day'].filter(Boolean).join(', '),
     str(p.location).trim() && `Where: ${str(p.location).trim()}`,
     str(g.uniform).trim() && `Uniform: ${str(g.uniform).trim()}`,
     str(g.bring).trim() && `Bring: ${str(g.bring).trim()}`,

@@ -121,12 +121,12 @@ export default function PracticeTimeline({ plans, tags, empty, onEmpty }: { plan
     }
   };
   const timeRange = (e: Entry) => {
+    if (!e.time) return 'All day';
     if (e.plan) {
       const m = planMinutes(e.plan);
       const start = parseClock(e.plan.start_time);
       return `${fmtClock(start)} - ${fmtClock(start + m.work + m.breaks)}`;
     }
-    if (!e.time) return 'All day';
     const start = fmtClock(parseClock(e.time));
     return e.event?.end_time ? `${start} - ${fmtClock(parseClock(e.event.end_time))}` : start;
   };

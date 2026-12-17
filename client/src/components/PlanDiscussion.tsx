@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { api, type PlanCollaborator, type PlanPost } from '../api';
 import { useApp } from '../App';
 import { confirmDialog } from './dialogs';
+import { StatusDot } from '../presence';
 import { EditBox, EditedMark, MentionArea, MentionText, useFocusPost } from './Mentions';
 
 const stamp = (at: string) => new Date(at.includes('T') ? at : `${at.replace(' ', 'T')}Z`).getTime();
@@ -195,6 +196,7 @@ export function PlanCollaborators({ planId }: { planId: number }) {
         // Hovering, or pressing on a phone, says who it is.
         <li key={p.id} className="pc-dot" tabIndex={0} data-tip={said(p)} aria-label={said(p)} style={{ '--hue': hueOf(p.name) } as React.CSSProperties}>
           <span aria-hidden="true">{initials(p.name)}</span>
+          <StatusDot id={p.id} />
         </li>
       ))}
       {rest.length > 0 && (

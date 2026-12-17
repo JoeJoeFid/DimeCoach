@@ -206,7 +206,7 @@ export default function Plans({ kind }: { kind: PlanKind }) {
         kind,
         title: kind === 'practice' ? 'Practice' : 'Homework',
         date: open?.date ?? today,
-        start_time: fromPlanId ? undefined : open?.time || last?.start_time,
+        start_time: fromPlanId ? undefined : open?.time || last?.start_time || undefined,
         location: fromPlanId ? undefined : open?.location || last?.location,
         from_plan_id: fromPlanId,
         event_id: open?.event?.id,
@@ -247,7 +247,7 @@ export default function Plans({ kind }: { kind: PlanKind }) {
   const createOn = (date: string) =>
     act(async () => {
       const last = plans?.[0];
-      const p = await api.createPlan({ team_id: teamId, kind: 'practice', title: 'Practice', date, start_time: last?.start_time, location: last?.location });
+      const p = await api.createPlan({ team_id: teamId, kind: 'practice', title: 'Practice', date, start_time: last?.start_time || undefined, location: last?.location });
       navigate(`/plans/${p.id}`, { state: { fresh: true } });
     });
   const duplicate = (p: Plan) =>
@@ -286,7 +286,9 @@ export default function Plans({ kind }: { kind: PlanKind }) {
     const start = parseClock(p ? p.start_time : e.time || '00:00');
     const when = p
       ? kind === 'practice'
-        ? `${fmtClock(start)} - ${fmtClock(start + total)}`
+        ? p.start_time
+          ? `${fmtClock(start)} - ${fmtClock(start + total)}`
+          : 'All day'
         : ''
       : !e.time
         ? 'All day'

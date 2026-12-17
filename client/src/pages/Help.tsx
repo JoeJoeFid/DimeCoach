@@ -180,6 +180,13 @@ const TOPICS: Topic[] = [
   },
   {
     group: 'Working with other coaches',
+    title: 'Show as online, away or invisible',
+    steps: ['Press your name at the bottom of the menu. On a phone, press "Profile".', 'Pick Online, Away, Do not disturb or Invisible.'],
+    tip: 'Online turns to Away by itself after 5 minutes of doing nothing. Do not disturb turns off chat notifications. Invisible makes you look offline, and you can still chat.',
+    words: 'status presence online offline away busy dnd hide notifications chat green dot',
+  },
+  {
+    group: 'Working with other coaches',
     title: 'Join or start a community',
     steps: ['Open "Communities".', 'To join one, type the code you were given at the top and press "Join".', 'To start one, press "+ New community", name it, and give its code to the coaches you want in it.'],
     go: ['/communities', 'Communities'],

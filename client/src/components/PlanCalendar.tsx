@@ -28,7 +28,7 @@ export function Peek({ entry, at, today }: { entry: ScheduleEntry; at: { left: n
   const total = mins ? mins.work + mins.breaks : 0;
   const start = entry.time ? fmtClock(parseClock(entry.time)) : '';
   // A planned practice ends when its last item does. A calendar event says when it ends.
-  const end = slots.length > 0 ? fmtClock(slots[slots.length - 1].end) : entry.event?.end_time ? fmtClock(parseClock(entry.event.end_time)) : '';
+  const end = !start ? '' : slots.length > 0 ? fmtClock(slots[slots.length - 1].end) : entry.event?.end_time ? fmtClock(parseClock(entry.event.end_time)) : '';
   const location = plan?.location || entry.location;
   // With categories to show, they go beside the schedule, so the summary is wide, not tall.
   const cats = !!mins && [...mins.byTag.keys()].some((k) => k !== 0);
@@ -54,17 +54,17 @@ export function Peek({ entry, at, today }: { entry: ScheduleEntry; at: { left: n
       </div>
       <strong className="cal-peek-title">{plan ? plan.title || 'Practice' : entry.title}</strong>
       <p className="cal-peek-when">
-        {[fmtDateShort(entry.date), start && (end ? `${start} to ${end}` : start), total > 0 && fmtDuration(total)].filter(Boolean).join(' · ')}
+        {[fmtDateShort(entry.date), start ? (end ? `${start} to ${end}` : start) : 'All day', total > 0 && fmtDuration(total)].filter(Boolean).join(' · ')}
       </p>
       {location && <p className="cal-peek-where">{location}</p>}
       {entry.event?.notes && <p className="cal-peek-notes">{entry.event.notes}</p>}
       {items.length > 0 ? (
         <div className={`cal-peek-cols ${wide ? 'two' : ''}`}>
           <div>
-          <ol className="cal-peek-items">
+          <ol className={`cal-peek-items ${start ? '' : 'untimed'}`}>
             {items.slice(0, rows).map((it, i) => (
               <li key={i} className={it.kind === 'break' ? 'break' : ''}>
-                <time>{fmtClock(slots[i].start)}</time>
+                {start && <time>{fmtClock(slots[i].start)}</time>}
                 <span>{it.title || (it.kind === 'break' ? 'Break' : 'Untitled')}</span>
                 <small>{it.duration_min} min</small>
               </li>

@@ -13,6 +13,7 @@ import OpponentsCard from './TeamOpponents';
 import InviteAsks from '../components/InviteAsks';
 import RosterProfiles from '../components/PlayerProfiles';
 import SportIcon from '../components/SportIcon';
+import { StatusDot } from '../presence';
 import PageTitle from '../components/PageTitle';
 import { fmtSynced, roomyScreen } from '../util';
 import { SPORT_CHOICES, sportKind, surfaceWord } from '../sports';
@@ -683,6 +684,7 @@ function StaffCard({ team }: { team: Team }) {
               <li key={m.user_id} className="staff-row">
                 <div className="staff-top">
                   <span className="staff-who">
+                    <StatusDot id={m.user_id} />
                     <strong>{m.name}</strong>
                     {self && <span className="kind">You</span>}
                     <span className="muted small">{m.email}</span>

@@ -21,10 +21,11 @@ import SystemAdmin from './pages/SystemAdmin';
 import Communities from './pages/Communities';
 import Messages from './pages/Messages';
 import ChatPage from './pages/ChatPage';
-import { useChatUnread } from './components/Chat';
+import { ChatTypingDots, useChatUnread } from './components/Chat';
 import { InstallDialog, InstallHint, isInstalled } from './components/InstallApp';
 import { setAppBadge, syncPush, useAppBadge } from './push';
 import { NotifyAsk } from './components/NotifyAsk';
+import { MyDot, PresenceKeeper, StatusPicker, useMyStatus } from './presence';
 import Waiting from './components/Waiting';
 import ScoreGame from './pages/ScoreGame';
 import Stats from './pages/Stats';
@@ -320,6 +321,7 @@ export default function App() {
   return (
     <>
       {view}
+      {auth.user && !auth.user.must_change_password && <PresenceKeeper key={auth.user.id} />}
       {auth.user && !auth.user.must_change_password && <InstallHint />}
       {auth.user && !auth.user.must_change_password && <NotifyAsk />}
       <UploadDock />
@@ -399,8 +401,10 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
       window.clearInterval(timer);
     };
   }, [liveTeam]);
-  // The same count goes on the app's icon, where it has one.
-  useAppBadge(communityUnread + chatUnread);
+  // The same count goes on the app's icon, where it has one. Chats are left out of it while they are not to be disturbed.
+  const myStatus = useMyStatus();
+  const quiet = myStatus === 'dnd';
+  useAppBadge(communityUnread + (quiet || !myStatus ? 0 : chatUnread));
   const setCommunityUnread = useCallback(
     (count?: number) => {
       if (count !== undefined) return setUnread(count);
@@ -710,8 +714,9 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
           <span className="sr-only"> new</span>
         </span>
       )}
+      {n.to === '/chat' && <ChatTypingDots />}
       {n.to === '/chat' && chatUnread > 0 && (
-        <span className="nav-badge" title={`${chatUnread} unread in your chats`}>
+        <span className={`nav-badge ${quiet ? 'steady' : ''}`} title={`${chatUnread} unread in your chats`}>
           {chatUnread > 9 ? '9+' : chatUnread}
           <span className="sr-only"> new</span>
         </span>
@@ -738,7 +743,7 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
     }));
     const mine = [
       { key: '/messages', label: 'Inbox', icon: icons.messages, active: location.pathname === '/messages', badge: communityUnread, hint: 'unread', steady: false, go: () => navigate('/messages') },
-      { key: '/chat', label: 'Chat', icon: icons.chat, active: location.pathname.startsWith('/chat'), badge: chatUnread, hint: 'unread in your chats', steady: false, go: () => navigate('/chat') },
+      { key: '/chat', label: 'Chat', icon: icons.chat, active: location.pathname.startsWith('/chat'), badge: chatUnread, hint: 'unread in your chats', steady: quiet, go: () => navigate('/chat') },
     ];
     const line = (l: (typeof mine)[number]) => (
       <a
@@ -756,6 +761,7 @@ function SignedIn({ user, onChanged, choosingTeam, onTeamChosen }: { user: User;
           <path d={l.icon} />
         </svg>
         {l.label}
+        {l.key === '/chat' && <ChatTypingDots />}
         {l.badge > 0 && (
           <span className={`nav-badge ${l.steady ? 'steady' : ''}`} title={`${l.badge} ${l.hint}`}>
             {l.badge > 9 ? '9+' : l.badge}
@@ -1057,6 +1063,7 @@ export function UserActions({
   return (
     <>
       <span className="user-pop-email">{user.email}</span>
+      <StatusPicker />
       {onPassword ? item(onAccount ? 'Account' : 'Change password', MENU_ICONS.account, onAccount ?? onPassword) : item('Account', MENU_ICONS.account, () => navigate('/account'))}
       {!onPassword && user.is_system_admin && item('System admin', icons.system, () => navigate('/system'))}
       {!onPassword && item('Help', MENU_ICONS.help, () => navigate('/help'))}
@@ -1115,8 +1122,11 @@ export function UserMenu({
         </div>
       )}
       <button type="button" className="user-chip" aria-haspopup="menu" aria-expanded={open} title={user.name} onClick={() => setOpen(!open)}>
-        <span className="user-avatar" aria-hidden="true">
-          {(user.name.trim()[0] || '?').toUpperCase()}
+        <span className="st-face">
+          <span className="user-avatar" aria-hidden="true">
+            {(user.name.trim()[0] || '?').toUpperCase()}
+          </span>
+          <MyDot id={user.id} />
         </span>
         <span className="user-chip-name">{user.name}</span>
         <svg className="user-chip-caret" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

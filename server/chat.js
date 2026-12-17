@@ -9,6 +9,7 @@ import { tell } from './live.js';
 import { coachesOfTeam, followersOfTeam, peopleFor } from './inbox.js';
 import { slugOf } from './family.js';
 import { countsUnread, pushTo } from './push.js';
+import { doNotDisturb, isInvisible } from './presence.js';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS chats (
@@ -128,6 +129,13 @@ function chatFor(user, id) {
   return membersOf(chat).some((p) => p.id === user.id) ? chat : null;
 }
 
+/** Everyone a person shares a chat, a team or a community with, by id: whose status they see, and who sees theirs. */
+export function peopleNear(user) {
+  const ids = new Set([...chatsOf(user).flatMap(membersOf), ...peopleFor(user, { everyone: true }).flatMap((g) => g.people)].map((p) => p.id));
+  ids.delete(user.id);
+  return ids;
+}
+
 /** The emoji put on a line, in the order each was first used, with who used it. */
 function reactionsOf(messageId) {
   const kinds = [];
@@ -163,8 +171,9 @@ function chatOut(chat, user) {
     unread: get("SELECT COUNT(*) AS n FROM chat_messages WHERE chat_id=? AND id>? AND kind='text' AND COALESCE(user_id,0)<>?", chat.id, Math.max(state.last_read, state.cleared || 0), user.id).n,
   };
 }
-// Unread chats count towards the number on the app's icon.
+// Unread chats count towards the number on the app's icon, unless the person asked not to be disturbed.
 countsUnread((userId) => {
+  if (doNotDisturb(userId)) return 0;
   const user = get('SELECT * FROM users WHERE id=?', userId);
   return user ? listOut(user).unread : 0;
 });
@@ -172,7 +181,7 @@ function listOut(user) {
   const chats = chatsOf(user).map((c) => chatOut(c, user));
   // The one talked in most recently first; a chat nobody has spoken in yet goes after those, teams before the rest.
   chats.sort((a, b) => (b.last?.id ?? 0) - (a.last?.id ?? 0) || (a.kind === 'team' ? -1 : 1) - (b.kind === 'team' ? -1 : 1) || a.id - b.id);
-  return { chats, unread: chats.filter((c) => !c.muted).reduce((n, c) => n + c.unread, 0) };
+  return { chats, quiet: doNotDisturb(user.id), unread: chats.filter((c) => !c.muted).reduce((n, c) => n + c.unread, 0) };
 }
 
 /** Where a person opens a chat: a coach's Chat page, or for someone who only follows teams, the one on a team's page. */
@@ -211,7 +220,7 @@ function say(chat, user, body, kind = 'text') {
   const team = teamOf(chat);
   const flat = body.replace(/\s+/g, ' ').trim();
   for (const p of people) {
-    if (p.id === user.id || watching(p.id, chat.id) || stateOf(chat.id, p.id).muted) continue;
+    if (p.id === user.id || watching(p.id, chat.id) || stateOf(chat.id, p.id).muted || doNotDisturb(p.id)) continue;
     const person = get('SELECT * FROM users WHERE id=?', p.id);
     if (!person) continue;
     const where = chat.kind === 'team' ? team?.name : chat.name || (people.length > 2 ? 'a group chat' : '');
@@ -314,7 +323,11 @@ export function mountChat(app) {
     const chat = chatFor(req.user, req.params.id);
     if (!chat) return res.status(404).json({ error: 'Not found' });
     here.set(req.user.id, { chat: chat.id, at: Date.now() });
-    tell(membersOf(chat).map((p) => p.id).filter((id) => id !== req.user.id), 'typing', { chat_id: chat.id, user_id: req.user.id, name: req.user.name });
+    // Someone who shows as offline is not given away by it.
+    if (isInvisible(req.user.id)) return res.json({ ok: true });
+    // Someone who muted the chat is told so along with it: it shows in the chat itself, and not in their menu.
+    const others = membersOf(chat).map((p) => p.id).filter((id) => id !== req.user.id);
+    for (const id of others) tell(id, 'typing', { chat_id: chat.id, user_id: req.user.id, name: req.user.name, muted: !!stateOf(chat.id, id).muted });
     res.json({ ok: true });
   });
 

@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, onLive, type ChatLine, type ChatRoom, type ToGroup, type ToPerson, type User } from '../api';
 import { Modal } from './bits';
+import { STATUS_LABEL, StatusDot, useMyStatus, useStatusOf } from '../presence';
 import { EmojiPanel, QUICK_EMOJI, onlyEmoji, rememberEmoji } from './Emoji';
 
 /** What a chat is called: a team's name, the name it was given, or else the people in it. */
@@ -13,6 +14,13 @@ export function chatTitle(c: ChatRoom, meId: number) {
   if (others.length === 0) return 'Just you';
   if (others.length <= 3) return others.join(', ');
   return `${others.slice(0, 2).join(', ')} and ${others.length - 2} more`;
+}
+/** The other person, in a chat of two. 0 for any other chat, which has no one status to show. */
+const otherIn = (c: ChatRoom, meId: number) => (c.kind === 'group' && c.members.length === 2 ? (c.members.find((p) => p.id !== meId)?.id ?? 0) : 0);
+/** "Online · ", in words, for the top of a chat of two. */
+function StatusWords({ id }: { id: number }) {
+  const status = useStatusOf(id);
+  return status ? <>{STATUS_LABEL[status]} · </> : null;
 }
 const initials = (name: string) =>
   name
@@ -64,6 +72,7 @@ function PeoplePicker({ groups, picked, onChange, skip }: { groups: ToGroup[] | 
         <div className="chips">
           {picked.map((p) => (
             <button key={p.id} type="button" className="chip toggle on" onClick={() => toggle(p)} title="Take off">
+              <StatusDot id={p.id} />
               {p.name}
             </button>
           ))}
@@ -97,6 +106,7 @@ function PeoplePicker({ groups, picked, onChange, skip }: { groups: ToGroup[] | 
                   <div className="chips">
                     {g.people.map((p) => (
                       <button key={p.id} type="button" className={`chip toggle ${has(p.id) ? 'on' : ''}`} aria-pressed={has(p.id)} onClick={() => toggle(p)}>
+                        <StatusDot id={p.id} />
                         {p.name}
                         {p.role && <span className="muted small">{p.role}</span>}
                       </button>
@@ -209,8 +219,11 @@ function ChatDetails({ chat, meId, onClose, onChanged, onLeft }: { chat: ChatRoo
         <ul className="chat-members">
           {chat.members.map((p) => (
             <li key={p.id}>
-              <span className="chat-avatar small" aria-hidden="true">
-                {initials(p.name)}
+              <span className="st-face">
+                <span className="chat-avatar small" aria-hidden="true">
+                  {initials(p.name)}
+                </span>
+                <StatusDot id={p.id} />
               </span>
               <span>{p.name}</span>
               {p.id === meId && <span className="kind">You</span>}
@@ -477,6 +490,18 @@ function Thread({ id, me, onBack, onRead, onGone }: { id: number; me: User; onBa
       if (!touch()) el.focus();
     });
   };
+  /** The line whose words were just copied, so its button says so for a moment. */
+  const [copied, setCopied] = useState(0);
+  const copy = async (line: ChatLine) => {
+    setError('');
+    try {
+      await navigator.clipboard.writeText(line.body);
+      setCopied(line.id);
+      window.setTimeout(() => setCopied((now) => (now === line.id ? 0 : now)), 1600);
+    } catch {
+      setError('Could not copy it. Select the words and copy them instead.');
+    }
+  };
   const unsay = async (line: ChatLine) => {
     setPicked(0);
     try {
@@ -499,10 +524,14 @@ function Thread({ id, me, onBack, onRead, onGone }: { id: number; me: User; onBa
           ‹
         </button>
         <button type="button" className="chat-head-title" onClick={() => chat && setDetails(true)} disabled={!chat} title="Who is in this chat, and its settings">
-          <strong>{chat ? chatTitle(chat, me.id) : ' '}</strong>
+          <strong>
+            {chat ? chatTitle(chat, me.id) : ' '}
+            {chat && <StatusDot id={otherIn(chat, me.id)} />}
+          </strong>
           {chat && (
             <span className="muted small">
               {chat.kind === 'team' ? 'Team chat · ' : ''}
+              <StatusWords id={otherIn(chat, me.id)} />
               {chat.members.length} {chat.members.length === 1 ? 'person' : 'people'}
               {chat.muted ? ' · notifications off' : ''}
             </span>
@@ -546,10 +575,28 @@ function Thread({ id, me, onBack, onRead, onGone }: { id: number; me: User; onBa
           return (
             <div key={m.id} className={`chat-line ${mine ? 'mine' : 'theirs'} ${startsRun ? 'starts' : ''} ${endsRun ? 'ends' : ''}`}>
               {gap && <span className="chat-stamp">{stamp(m.at)}</span>}
-              {!mine && showNames && startsRun && <span className="chat-by">{m.by}</span>}
-              <button type="button" className={`chat-bubble ${onlyEmoji(m.body) ? 'big' : ''}`} aria-expanded={picked === m.id} title="Add an emoji" onClick={() => setPicked(picked === m.id ? 0 : m.id)}>
+              {!mine && showNames && startsRun && <span className="chat-by">
+                  {m.by}
+                  <StatusDot id={m.user_id} />
+                </span>}
+              {/* Not a <button>: the words in one cannot be selected. Dragging over them selects, and only a plain click opens what can be done with the line. */}
+              <div
+                role="button"
+                tabIndex={0}
+                className={`chat-bubble ${onlyEmoji(m.body) ? 'big' : ''}`}
+                aria-expanded={picked === m.id}
+                onClick={() => {
+                  if (window.getSelection()?.toString()) return;
+                  setPicked(picked === m.id ? 0 : m.id);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return;
+                  e.preventDefault();
+                  setPicked(picked === m.id ? 0 : m.id);
+                }}
+              >
                 {m.body}
-              </button>
+              </div>
               {m.reactions.length > 0 && (
                 <span className="chat-reactions">
                   {m.reactions.map((r) => {
@@ -578,6 +625,9 @@ function Thread({ id, me, onBack, onRead, onGone }: { id: number; me: User; onBa
                   </span>
                   <span className="chat-line-meta muted small">
                     {clock(new Date(m.at))}
+                    <button type="button" className="link" onClick={() => copy(m)}>
+                      {copied === m.id ? 'Copied' : 'Copy'}
+                    </button>
                     {canTake && (
                       <button type="button" className="link danger" onClick={() => unsay(m)}>
                         Delete
@@ -686,6 +736,42 @@ export function useChatUnread() {
   return unread;
 }
 
+/** The dots that show someone is writing to this person, beside Chat in the menu. Nothing is shown while nobody is. */
+export function ChatTypingDots() {
+  const quiet = useMyStatus() === 'dnd';
+  // Who is typing, by chat and person, and when to stop saying so.
+  const [typing, setTyping] = useState<Record<string, { chat: number; name: string; until: number }>>({});
+  const names = [...new Set(Object.values(typing).map((p) => first(p.name)))];
+  const any = names.length > 0;
+  useEffect(() => {
+    const keep = (which: (p: { chat: number; until: number }) => boolean) =>
+      setTyping((t) => (Object.values(t).every(which) ? t : Object.fromEntries(Object.entries(t).filter(([, p]) => which(p)))));
+    const offTyping = onLive<{ chat_id: number; user_id: number; name: string; muted?: boolean }>('typing', (d) => {
+      if (!d.muted) setTyping((t) => ({ ...t, [`${d.chat_id}:${d.user_id}`]: { chat: d.chat_id, name: d.name, until: Date.now() + TYPING_MS } }));
+    });
+    // A new line has come: what was being written has been sent. Anyone still writing is heard from again shortly.
+    const offChat = onLive<{ chat_id: number; id: number }>('chat', (d) => {
+      if (d.id) keep((p) => p.chat !== d.chat_id);
+    });
+    const tidy = any ? window.setInterval(() => keep((p) => p.until >= Date.now()), 1000) : undefined;
+    return () => {
+      offTyping();
+      offChat();
+      window.clearInterval(tidy);
+    };
+  }, [any]);
+  // Someone who asked not to be disturbed is not told that a message is on its way.
+  if (!any || quiet) return null;
+  const text = names.length === 1 ? `${names[0]} is typing` : `${names.length} people are typing`;
+  return (
+    <span className="chat-dots nav-typing" role="img" aria-label={text} title={text}>
+      <i />
+      <i />
+      <i />
+    </span>
+  );
+}
+
 /**
  * The chats a person is in and the one that is open. Which one is open is the caller's to keep
  * (it is in the address), so a notification can open the very chat it is about.
@@ -735,8 +821,11 @@ export default function Chat({ me, openId, onOpen }: { me: User; openId: number;
               return (
                 <li key={c.id}>
                   <button type="button" className={`chat-row ${openId === c.id ? 'on' : ''} ${c.unread > 0 ? 'unread' : ''}`} aria-current={openId === c.id ? 'true' : undefined} onClick={() => onOpen(c.id)}>
-                    <span className={`chat-avatar ${c.kind === 'team' ? 'team' : ''}`} aria-hidden="true">
-                      {initials(title)}
+                    <span className="st-face">
+                      <span className={`chat-avatar ${c.kind === 'team' ? 'team' : ''}`} aria-hidden="true">
+                        {initials(title)}
+                      </span>
+                      <StatusDot id={otherIn(c, me.id)} />
                     </span>
                     <span className="chat-row-text">
                       <span className="chat-row-top">

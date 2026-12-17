@@ -53,6 +53,10 @@ function parseWhen(value, zone) {
  * Team apps put the team's name in front of every event: "RAMS Basketball - 6th Grade 12U Practice",
  * "RAMS Basketball - 6th Grade 12U @ Waukee Flyers". This finds those opening words: the longest
  * run of two or more words that at least half the titles start with. '' when the titles share no such opening.
+ *
+ * Events of one kind share their opening words too: "10U Hitting Lessons (Rotation A)", "(Rotation B)". Those words are
+ * the event's name, and must stay. So the opening only counts as a team's name when at least half of the titles that
+ * have it still say practice or game without it. When that cannot be told, the titles are shown whole.
  */
 export function sharedOpening(titles) {
   const list = titles.map((t) => String(t || '').trim()).filter(Boolean);
@@ -75,6 +79,10 @@ export function sharedOpening(titles) {
     if (joins.test(opening.split(' ').pop())) continue;
     // One word is too little to be sure of, and words that say what the event is ("Practice") are not a team's name.
     if (!opening.includes(' ') || classify(opening) !== 'other') continue;
+    // Never from the middle of something in brackets.
+    if (opening.split(/[([]/).length !== opening.split(/[)\]]/).length) continue;
+    const rest = list.map((t) => t.split(/\s+/).join(' ')).filter((t) => t.startsWith(`${opening} `)).map((t) => t.slice(opening.length + 1));
+    if (rest.filter((r) => classify(r) !== 'other').length * 2 < rest.length) continue;
     best = opening;
   }
   return best.length >= 4 ? best : '';

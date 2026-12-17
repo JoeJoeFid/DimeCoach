@@ -10,6 +10,7 @@ import { confirmDialog } from './dialogs';
 import { MentionText } from './Mentions';
 import { PostPictures } from './PostPictures';
 import { PostReactions } from './PostReactions';
+import { StatusDot } from '../presence';
 import { disablePush, enablePush, pushState, type PushState } from '../push';
 
 const SHARE_WORD = { drill: 'Drill', play: 'Play', plan: 'Practice plan' } as const;
@@ -140,6 +141,7 @@ function PersonChip({ p, on, toggle }: { p: ToPerson; on: boolean; toggle: (p: T
   return (
     <button type="button" className={`to-person ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => toggle(p)}>
       {on && <span aria-hidden="true">✓ </span>}
+      <StatusDot id={p.id} />
       {p.name}
       <span className="to-role">{p.role}</span>
     </button>

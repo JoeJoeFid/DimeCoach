@@ -8,7 +8,7 @@ import { SCHEDULE_ICONS, ScheduleIcon, ScheduleShell, type ScheduleViewMode } fr
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { SharedPlay } from '../api';
-import Chat, { useChatUnread } from '../components/Chat';
+import Chat, { ChatTypingDots, useChatUnread } from '../components/Chat';
 import { api, listenLive, previewPath, PREVIEW_FROM_KEY, setPreviewing, type AvailabilityMark, type AwayTime, type FamilyDay, type FamilyKind, type FamilyResource, type FamilyTeam, type FollowedTeam, type MyInvite, type TeamPost, type User } from '../api';
 import { fmtClock, fmtDateShort, parseClock, todayISO } from '../util';
 import { Field, Modal } from '../components/bits';
@@ -36,6 +36,7 @@ import GameVideo from '../components/GameVideo';
 import LivePlays from '../components/LivePlays';
 import { SharedFilms } from '../components/Film';
 import { useAppBadge } from '../push';
+import { useMyStatus } from '../presence';
 import { partName, scoringFor, scoringOfCode } from '../sportOf';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -226,7 +227,9 @@ function FamilyFrame({ frame, team, as, tabs, tab, go, onAccount, preview, live,
   const chatUnread = preview ? 0 : ownChatUnread;
   const unread = preview ? 0 : ownUnread;
   // The same count goes on the app's icon, where it has one.
-  useAppBadge(ownUnread + ownChatUnread);
+  const myStatus = useMyStatus();
+  const quiet = myStatus === 'dnd';
+  useAppBadge(ownUnread + (quiet || !myStatus ? 0 : ownChatUnread));
   useEffect(() => {
     const look = () => api.messages().then((n) => setUnread(n.unread), () => {});
     look();
@@ -285,8 +288,9 @@ function FamilyFrame({ frame, team, as, tabs, tab, go, onAccount, preview, live,
             {unread > 9 ? '9+' : unread}
           </span>
         )}
+        {t === 'chat' && !preview && <ChatTypingDots />}
         {t === 'chat' && chatUnread > 0 && (
-          <span className="nav-badge" title={`${chatUnread} unread in your chats`}>
+          <span className={`nav-badge ${quiet ? 'steady' : ''}`} title={`${chatUnread} unread in your chats`}>
             {chatUnread > 9 ? '9+' : chatUnread}
           </span>
         )}

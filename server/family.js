@@ -586,8 +586,8 @@ function scheduleOf(team, can) {
       planned.event = true;
       planned.alt = `e${ev.id}`;
       // The coach's plan is what counts. Only what it leaves unsaid does the calendar fill in.
-      planned.start_time ||= ev.start_time || '';
-      planned.end_time ||= ev.end_time || '';
+      // A plan with no start time was set to all day by the coach, so the calendar's time is not put back.
+      if (planned.start_time) planned.end_time ||= ev.end_time || '';
       planned.location ||= ev.location || '';
     } else
       list.push({

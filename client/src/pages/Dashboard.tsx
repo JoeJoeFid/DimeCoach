@@ -309,6 +309,8 @@ export default function Dashboard() {
     // Today's practice only counts once it is over: after its last item ends.
     const over = (p: Plan) => {
       if (p.date !== today) return p.date < today;
+      // An all-day one is over when the day is.
+      if (!p.start_time) return false;
       const mins = planMinutes(p);
       return clock >= parseClock(p.start_time) + mins.work + mins.breaks;
     };

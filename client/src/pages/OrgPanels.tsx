@@ -14,6 +14,7 @@ import { fmtClock, fmtDateShort, parseClock, todayISO } from '../util';
 import { Field, Modal, MoreMenu, type MenuItem } from '../components/bits';
 import { confirmDialog, promptDialog } from '../components/dialogs';
 import SportIcon from '../components/SportIcon';
+import { StatusDot } from '../presence';
 import { Alert, Badge, Crumbs, DateBlock, PageHead, Pill, Row, Stat, SubTabs, type Crumb } from '../components/cx';
 
 export interface OrgPanelProps {
@@ -360,7 +361,7 @@ export function OrgPeople({ c, org, act, say, initialView }: OrgPanelProps & { i
               {org.people.map((p) => (
                 <tr key={p.id}>
                   <td>
-                    <strong>{p.name}</strong>
+                    <StatusDot id={p.id} /> <strong>{p.name}</strong>
                     {p.id === app.user.id && <span className="kind">You</span>}
                     {p.role !== 'member' && <span className="kind">{p.role === 'creator' ? 'Creator' : 'Admin'}</span>}
                     {p.email && <div className="muted small">{p.email}</div>}

@@ -33,7 +33,9 @@ export default function SchedulePreview({ plan, label = 'Preview' }: { plan: Pla
   const rows = plan.items.slice(0, MAX_ROWS);
   const slots = schedule(plan.start_time, plan.items);
   const total = plan.items.reduce((s, i) => s + (i.duration_min || 0), 0);
-  const timed = plan.kind === 'practice';
+  const practice = plan.kind === 'practice';
+  // An all-day practice has no start time, so no clock times either.
+  const timed = practice && !!plan.start_time;
 
   const show = () => {
     const r = button.current!.getBoundingClientRect();
@@ -119,7 +121,7 @@ export default function SchedulePreview({ plan, label = 'Preview' }: { plan: Pla
                     <li key={i} className={it.kind}>
                       {timed && <span className="preview-time">{fmtClock(slots[i].start)}</span>}
                       <span className="preview-title">{it.title || (it.kind === 'break' ? 'Break' : 'Untitled')}</span>
-                      <span className="preview-dur">{timed || !it.reps ? `${it.duration_min}m` : it.reps}</span>
+                      <span className="preview-dur">{practice || !it.reps ? `${it.duration_min}m` : it.reps}</span>
                     </li>
                   ))}
                 </ol>

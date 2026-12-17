@@ -77,6 +77,8 @@ export default function PrintView() {
   }, [id]);
 
   const slots = useMemo(() => (plan ? schedule(plan.start_time, plan.items) : []), [plan]);
+  /** When an item runs. An all-day plan has no clock times, so it says how long instead. */
+  const when = (i: number) => (plan?.start_time ? slotLabel(slots[i]) : `${slots[i].end - slots[i].start} min`);
   if (error) return <div className="page error">{error}</div>;
   if (!plan) return <div className="page muted">Loading…</div>;
 
@@ -282,7 +284,7 @@ export default function PrintView() {
             if (!showBreaks || isHomework) return null;
             return (
               <p key={it.key} className="sheet-break" style={{ color: '#666', margin: '10px 0' }}>
-                ({slotLabel(slots[i])}) {it.title || 'Break'}
+                ({when(i)}) {it.title || 'Break'}
               </p>
             );
           }
@@ -292,7 +294,7 @@ export default function PrintView() {
             return (
               <section key={it.key} className="sheet-item sheet-split">
                 <h2 style={{ fontSize: '19pt', margin: '18px 0 2px', lineHeight: 1.2 }}>
-                  {isHomework ? '☐ ' : `(${slotLabel(slots[i])}) `}
+                  {isHomework ? '☐ ' : `(${when(i)}) `}
                   {group.length} groups at the same time
                 </h2>
                 <p style={{ margin: '0 0 6px', color: '#666', fontSize: '9.5pt' }}>The team splits up. Each group does one of these.</p>
@@ -321,7 +323,7 @@ export default function PrintView() {
           return (
             <section key={it.key} className="sheet-item">
               <h2 style={{ fontSize: '19pt', margin: '18px 0 8px', lineHeight: 1.2 }}>
-                {isHomework ? '☐ ' : `(${slotLabel(slots[i])}) `}
+                {isHomework ? '☐ ' : `(${when(i)}) `}
                 {it.title || 'Untitled'}
               </h2>
               {itemBody(it)}
@@ -350,7 +352,7 @@ function GameSheet({ plan, players, plays, audience, sport, showPlays, showSubs,
   const small: CSSProperties = { color: '#666', fontSize: '9.5pt' };
   const facts = [
     g.opponent && ['Opponent', `${g.side === 'away' ? 'at ' : g.side === 'home' ? 'vs. ' : ''}${g.opponent}${g.side === 'neutral' ? ' (neutral site)' : g.side === 'home' ? ' (home)' : g.side === 'away' ? ' (away)' : ''}`],
-    plan.start_time && ['Starts', fmtClock(parseClock(plan.start_time))],
+    ['Starts', plan.start_time ? fmtClock(parseClock(plan.start_time)) : 'All day'],
     g.arrive && ['Arrive by', fmtClock(parseClock(g.arrive))],
     plan.location && ['Where', plan.location],
     g.uniform && ['Uniform', g.uniform],

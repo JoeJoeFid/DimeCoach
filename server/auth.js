@@ -779,7 +779,7 @@ export function mountAuth(app) {
     const membership = get('SELECT owner_id, role FROM memberships WHERE user_id=? ORDER BY owner_id LIMIT 1', user.id);
     if (!membership) return res.status(403).json({ error: 'This account has no workspace. Contact the administrator.' });
     // A follower's account opens the teams they follow, and nothing a coach uses.
-    if (user.follower && !/^\/(auth|family|live|messages|tracks|streams|push|chat)(\/|$)/.test(req.path)) return res.status(403).json({ error: 'This account follows teams as a parent, family or a friend. It cannot be used to coach.' });
+    if (user.follower && !/^\/(auth|family|live|messages|tracks|streams|push|chat|presence)(\/|$)/.test(req.path)) return res.status(403).json({ error: 'This account follows teams as a parent, family or a friend. It cannot be used to coach.' });
     req.user = user;
     req.ownerId = membership.owner_id;
     noteMailActor(user.id);
@@ -789,7 +789,8 @@ export function mountAuth(app) {
       return res.json({ ok: true });
     }
     // Saving, posting and the like are things done. Reading is not: pages read on their own.
-    if (req.method !== 'GET' && req.path !== '/resources/thumb') noteAction(user.id);
+    // An open page telling other people's screens that its person is here (presence.js) is not either.
+    if (req.method !== 'GET' && req.path !== '/resources/thumb' && req.path !== '/presence/here') noteAction(user.id);
     trackActivity(req, res);
     touchLogin(req, user.id);
     next();

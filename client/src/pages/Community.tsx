@@ -19,6 +19,7 @@ import { OrgMessages, type MessagePrefill } from './OrgMessages';
 import { Badge, PageHead, Row, SubTabs } from '../components/cx';
 import { OrgPlanCard, OrgPortalCard, OrgProgressCard, OrgRolesCard } from './OrgAccess';
 import { TopTabs } from '../components/TopTabs';
+import { StatusDot } from '../presence';
 
 // A community has two sides. Everyone sees the community side: home, the shared library, the
 // discussions and the members. The people who run an organization also have the management side.
@@ -576,7 +577,10 @@ export default function CommunityPage() {
             <ul className="cm-people">
               {c.people.map((p) => (
                 <li key={p.id}>
-                  <Avatar name={p.name} big />
+                  <span className="st-face">
+                    <Avatar name={p.name} big />
+                    <StatusDot id={p.id} />
+                  </span>
                   <div className="cm-person">
                     <span className="cm-person-name">
                       {p.name}
@@ -1642,7 +1646,10 @@ function Library({
               <ul className="cm-members">
                 {active.slice(0, 8).map((p) => (
                   <li key={p.id}>
-                    <Avatar name={p.name} />
+                    <span className="st-face">
+                      <Avatar name={p.name} />
+                      <StatusDot id={p.id} />
+                    </span>
                     <span>{p.name}</span>
                     <RoleBadge role={p.role} />
                   </li>

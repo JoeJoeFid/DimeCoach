@@ -236,6 +236,8 @@ export default function PlanEditor() {
   const tagIds = useMemo(() => new Set(tags.map((t) => t.id)), [tags]);
   const slots = useMemo(() => (plan ? schedule(plan.start_time, plan.items) : []), [plan]);
   const groups = useMemo(() => (plan ? slotGroups(plan.items) : []), [plan]);
+  /** Whether items show clock times. Homework has none, and neither does an all-day plan. */
+  const timed = plan?.kind !== 'homework' && !!plan?.start_time;
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -697,7 +699,7 @@ export default function PlanEditor() {
             <span className="head-brief-text">
               <strong>{plan.title || 'Untitled'}</strong>
               <span className="muted">
-                {[!plan.is_template && fmtDateShort(plan.date), !isHomework && fmtClock(parseClock(plan.start_time)), !isHomework && plan.location].filter(Boolean).join(' · ')}
+                {[!plan.is_template && fmtDateShort(plan.date), !isHomework && (plan.start_time ? fmtClock(parseClock(plan.start_time)) : 'All day'), !isHomework && plan.location].filter(Boolean).join(' · ')}
               </span>
             </span>
             <span className="head-brief-action">{headOpen ? 'Done' : 'Edit details'}</span>
@@ -733,9 +735,7 @@ export default function PlanEditor() {
                     <Field label="Date">
                       <input className="input" type="date" value={plan.date} onChange={(e) => update({ date: e.target.value })} />
                     </Field>
-                    <Field label="Start time">
-                      <input className="input" type="time" value={plan.start_time} onChange={(e) => update({ start_time: e.target.value || '17:30' })} />
-                    </Field>
+                    <StartTime key={plan.id} value={plan.start_time} onChange={(start_time) => update({ start_time })} />
                     <Field label="Arrive by">
                       <input className="input" type="time" value={plan.game?.arrive ?? ''} onChange={(e) => update({ game: { ...plan.game, arrive: e.target.value } })} />
                     </Field>
@@ -784,14 +784,7 @@ export default function PlanEditor() {
                   </Field>
                 )}
                 {!isHomework && (
-                  <Field label="Start time">
-                    <input
-                      className="input"
-                      type="time"
-                      value={plan.start_time}
-                      onChange={(e) => update({ start_time: e.target.value || '17:30' })}
-                    />
-                  </Field>
+                  <StartTime key={plan.id} value={plan.start_time} onChange={(start_time) => update({ start_time })} />
                 )}
               </div>
               {!isHomework && (
@@ -967,7 +960,7 @@ export default function PlanEditor() {
                         {/* The outline around drills that share a time. The buttons for adding the next item stay below it. */}
                         <div className="slot-box">
                           {/* One time for everything in the box, on the same line as the drills. */}
-                          {shared && !isHomework && <span className="time slot-time">{slotLabel(slots[first])}</span>}
+                          {shared && timed && <span className="time slot-time">{slotLabel(slots[first])}</span>}
                           <div className="slot-row">
                             {group.map((i) => {
                               const it = plan.items[i];
@@ -980,6 +973,7 @@ export default function PlanEditor() {
                                   shared={shared}
                                   canJoin={i > 0 && it.kind !== 'break' && plan.items[i - 1].kind !== 'break'}
                                   isHomework={isHomework}
+                                  timed={timed}
                                   isOpen={open.has(it.key)}
                                   autoFocusTitle={it.key === focusKey}
                                   tags={tags}
@@ -1022,7 +1016,7 @@ export default function PlanEditor() {
       {lookingBack && <PreviousBrowser current={plan} tags={tags} onClose={() => setLookingBack(false)} />}
       {glancing && (
         <Modal title="At a glance" onClose={() => setGlancing(false)}>
-          <Glance mins={mins} tags={tags} total={total} ends={!isHomework && slots.length > 0 ? fmtClock(slots[slots.length - 1].end) : ''} />
+          <Glance mins={mins} tags={tags} total={total} ends={timed && slots.length > 0 ? fmtClock(slots[slots.length - 1].end) : ''} />
         </Modal>
       )}
       {importing && team && (
@@ -1159,6 +1153,25 @@ function PreviousBrowser({ current, tags, onClose }: { current: Plan; tags: Tag[
         </div>
       )}
     </Modal>
+  );
+}
+
+/** When a practice or game starts. "All day" blanks the time, which is kept as no start time at all. */
+function StartTime({ value, onChange }: { value: string; onChange: (time: string) => void }) {
+  // The time it had, so unticking "All day" brings it back.
+  const before = useRef(value || '17:30');
+  if (value) before.current = value;
+  return (
+    <div className="field start-time">
+      <span className="field-label">Start time</span>
+      <div className="start-time-row">
+        <input className="input" type="time" aria-label="Start time" value={value} disabled={!value} onChange={(e) => onChange(e.target.value || '17:30')} />
+        <label className="check">
+          <input type="checkbox" checked={!value} onChange={(e) => onChange(e.target.checked ? '' : before.current)} />
+          All day
+        </label>
+      </div>
+    </div>
   );
 }
 
@@ -1328,6 +1341,8 @@ function SortableRow(props: {
   autoFocusTitle: boolean;
   /** True while something is being dragged in: the rows stay put and only the line shows where it lands. */
   still: boolean;
+  /** False for homework and for an all-day plan: with no start time there are no clock times to show. */
+  timed: boolean;
   /** True when it shares its time slot with another item. The slot's time is shown once, above them. */
   shared: boolean;
   /** Whether it could run at the same time as the item above it. */
@@ -1379,7 +1394,7 @@ function SortableRow(props: {
           <button type="button" className="handle" aria-label="Drag to reorder" {...attributes} {...listeners}>
             ⠿
           </button>
-          {!isHomework && !props.shared && <span className="time">{slotLabel(slot)}</span>}
+          {props.timed && !props.shared && <span className="time">{slotLabel(slot)}</span>}
           <input
             className="input title"
             aria-label="Item title"
