@@ -305,3 +305,34 @@ export function turnoverFor(events: GameEvent[], index: number, steal: Pick<Game
   if (prev && prev.type === 'to' && prev.side !== steal.side && !paired(events, prev) && (prev.to_type === undefined || isStolen(prev.to_type))) return null;
   return { id: turnoverId, side: steal.side === 'us' ? 'them' : 'us', player: null, type: 'to', period: steal.period, clock: steal.clock, at: steal.at, of: steal.id };
 }
+
+// ---------- The count so far, beside each play ----------
+
+const COUNT_WORDS: Partial<Record<EvType, [keyof StatLine, string, string]>> = { reb: ['reb', 'rebound', 'rebounds'], ast: ['ast', 'assist', 'assists'], stl: ['stl', 'steal', 'steals'], blk: ['blk', 'block', 'blocks'], to: ['to', 'turnover', 'turnovers'] };
+/**
+ * What each play brought its player to, by the play's id: "3 PF" on a third foul, "12 pts" on a
+ * made shot, "2/5 FG" on a miss. It is the count as it stood at that play, not the count now. A
+ * play given to no player carries the count of its whole side.
+ */
+export function runningCounts(events: GameEvent[]) {
+  const lines = new Map<string, StatLine>();
+  const lineOf = (key: string) => lines.get(key) ?? lines.set(key, emptyLine()).get(key)!;
+  const out = new Map<string, string>();
+  for (const e of events) {
+    const team = lineOf(e.side);
+    addTo(team, e);
+    if (e.player !== null) addTo(lineOf(`${e.side}:${e.player}`), e);
+    const l = e.player === null ? team : lineOf(`${e.side}:${e.player}`);
+    const count = COUNT_WORDS[e.type];
+    const said =
+      e.type === 'pf' ? `${l.pf} PF`
+      : count ? `${l[count[0]]} ${l[count[0]] === 1 ? count[1] : count[2]}`
+      : e.type === 'm1' ? `${l.pts} pts, ${l.ftm}/${l.fta} FT`
+      : e.type === 'x1' ? `${l.ftm}/${l.fta} FT`
+      : e.type === 'x2' || e.type === 'x3' ? `${l.fgm}/${l.fga} FG${e.type === 'x3' ? `, ${l.tpm}/${l.tpa} 3PT` : ''}`
+      : POINTS[e.type] ? `${l.pts} pts`
+      : '';
+    if (said) out.set(e.id, said);
+  }
+  return out;
+}

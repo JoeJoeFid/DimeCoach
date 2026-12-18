@@ -6,7 +6,7 @@
 // It keeps nothing itself: every tap hands the new list of plays to whoever is showing it.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { DEFAULT_SCORING, TO_PARTS, TO_TYPES, byPeriod, clockText, hasToTypes, linesOf, newId, periodName, playWords, scoreOf, toBreakdown, turnoverFor, typeTurnover, undoLast, without, type EvType, type GameEvent, type ScoreState, type ScoringConfig, type StatLine, type ToType } from '../scoring';
+import { DEFAULT_SCORING, TO_PARTS, TO_TYPES, byPeriod, clockText, hasToTypes, linesOf, newId, periodName, playWords, runningCounts, scoreOf, toBreakdown, turnoverFor, typeTurnover, undoLast, without, type EvType, type GameEvent, type ScoreState, type ScoringConfig, type StatLine, type ToType } from '../scoring';
 import { COURT, Court } from './PlayDiagram';
 import { confirmDialog } from './dialogs';
 import SportIcon from './SportIcon';
@@ -491,6 +491,8 @@ export default function ScorePad({
   const onCourt = state.on.map((id) => players.find((p) => p.id === id)).filter(Boolean) as PadPlayer[];
   const plays = [...events].reverse();
   const said = playWords(events);
+  // What each play brought its player to: a third foul, a twelfth point.
+  const counts = runningCounts(events);
   const title = (e: GameEvent) => {
     const w = said.get(e.id)?.words ?? '';
     return w[0].toUpperCase() + w.slice(1);
@@ -718,6 +720,7 @@ export default function ScorePad({
                       <strong>{title(e)}</strong>
                       <span className="muted small">
                         by {playerName(e.side, e.player)}
+                        {counts.has(e.id) ? ` (${counts.get(e.id)})` : ''}
                         {/* An assist says whose basket it was. */}
                         {said.get(e.id)?.scorer != null ? ` · to ${playerName('us', said.get(e.id)!.scorer)}` : ''}
                         {e.type === 'to' && e.forced && e.by !== undefined ? ` · forced by ${playerName(e.side === 'us' ? 'them' : 'us', e.by)}` : ''}

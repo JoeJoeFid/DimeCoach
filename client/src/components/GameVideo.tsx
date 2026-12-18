@@ -4,10 +4,14 @@
 // own, and sent out. A viewer plays the pieces one after another, some seconds behind what is
 // happening. How the pieces travel is in ../video.ts, and why it is built this way is in
 // server/streams.js.
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { api, type GameStream, type StreamList, type StreamPerson } from '../api';
 import { measureStreams, uploadSpeed, LIVE_BACK, PICKS, QUALITIES, RUNGS, STRAIN_PIECES, TEST_BYTES, TEST_MS, strained, cannotJoin, autoStart, autoStep, autoTested, startAt, testFor, wantsTest, bringInVideo, cameraSize, joinedPlayer, openBroadcast, pieceBroadcaster, pieceFetcher, type Auto, type Broadcaster, type JoinedPlayer, type Quality } from '../video';
 import { BinIcon, Modal, PlayIcon } from './bits';
+import { useApp } from '../App';
+
+// A saved video watched here can be cut into clips, as in the Filmroom. Brought in only when one is opened: it draws on the Filmroom's own parts, which draw on this file.
+const ClipWatch = lazy(() => import('./ClipWatch'));
 import { confirmDialog } from './dialogs';
 import { confirmDeleteVideo } from './deleteVideo';
 import { BroadcastArt, BroadcastHead } from './cx';
@@ -677,7 +681,7 @@ export function useFullScreen(frame: RefObject<HTMLDivElement | null>, _video?: 
   return [full || fill, toggle];
 }
 /** The speeds a video can be watched at. */
-const SPEEDS = [0.25, 0.5, 0.75, 1, 1.1, 1.25, 1.5, 1.75, 2];
+const SPEEDS = [0.25, 0.5, 0.75, 1, 1.1, 1.25, 1.5, 1.75, 2, 3];
 /** The speed last chosen, kept while the page is open, so it holds from one clip to the next. */
 let chosenSpeed = 1;
 /**
@@ -1506,6 +1510,9 @@ export default function GameVideo({ teamId, planId, title = '', when, cast, onCa
   const [notice, setNotice] = useState('');
   const [casting, setCasting] = useState(false);
   const [watching, setWatching] = useState<GameStream | null>(null);
+  // Clips go to the Filmroom, so they are made here by whoever has one: a coach, on a plan that includes it. Not on a follower's page, where there is no Filmroom to go to.
+  const app = useApp() as ReturnType<typeof useApp> | null;
+  const clips = !!app && app.user.features?.filmroom !== false;
   const remove = async (v: GameStream) => {
     if (!(await confirmDeleteVideo(v))) return;
     api.deleteStream(v.id).then(load, () => {});
@@ -1638,7 +1645,13 @@ export default function GameVideo({ teamId, planId, title = '', when, cast, onCa
       )}
       {watching && (
         <Modal title={watching.title || 'Game video'} onClose={() => setWatching(null)} wide>
-          <StreamPlayer stream={watching} />
+          {clips ? (
+            <Suspense fallback={<p className="muted">Loading…</p>}>
+              <ClipWatch stream={watching} teamId={teamId} filmroom />
+            </Suspense>
+          ) : (
+            <StreamPlayer stream={watching} />
+          )}
           <p className="muted small">
             {day(watching.started_at)} · {span(watching.seconds)} · from {watching.by}
           </p>

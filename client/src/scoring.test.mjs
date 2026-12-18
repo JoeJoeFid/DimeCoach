@@ -1,7 +1,7 @@
 // Run with "npm test". Node reads the TypeScript file directly.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { linesOf, playWords, toBreakdown, turnoverFor, typeTurnover, undoLast, without } from './scoring.ts';
+import { runningCounts, linesOf, playWords, toBreakdown, turnoverFor, typeTurnover, undoLast, without } from './scoring.ts';
 
 const ev = (id, side, player, type, extra = {}) => ({ id, side, player, type, period: 2, clock: null, at: 5, ...extra });
 const shape = (list) => list.map((e) => [e.id, e.side, e.type, e.to_type ?? null, e.of ?? null]);
@@ -80,4 +80,10 @@ test('turnovers are counted by type, and old ones, forced or not, are of no know
   assert.equal(toBreakdown(linesOf([list[2], list[3]], 'us').total), '');
   const said = playWords(list);
   assert.deepEqual(['a', 'b', 'c', 'd', 'e'].map((id) => said.get(id).words), ['turnover, pass stolen', 'turnover, violation', 'forced turnover', 'turnover', 'turnover']);
+});
+
+test('each play carries the count it brought its player to, as it stood then; a play for no player carries its side\'s', () => {
+  const list = [ev('a', 'us', 11, 'pf'), ev('b', 'us', 11, 'm2'), ev('c', 'us', 4, 'm3'), ev('d', 'us', 11, 'pf'), ev('e', 'us', 11, 'x3'), ev('f', 'us', 11, 'm1'), ev('g', 'us', 11, 'blk'), ev('h', 'us', null, 'reb'), ev('i', 'them', null, 'pf'), ev('j', 'us', 4, 'reb'), ev('k', 'us', null, 'reb'), ev('l', 'us', 11, 'x1'), ev('m', 'them', 3, 'to')];
+  const said = runningCounts(list);
+  assert.deepEqual(list.map((e) => said.get(e.id)), ['1 PF', '2 pts', '3 pts', '2 PF', '1/2 FG, 0/1 3PT', '3 pts, 1/1 FT', '1 block', '1 rebound', '1 PF', '1 rebound', '3 rebounds', '1/2 FT', '1 turnover']);
 });
