@@ -41,3 +41,10 @@ test('where a shot was taken, and the way to it, come through', () => {
   assert.deepEqual([out[0].x, out[0].y, out[0].path.length], [0.5, 0.2, 2]);
   assert.equal('x' in out[1], false);
 });
+
+test('a turnover says how the ball was lost when the scorer said, and nothing when they did not', () => {
+  const out = livePlays([e('a', 'us', 4, 'to', { to_type: 'pass' }), e('b', 'them', null, 'stl', { of: 'a' }), e('c', 'us', 4, 'to'), e('d', 'us', 4, 'to', { to_type: 'nonsense' }), e('f', 'us', 4, 'to', { forced: true })], opts);
+  assert.deepEqual(out.map((p) => p.to_type), ['pass', undefined, undefined, undefined, undefined]);
+  assert.equal(out[1].type, 'stl');
+  assert.equal(out[4].forced, true);
+});

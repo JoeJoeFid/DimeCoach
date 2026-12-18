@@ -9,6 +9,7 @@ import { all, db, get, run } from './db.js';
 import { byPart, finalScore, isSportPlay } from './sportPoints.js';
 import { cleanScoring, shotChartAllowed, shotCounts } from './shotStats.js';
 import { poke } from './live.js';
+import { TO_TYPES } from './liveFeed.js';
 import { coachesOfTeam, followersOfTeam } from './inbox.js';
 import { isSystemAdmin } from './auth.js';
 import { FAMILY_KINDS, settingsOf } from './family.js';
@@ -71,7 +72,11 @@ function cleanEvents(list) {
       ...(Number.isFinite(e.v) ? { v: Math.max(-999, Math.min(999, Math.round(e.v))) } : {}),
       // The shot an assist or a rebound came from, by its id: null when it came from none, left out on plays from before this was kept.
       ...(typeof e.for === 'string' ? { for: str(e.for, 40) } : e.for === null ? { for: null } : {}),
-      // A turnover: whether it was forced, and by which player of the other side.
+      // A turnover: how the ball was lost. Left out when nobody was asked, and on turnovers from before it was kept.
+      ...(e.type === 'to' && TO_TYPES.includes(e.to_type) ? { to_type: e.to_type } : {}),
+      // The play this one came with, by its id: the turnover behind a steal, or the steal behind a turnover.
+      ...((e.type === 'to' || e.type === 'stl') && typeof e.of === 'string' ? { of: str(e.of, 40) } : {}),
+      // A turnover from before its type was kept: whether it was forced, and by which player of the other side. Still kept as it was.
       ...(typeof e.forced === 'boolean' ? { forced: e.forced } : {}),
       ...(Number.isInteger(e.by) ? { by: e.by } : {}),
       // How the shooter moved to the spot, as a short run of points across the half court ending where the shot went up.

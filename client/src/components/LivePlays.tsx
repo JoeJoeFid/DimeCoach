@@ -8,6 +8,7 @@ import { playOf, playText } from '../sportScoring';
 import { COURT, Court } from './PlayDiagram';
 
 const SHOT_WORDS: Record<string, string> = { m2: 'makes a 2-pointer', x2: 'misses a 2-pointer', m3: 'makes a 3-pointer', x3: 'misses a 3-pointer', m1: 'makes a free throw', x1: 'misses a free throw' };
+const TO_WORDS = { pass: 'pass stolen', dribble: 'dribble stolen', violation: 'violation' };
 const isShot = (t: string) => t in SHOT_WORDS;
 /** Whether a play put points on the board: a made shot, or in another sport whatever the server says scored. */
 const made = (p: LivePlay) => !!p.scored || p.type === 'm1' || p.type === 'm2' || p.type === 'm3' || p.type === 'p1';
@@ -32,6 +33,7 @@ function words(p: LivePlay, team: string, assist?: string) {
     case 'blk':
       return `Block by ${who}`;
     case 'to':
+      if (p.to_type && p.to_type !== 'other') return `Turnover by ${who}: ${TO_WORDS[p.to_type]}`;
       return `Turnover by ${who}${p.forced ? (p.by ? `, forced by ${p.by}` : ', forced') : ''}`;
     case 'pf':
       return p.fts ? `Shooting foul on ${who}: ${p.fts} free ${p.fts === 1 ? 'throw' : 'throws'}` : `Foul on ${who}`;

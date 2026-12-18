@@ -32621,6 +32621,10 @@ a.has-video:hover {
   color: var(--ink);
   border-color: var(--line-strong);
 }
+/* The bar across someone else's team ends short of it, so its own button sits beside Feedback and not under it. */
+.shared-bar {
+  padding-right: 144px;
+}
 /* On a phone the title runs the width of the page, so only the sign is left. */
 @media (max-width: 720px) {
   .feedback-btn {
@@ -32630,6 +32634,9 @@ a.has-video:hover {
   }
   .feedback-btn span {
     display: none;
+  }
+  .shared-bar {
+    padding-right: 56px;
   }
 }
 @media print {
@@ -33576,4 +33583,18 @@ a.has-video:hover {
   :root:not([data-theme='light']) .ps-row:not(.next) .ps-clash {
     color: #fbbf24;
   }
+}
+
+/* ---------- How a turnover happened: four ways, each saying what it means for the other team ---------- */
+.sp-how .sp-key {
+  min-height: 64px;
+  font-size: 1.05rem;
+}
+.sp-how .sp-key span {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.sp-how .sp-key.picked {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
 }

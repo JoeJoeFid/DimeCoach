@@ -2111,6 +2111,9 @@ export interface LivePlay {
   off?: boolean;
   /** An assist: the id of the shot it set up. */
   shot?: string;
+  /** A turnover: how the ball was lost, when that was asked. */
+  to_type?: 'pass' | 'dribble' | 'violation' | 'other';
+  /** A turnover from before its type was kept: whether it was forced, and by whom. */
   forced?: boolean;
   by?: string;
   fts?: number;

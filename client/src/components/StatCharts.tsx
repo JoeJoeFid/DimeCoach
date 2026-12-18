@@ -2,10 +2,10 @@
 // player in a small chart of their own. Every chart shares the same games along the bottom, and
 // pointing at a game marks it in all of them at once.
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { linesOf, scoreOf, type Scoresheet, type StatLine } from '../scoring';
+import { hasToTypes, linesOf, scoreOf, type Scoresheet, type StatLine } from '../scoring';
 import { fmtDateShort } from '../util';
 
-export type ChartStat = 'pts' | 'reb' | 'oreb' | 'dreb' | 'ast' | 'stl' | 'blk' | 'to' | 'fto' | 'pf' | 'fg2' | 'tp';
+export type ChartStat = 'pts' | 'reb' | 'oreb' | 'dreb' | 'ast' | 'stl' | 'blk' | 'to' | 'to_pass' | 'to_drib' | 'to_viol' | 'to_other' | 'fto' | 'pf' | 'fg2' | 'tp';
 export const CHART_STATS: [ChartStat, string, string][] = [
   ['pts', 'PTS', 'Points'],
   ['reb', 'REB', 'Rebounds'],
@@ -15,6 +15,10 @@ export const CHART_STATS: [ChartStat, string, string][] = [
   ['stl', 'STL', 'Steals'],
   ['blk', 'BLK', 'Blocks'],
   ['to', 'TO', 'Turnovers'],
+  ['to_pass', 'TO Pass', 'Turnovers: pass stolen'],
+  ['to_drib', 'TO Drib', 'Turnovers: dribble stolen'],
+  ['to_viol', 'TO Viol', 'Turnovers: violation'],
+  ['to_other', 'TO Other', 'Turnovers: other'],
   ['fto', 'FTO', 'Turnovers forced'],
   ['pf', 'PF', 'Fouls'],
   ['fg2', 'FG', '2-point field goals made'],
@@ -172,6 +176,8 @@ export default function StatCharts({ games, nameOf, teamName }: { games: Scoresh
   const labels = ordered.map((g) => ({ name: gameName(g), date: g.date }));
   const lines = ordered.map((g) => linesOf(g.events, 'us'));
   const word = CHART_STATS.find(([id]) => id === stat)![2];
+  // Turnovers by type can only be charted once some game says how its turnovers happened.
+  const typed = lines.some((l) => hasToTypes(l.total));
   const of = (l: StatLine | undefined) => (!l ? 0 : stat === 'fg2' ? l.fgm - l.tpm : stat === 'tp' ? l.tpm : l[stat]);
   // Shooting has its attempts to set beside the makes.
   const shooting = stat === 'fg2' || stat === 'tp';
@@ -189,7 +195,7 @@ export default function StatCharts({ games, nameOf, teamName }: { games: Scoresh
     <div className="sc">
       <div className="sc-bar">
         <div className="seg" role="group" aria-label="Which stat to chart">
-          {CHART_STATS.map(([id, short, long]) => (
+          {CHART_STATS.filter(([id]) => typed || !id.startsWith('to_')).map(([id, short, long]) => (
             <button key={id} type="button" className={stat === id ? 'on' : ''} aria-pressed={stat === id} title={long} onClick={() => setStat(id)}>
               {short}
             </button>

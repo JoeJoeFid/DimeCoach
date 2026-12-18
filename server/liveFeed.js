@@ -4,6 +4,9 @@
 
 import { credit } from './sportPoints.js';
 
+/** How a turnover can have happened. A stolen pass or dribble comes with a steal for the other side, as a play of its own. */
+export const TO_TYPES = ['pass', 'dribble', 'violation', 'other'];
+
 /**
  * The plays in the order they were put in. `nameOf` gives what a follower may be told about one
  * of the team's players, and `oppName` what the other team is called. Each play carries the score
@@ -49,6 +52,8 @@ export function livePlays(events, { nameOf, oppName, oppPlayers = [] }) {
       ...(e.type === 'reb' ? { off } : {}),
       // The shot an assist set up, so the two can be read as one line.
       ...(e.type === 'ast' && typeof e.for === 'string' && byId.has(e.for) ? { shot: e.for } : {}),
+      // How the ball was lost, when the scorer said.
+      ...(e.type === 'to' && TO_TYPES.includes(e.to_type) ? { to_type: e.to_type } : {}),
       ...(e.type === 'to' && e.forced ? { forced: true, by: e.by !== undefined ? who(e.side === 'us' ? 'them' : 'us', e.by) : '' } : {}),
       ...(e.type === 'pf' && e.fts ? { fts: e.fts } : {}),
       ...(Number.isFinite(e.x) && Number.isFinite(e.y) ? { x: e.x, y: e.y } : {}),

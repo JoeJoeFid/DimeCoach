@@ -352,7 +352,7 @@ function ScoringSetup({ teamId, config, canEdit, onSaved }: { teamId: number; co
       <div className="card st-setup">
         <h2>Extra questions</h2>
         <p className="muted small">Each of these adds one more tap while scoring, so they are off until you want them.</p>
-        {row('forced', 'Forced turnovers', 'After a turnover, ask whether it was forced and by whom. Needs Turnovers on.')}
+        {row('forced', 'Turnover details', 'After a turnover, ask how the ball was lost: pass stolen, dribble stolen, violation, or other. A stolen pass or dribble also gives the other team a steal. Needs Turnovers on.')}
         {row('place', 'Shot placement', 'After a 2 or a 3, made or missed, ask where on the court it was taken. It can be skipped each time.')}
       </div>
     </>

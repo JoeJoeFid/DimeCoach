@@ -6,7 +6,7 @@
 // It keeps nothing itself: every tap hands the new list of plays to whoever is showing it.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { DEFAULT_SCORING, byPeriod, clockText, linesOf, newId, periodName, playWords, scoreOf, type EvType, type GameEvent, type ScoreState, type ScoringConfig, type StatLine } from '../scoring';
+import { DEFAULT_SCORING, TO_PARTS, TO_TYPES, byPeriod, clockText, hasToTypes, linesOf, newId, periodName, playWords, scoreOf, toBreakdown, turnoverFor, typeTurnover, undoLast, without, type EvType, type GameEvent, type ScoreState, type ScoringConfig, type StatLine, type ToType } from '../scoring';
 import { COURT, Court } from './PlayDiagram';
 import { confirmDialog } from './dialogs';
 import SportIcon from './SportIcon';
@@ -33,7 +33,8 @@ type Sheet =
   | { kind: 'who'; side: 'us' | 'them'; action: Action }
   | { kind: 'follow'; follow: 'ast' | 'reb'; shooter: number | null; shot: EvType; /** The shot's own play, so what follows is tied to it. */ shotId: string }
   | { kind: 'ft'; side: 'us' | 'them'; player: number | null; /** How many throws this trip is: not chosen yet when null. */ total: number | null; taken: number; /** One and one: a second throw only if the first goes in. */ bonus: boolean; /** The foul that sent them to the line, when it was the play just before. */ foul: string | null }
-  | { kind: 'forced'; id: string; side: 'us' | 'them' }
+  | { kind: 'toType'; /** The turnover asked about. */ id: string }
+  | { kind: 'stealBy'; /** The steal that came with a turnover, to be given to a player. */ id: string }
   | { kind: 'loose'; title: string; sub: string; ask: string }
   | { kind: 'place'; id: string; /** What is asked once the spot is marked or skipped. */ next: Sheet | null }
   | { kind: 'assign'; id: string }
@@ -103,6 +104,8 @@ export function LineText({ line }: { line: StatLine }) {
       {parts.map(([n, word]) => (
         <span key={word}>
           <b>{n}</b> {word}
+          {/* Turnovers say how they happened, when that was asked. */}
+          {word === 'TO' && toBreakdown(line) ? ` (${toBreakdown(line)})` : ''}
         </span>
       ))}
       <span>
@@ -357,6 +360,24 @@ export default function ScorePad({
     onChange(latest.current.state, latest.current.events);
     return e.id;
   };
+  /** Whether a steal by this side is also put down as a turnover by the other team: for one's own team, when turnovers are tracked. */
+  const charges = (side: 'us' | 'them') => side === 'us' && !solo && config.to;
+  /** Puts plays into the list, the first of them at `index`. */
+  const putIn = (index: number, plays: GameEvent[]) => {
+    const list = latest.current.events;
+    latest.current = { state: latest.current.state, events: [...list.slice(0, index), ...plays, ...list.slice(index)] };
+    onChange(latest.current.state, latest.current.events);
+  };
+  /** A steal by the team: the other team's turnover goes down just before it, for their team as a whole, unless it is there already. */
+  const recordSteal = (player: number | null) => {
+    const list = latest.current.events;
+    const steal: GameEvent = { id: newId(), side: 'us', player, type: 'stl', period: latest.current.state.period, clock: latest.current.state.timed ? left() : null, at: Date.now() };
+    const lost = turnoverFor(list, list.length, steal, newId());
+    putIn(list.length, lost ? [lost, steal] : [steal]);
+    return steal.id;
+  };
+  /** Adds a play pressed on the pad, and gives back its id. */
+  const put = (side: 'us' | 'them', player: number | null, type: EvType) => (type === 'stl' && charges(side) ? recordSteal(player) : record(side, player, type, alone(type)));
   /** A rebound or an assist pressed by itself came from no shot: that is what makes the rebound a defensive one. */
   const alone = (type: EvType) => (type === 'reb' || type === 'ast' ? null : undefined);
   /** A button on the pad was pressed. */
@@ -367,15 +388,38 @@ export default function ScorePad({
     setHit({ key: `${side}:${action}`, n: (hit?.n ?? 0) + 1 });
     window.clearTimeout(hitTimer.current);
     hitTimer.current = window.setTimeout(() => setHit(null), 520);
-    afterPlay(side, action, null, record(side, null, action, alone(action)));
+    afterPlay(side, action, null, put(side, null, action));
   };
   /** Puts a play into the list at a place of its own, between two that are already there. */
   const insertAt = (index: number, side: 'us' | 'them', player: number | null, type: EvType, period: number) => {
     const e: GameEvent = { id: newId(), side, player, type, period, clock: null, at: Date.now(), ...(type === 'reb' || type === 'ast' ? { for: null } : {}) };
-    const list = latest.current.events;
-    latest.current = { state: latest.current.state, events: [...list.slice(0, index), e, ...list.slice(index)] };
+    // A steal by the team brings the other team's turnover in with it, as it does on the pad.
+    const lost = type === 'stl' && charges(side) ? turnoverFor(latest.current.events, index, e, newId()) : null;
+    putIn(index, lost ? [lost, e] : [e]);
+    setSheet(type === 'to' && asksHow ? { kind: 'toType', id: e.id } : null);
+  };
+  /** Whether a turnover goes on to ask how it happened: a team's own choice, under Stats. */
+  const asksHow = config.forced && !solo;
+  /** How a turnover happened was chosen. A stolen pass or dribble is a steal for the other side: when that side's players are picked from, the next thing asked is which of them. */
+  const setHow = (id: string, how: ToType) => {
+    const t = latest.current.events.find((e) => e.id === id);
+    const out = typeTurnover(latest.current.events, id, how, newId());
+    latest.current = { state: latest.current.state, events: out.events };
     onChange(latest.current.state, latest.current.events);
-    setSheet(null);
+    setSheet(t && out.steal && asksWho(t.side === 'us' ? 'them' : 'us') ? { kind: 'stealBy', id: out.steal } : null);
+  };
+  /** Changes what a play was. Whatever came with it as the play it used to be goes: a turnover's steal, a steal's turnover. */
+  const retype = (id: string, type: EvType) => {
+    const was = latest.current.events.find((e) => e.id === id);
+    if (!was || was.type === type) return setSheet(null);
+    const { to_type: _how, of: _of, ...rest } = was;
+    const now: GameEvent = { ...rest, type, ...(type === 'reb' || type === 'ast' ? { for: was.for ?? null } : {}) };
+    const list = latest.current.events.filter((e) => e.of !== id).map((e) => (e.id === id ? now : e));
+    const at = list.findIndex((e) => e.id === id);
+    const lost = type === 'stl' && charges(now.side) ? turnoverFor(list, at, now, newId()) : null;
+    latest.current = { state: latest.current.state, events: lost ? [...list.slice(0, at), lost, ...list.slice(at)] : list };
+    onChange(latest.current.state, latest.current.events);
+    setSheet(type === 'to' && asksHow ? { kind: 'toType', id } : null);
   };
   /** Free throws were pressed: first, how many. A foul by the other side put in just before is the one that caused them. */
   const toLine = (side: 'us' | 'them', player: number | null) => {
@@ -393,14 +437,14 @@ export default function ScorePad({
     if (trip.side === 'us') return setSheet({ kind: 'follow', follow: 'reb', shooter: trip.player, shot: 'x1', shotId: id });
     setSheet({ kind: 'loose', title: playerName('them', trip.player), sub: 'Free throw missed', ask: 'Rebound by' });
   };
-  /** Changes one play already recorded: where a shot was taken, or who forced a turnover. */
+  /** Changes one play already recorded: where a shot was taken, or who it was. */
   const amend = (id: string, change: Partial<GameEvent>) => {
     latest.current = { state: latest.current.state, events: latest.current.events.map((e) => (e.id === id ? { ...e, ...change } : e)) };
     onChange(latest.current.state, latest.current.events);
   };
-  /** What is asked once a play is down: whether a turnover was forced, where a shot was taken, then who assisted or rebounded. */
+  /** What is asked once a play is down: how a turnover happened, where a shot was taken, then who assisted or rebounded. */
   const afterPlay = (side: 'us' | 'them', action: EvType, player: number | null, id: string) => {
-    if (action === 'to' && config.forced && !solo) return setSheet({ kind: 'forced', id, side });
+    if (action === 'to' && asksHow) return setSheet({ kind: 'toType', id });
     // A blocked shot comes down to someone: ask who.
     if (side === 'us' && action === 'blk' && config.reb && asksWho('us')) return setSheet({ kind: 'loose', title: playerName('us', player), sub: 'Block', ask: 'Rebound after the block by' });
     const made = action === 'm2' || action === 'm3';
@@ -418,9 +462,9 @@ export default function ScorePad({
   /** The player was chosen (or left for later) for the play being asked about. */
   const chose = (side: 'us' | 'them', action: Action, player: number | null) => {
     if (action === 'ft') return toLine(side, player);
-    afterPlay(side, action, player, record(side, player, action, alone(action)));
+    afterPlay(side, action, player, put(side, player, action));
   };
-  const undo = () => events.length > 0 && onChange(state, events.slice(0, -1));
+  const undo = () => events.length > 0 && onChange(state, undoLast(events));
   const stopClock = () => {
     if (!runningSince) return;
     const now = left();
@@ -454,6 +498,23 @@ export default function ScorePad({
   const periods = byPeriod(events, state.period);
   const sides: ('us' | 'them')[] = usHome ? ['them', 'us'] : ['us', 'them'];
   const assigning = sheet?.kind === 'assign' ? events.find((e) => e.id === sheet.id) : undefined;
+  /** What goes when a play is taken out: the play that came with it. */
+  const goesToo = assigning ? events.find((e) => e.of === assigning.id) : undefined;
+  /** Adding one of the other team's players by number, under the list of them. */
+  const oppForm = (
+    <form
+      className="sp-add-opp"
+      onSubmit={(e) => {
+        e.preventDefault();
+        addOpp();
+      }}
+    >
+      <input className="input" inputMode="numeric" maxLength={4} aria-label="Add one of their players by number" placeholder="Add a number" value={oppNumber} onChange={(e) => setOppNumber(e.target.value)} />
+      <button className="btn" disabled={!oppNumber.trim()}>
+        Add
+      </button>
+    </form>
+  );
   const ftLine = sheet?.kind === 'ft' ? (sheet.side === 'us' ? us : them) : null;
   const ftNow = sheet?.kind === 'ft' ? (sheet.player === null ? ftLine!.total : ftLine!.players.get(sheet.player)) : undefined;
 
@@ -660,6 +721,7 @@ export default function ScorePad({
                         {/* An assist says whose basket it was. */}
                         {said.get(e.id)?.scorer != null ? ` · to ${playerName('us', said.get(e.id)!.scorer)}` : ''}
                         {e.type === 'to' && e.forced && e.by !== undefined ? ` · forced by ${playerName(e.side === 'us' ? 'them' : 'us', e.by)}` : ''}
+                        {e.of !== undefined && events.some((x) => x.id === e.of) ? (e.type === 'stl' ? ' · off the turnover' : ' · from the steal') : ''}
                         {e.x !== undefined ? ' · spot marked' : ''}
                         {e.type === 'pf' && e.fts ? ` · ${e.fts} free ${e.fts === 1 ? 'throw' : 'throws'}` : ''}
                         {e.player === null && asksWho(e.side) ? ' · not assigned' : ''}
@@ -689,20 +751,7 @@ export default function ScorePad({
             Assign later
           </button>
           <PlayerGrid players={sheet.side === 'us' ? players : oppPlayers} on={sheet.side === 'us' ? state.on : []} onPick={(p) => chose(sheet.side, sheet.action, p.id)} />
-          {sheet.side === 'them' && (
-            <form
-              className="sp-add-opp"
-              onSubmit={(e) => {
-                e.preventDefault();
-                addOpp();
-              }}
-            >
-              <input className="input" inputMode="numeric" maxLength={4} aria-label="Add one of their players by number" placeholder="Add a number" value={oppNumber} onChange={(e) => setOppNumber(e.target.value)} />
-              <button className="btn" disabled={!oppNumber.trim()}>
-                Add
-              </button>
-            </form>
-          )}
+          {sheet.side === 'them' && oppForm}
         </BottomSheet>
       )}
       {/* After a shot: who assisted a make, who rebounded a miss. */}
@@ -745,29 +794,36 @@ export default function ScorePad({
           <PlayerGrid players={players} on={state.on} onPick={(p) => (record('us', p.id, 'reb', null), setSheet(null))} />
         </BottomSheet>
       )}
-      {/* A turnover: was it forced, and by whom on the other side. */}
-      {sheet?.kind === 'forced' &&
+      {/* A turnover: how the ball was lost. A stolen pass or dribble is a steal for the other side. */}
+      {sheet?.kind === 'toType' &&
         (() => {
-          const other = sheet.side === 'us' ? 'them' : 'us';
-          const list = other === 'us' ? players : state.opp_advanced ? oppPlayers : [];
+          const t = events.find((e) => e.id === sheet.id);
+          if (!t) return null;
           return (
-            <BottomSheet title="Was the turnover forced?" sub={`Turnover by ${teamName(sheet.side)}`} onClose={() => setSheet(null)}>
-              <div className="sp-two">
-                <button type="button" className="btn sp-no" onClick={() => (amend(sheet.id, { forced: false }), setSheet(null))}>
-                  Not forced
-                </button>
-                <button type="button" className="btn" onClick={() => (amend(sheet.id, { forced: true }), setSheet(null))}>
-                  {list.length > 0 ? 'Forced, assign later' : 'Forced'}
-                </button>
+            <BottomSheet title="How was the ball lost?" sub={`Turnover by ${playerName(t.side, t.player)}`} onClose={() => setSheet(null)}>
+              <div className="sp-kinds sp-how">
+                {TO_TYPES.map(([how, label]) => (
+                  <button key={how} type="button" className={`sp-key ${t.to_type === how ? 'picked' : ''}`} aria-pressed={t.to_type === how} onClick={() => setHow(t.id, how)}>
+                    {label}
+                    <span>{how === 'pass' || how === 'dribble' ? `Steal for ${teamName(t.side === 'us' ? 'them' : 'us')}` : how === 'violation' ? 'Travel, double dribble, carry' : 'No steal'}</span>
+                  </button>
+                ))}
               </div>
-              {list.length > 0 && (
-                <>
-                  <p className="sp-ask-line">
-                    <strong>Forced by</strong> <span className="muted small">{teamName(other)}</span>
-                  </p>
-                  <PlayerGrid players={list} on={other === 'us' ? state.on : []} onPick={(p) => (amend(sheet.id, { forced: true, by: p.id }), setSheet(null))} />
-                </>
-              )}
+            </BottomSheet>
+          );
+        })()}
+      {/* The steal that came with a stolen pass or dribble: which player of the other side it goes to. */}
+      {sheet?.kind === 'stealBy' &&
+        (() => {
+          const steal = events.find((e) => e.id === sheet.id);
+          if (!steal) return null;
+          return (
+            <BottomSheet title="Steal by" sub={teamName(steal.side)} onClose={() => setSheet(null)}>
+              <button type="button" className="btn sp-wide" onClick={() => setSheet(null)}>
+                Assign later
+              </button>
+              <PlayerGrid players={steal.side === 'us' ? players : oppPlayers} on={steal.side === 'us' ? state.on : []} onPick={(p) => (amend(steal.id, { player: p.id }), setSheet(null))} />
+              {steal.side === 'them' && oppForm}
             </BottomSheet>
           );
         })()}
@@ -846,6 +902,11 @@ export default function ScorePad({
               onPick={(p) => (amend(assigning.id, { player: p.id }), setSheet(null))}
             />
           )}
+          {assigning.type === 'to' && !solo && (
+            <button type="button" className="btn sp-wide" onClick={() => setSheet({ kind: 'toType', id: assigning.id })}>
+              {assigning.to_type ? 'Change how the ball was lost' : 'Say how the ball was lost'}
+            </button>
+          )}
           <button type="button" className="btn sp-wide" onClick={() => setSheet({ kind: 'retype', id: assigning.id })}>
             Change what it was
           </button>
@@ -858,9 +919,10 @@ export default function ScorePad({
             </button>
           </div>
           <p className="muted small sp-edit-note">Before means earlier in the game: the list shows the newest play first.</p>
-          <button type="button" className="btn danger sp-wide" onClick={() => (onChange(state, events.filter((e) => e.id !== assigning.id)), setSheet(null))}>
+          <button type="button" className="btn danger sp-wide" onClick={() => (onChange(state, without(events, [assigning.id])), setSheet(null))}>
             Remove this play
           </button>
+          {goesToo && <p className="muted small sp-edit-note">{goesToo.type === 'stl' ? `The steal it gave ${teamName(goesToo.side)} is removed with it.` : `The turnover it gave ${teamName(goesToo.side)} is removed with it.`}</p>}
         </BottomSheet>
       )}
       {/* Changing what a play was: a made 2 that was really a 3, a rebound that was a steal. */}
@@ -868,7 +930,7 @@ export default function ScorePad({
         <BottomSheet title="Change what it was" sub="The player and the period stay as they are." onClose={() => setSheet(null)} onBack={() => setSheet({ kind: 'assign', id: sheet.id })}>
           <div className="sp-kinds">
             {KINDS.map(([t, label]) => (
-              <button key={t} type="button" className="sp-key" onClick={() => (amend(sheet.id, { type: t, ...(t === 'reb' || t === 'ast' ? { for: events.find((e) => e.id === sheet.id)?.for ?? null } : {}) }), setSheet(null))}>
+              <button key={t} type="button" className="sp-key" onClick={() => retype(sheet.id, t)}>
                 {label}
               </button>
             ))}
@@ -1055,7 +1117,7 @@ export function CourtPicker({ players, on, onChange }: { players: PadPlayer[]; o
   );
 }
 
-const COLS: [keyof StatLine | 'fg' | 'tp' | 'ft', string][] = [['pts', 'PTS'], ['fg', 'FG'], ['tp', '3PT'], ['ft', 'FT'], ['oreb', 'OREB'], ['dreb', 'DREB'], ['reb', 'REB'], ['ast', 'AST'], ['stl', 'STL'], ['blk', 'BLK'], ['to', 'TO'], ['fto', 'FTO'], ['pf', 'PF']];
+const COLS: [keyof StatLine | 'fg' | 'tp' | 'ft', string][] = [['pts', 'PTS'], ['fg', 'FG'], ['tp', '3PT'], ['ft', 'FT'], ['oreb', 'OREB'], ['dreb', 'DREB'], ['reb', 'REB'], ['ast', 'AST'], ['stl', 'STL'], ['blk', 'BLK'], ['to', 'TO'], ...TO_PARTS.map(([k, label]): [keyof StatLine, string] => [k, label]), ['fto', 'FTO'], ['pf', 'PF']];
 const cell = (l: StatLine, k: (typeof COLS)[number][0]) => (k === 'fg' ? `${l.fgm}/${l.fga}` : k === 'tp' ? `${l.tpm}/${l.tpa}` : k === 'ft' ? `${l.ftm}/${l.fta}` : l[k]);
 type SortKey = (typeof COLS)[number][0] | 'name' | 'extra';
 /** What a column is put in order by: shooting by makes, then by fewer attempts. */
@@ -1102,7 +1164,12 @@ export function StatTable({
   const [sort, setSort] = useState<{ key: SortKey; down: boolean } | null>(null);
   // Turnovers forced are only asked about by teams that turn that on: with none anywhere, the column is left out.
   const anyForced = rows.some((r) => r.line.fto > 0) || (total?.line.fto ?? 0) > 0;
-  const cols = COLS.filter(([k]) => (k !== 'fto' || anyForced) && (!oneReb || (k !== 'oreb' && k !== 'dreb')));
+  // Turnovers by type sit beside the turnovers once any has a type: the ones of no known type get a column only when there are some.
+  const lines = [...rows.map((r) => r.line), ...(total ? [total.line] : [])];
+  const anyTyped = lines.some(hasToTypes);
+  const anyUnknown = lines.some((l) => l.to_unk > 0);
+  const toPart = (k: string) => TO_PARTS.some(([p]) => p === k);
+  const cols = COLS.filter(([k]) => (k !== 'fto' || anyForced) && (!toPart(k) || (anyTyped && (k !== 'to_unk' || anyUnknown))) && (!oneReb || (k !== 'oreb' && k !== 'dreb')));
   const ordered = sort
     ? [...rows].sort((a, b) => {
         const x = sortValue(a, sort.key, !!average);
